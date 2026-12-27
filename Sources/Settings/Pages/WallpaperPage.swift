@@ -45,6 +45,7 @@ struct WallpaperPage: View {
                     ImportFailure(message: message)
                         .revealRow()
                 }
+                IntroductionPicker()
             }
             typeSection
                 .revealRow()

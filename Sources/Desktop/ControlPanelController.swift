@@ -32,6 +32,8 @@ final class ControlPanelController {
     private var panels: [CGDirectDisplayID: NSPanel] = [:]
     private var masks: [CGDirectDisplayID: (mask: ControlHitMask?, renderedAt: TimeInterval)] = [:]
     private var masksStale = true
+    /// How much of the panel's height the mask covers, about its middle.
+    static let maskHeight: CGFloat = 780
     private var cancellables: Set<AnyCancellable> = []
     private var screenObserver: NSObjectProtocol?
     private var resignObserver: NSObjectProtocol?
@@ -51,8 +53,14 @@ final class ControlPanelController {
         }.store(in: &cancellables)
         // What the panel draws changes with the track, artwork, play state
         // and lyric provenance; redraw the hit mask lazily after any of them.
-        NowPlayingMonitor.shared.objectWillChange.sink { [weak self] _ in self?.masksStale = true }
+        // (Of the song, only whether there is one, and whether it is a radio
+        // station or an advert, moves anything on the card. Drawn again for
+        // every change of it, the mask held the main thread up some 40 ms a
+        // time, several times over, just as the next card came in.)
+        NowPlayingMonitor.shared.$current.map { $0.map { [$0.isStream, $0.isAdvert, $0.duration > 0] } }.removeDuplicates()
+            .sink { [weak self] _ in self?.masksStale = true }
             .store(in: &cancellables)
+        NowPlayingMonitor.shared.willSkip = { PlayerSwipe.shared.skips(forward: $0) }
         DesktopPlayerModel.shared.objectWillChange.sink { [weak self] _ in self?.masksStale = true }
             .store(in: &cancellables)
         LyricsViewModel.shared.$provenance.sink { [weak self] _ in self?.masksStale = true }
@@ -106,6 +114,8 @@ final class ControlPanelController {
 
     private func rebuild() {
         HoverState.shared.reset()
+        PlayerSwipe.shared.close()
+        PlayerSwipe.shared.stages = [:]
         for panel in panels.values { panel.orderOut(nil); panel.contentView = nil; panel.close() }
         panels.removeAll()
         masks.removeAll()
@@ -122,7 +132,7 @@ final class ControlPanelController {
             )
             panel.displayID = displayID
             panel.setFrame(frame, display: false)
-            panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
+            panel.level = DesktopWallpaperController.controlsLevel
             panel.isOpaque = false
             panel.backgroundColor = .clear
             panel.hasShadow = false
@@ -136,10 +146,16 @@ final class ControlPanelController {
             panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone]
             panel.title = Self.windowTitle
             panel.isExcludedFromWindowsMenu = true
-            let hosting = NSHostingView(rootView: Self.content(displayID: displayID))
-            hosting.frame = CGRect(origin: .zero, size: frame.size)
-            hosting.autoresizingMask = [.width, .height]
-            panel.contentView = hosting
+            let hosting = NSHostingView(rootView: Self.content(displayID: displayID)), stage = PlayerSwipeStage(frame: CGRect(origin: .zero, size: frame.size))
+            let both = NSView(frame: CGRect(origin: .zero, size: frame.size))
+            // The cards that move, over the player.
+            for view in [hosting, stage] {
+                view.frame = both.bounds
+                view.autoresizingMask = [.width, .height]
+                both.addSubview(view)
+            }
+            PlayerSwipe.shared.stages[displayID] = stage
+            panel.contentView = both
             panel.orderFrontRegardless()
             panels[displayID] = panel
         }
@@ -183,6 +199,9 @@ final class ControlPanelController {
     func updatePointer(buttonsHeld: Bool) {
         let location = NSEvent.mouseLocation
         let active = HoverState.shared.activeDisplayID
+        if let active, !PlayerSwipe.shared.isMoving, let track = NowPlayingMonitor.shared.current {
+            PlayerSwipe.shared.elapsed[active] = (PlayerFace.key(title: track.title, artist: track.artist), NowPlayingMonitor.shared.playbackPosition())
+        }
         for (displayID, panel) in panels {
             let isActive = displayID == active
             let accepts = ControlHitMask.acceptsMouse(
@@ -195,14 +214,19 @@ final class ControlPanelController {
     }
 
     private func isOverControls(_ location: CGPoint, panel: NSPanel, displayID: CGDirectDisplayID) -> Bool {
-        let local = CGPoint(x: location.x - panel.frame.minX, y: location.y - panel.frame.minY)
-        guard CGRect(origin: .zero, size: panel.frame.size).contains(local) else { return false }
+        // The part of the panel the player is ever in: its middle. The rest is
+        // for a card on its way.
+        let size = CGSize(width: panel.frame.width, height: min(Self.maskHeight, panel.frame.height))
+        let local = CGPoint(x: location.x - panel.frame.minX, y: location.y - panel.frame.midY + size.height / 2)
+        guard CGRect(origin: .zero, size: size).contains(local) else { return false }
         let now = ProcessInfo.processInfo.systemUptime
         let entry = masks[displayID]
-        if ControlHitMask.needsRender(usable: entry.map { $0.mask.map { !$0.isEmpty } ?? false }, stale: masksStale,
+        // Not while cards move: it is the same player when they are home.
+        let holds = PlayerSwipe.shared.isMoving && entry?.mask?.isEmpty == false
+        if !holds, ControlHitMask.needsRender(usable: entry.map { $0.mask.map { !$0.isEmpty } ?? false }, stale: masksStale,
                                       age: now - (entry?.renderedAt ?? now)) {
             masksStale = false
-            masks[displayID] = (ControlHitMask.render(Self.content(displayID: displayID, forMask: true), size: panel.frame.size), now)
+            masks[displayID] = (ControlHitMask.render(Self.content(displayID: displayID, forMask: true), size: size), now)
         }
         // If the panel could not be rendered (or rendered before its content
         // appeared), keep the controls usable; the mask is retried shortly.

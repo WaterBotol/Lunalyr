@@ -29,8 +29,9 @@ struct SettingsWindowView: View {
     var body: some View {
         HStack(spacing: 0) {
             SettingsSidebar(place: Binding(get: { place }, set: { go($0) }), search: { searchRequest += 1; go(.advanced) })
+            // (From 0: a page wider than its room can't push the sidebar out.)
             detail
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 .environment(\.formScrollMemory, scrollMemory)
                 .animation(LunalyrDesign.Motion.animation(LunalyrDesign.Motion.quick, reduceMotion: reduceMotion), value: stored)
         }
@@ -216,7 +217,7 @@ private struct SettingsStatusHeader: View {
 enum WorkspaceCopy {
     /// What Custom Mix does with the layout.
     static let automaticLayoutDetail =
-        "Picks Echo or Scattered to suit each track’s energy and feel."
+        "Picks Spoken or Scattered to suit each track’s energy and feel."
 
     /// Why "Reveal sung words" cannot be switched off, if it cannot.
     static func revealLockReason(_ lock: Settings.WordRevealLock?) -> String? {
@@ -286,5 +287,5 @@ enum WorkspaceCopy {
     static let reduceMotionEntrances = "Reduce Motion is on, so every entrance plays as a simple fade."
     /// The wallpaper shows the album's still cover instead of its animation.
     static let reduceMotionCovers = "Reduce Motion is on, so animated covers show as stills."
-    static let randomisedTypeface = "While Font variety is Random, synced lyrics use the mix; this typeface still sets titles, unsynced lyrics, Echo’s repeats and the hover controls."
+    static let randomisedTypeface = "While Font variety is Random, synced lyrics use the mix; this typeface still sets titles, unsynced lyrics and the hover controls."
 }

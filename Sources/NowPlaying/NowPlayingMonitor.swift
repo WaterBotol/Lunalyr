@@ -64,13 +64,20 @@ final class NowPlayingMonitor: ObservableObject {
     /// rather than sit on the wallpaper indefinitely. The text backing and
     /// the frame clock count from it too.
     @Published private(set) var idleSince: Date?
+    /// A cover (or that there is none) and the song it belongs to: they
+    /// change as one, so neither is ever seen with the other's.
+    struct ShownCover {
+        let image: NSImage?
+        let track: Track
+    }
+    @Published private(set) var cover: ShownCover?
     /// The most recent cover. Across a track change it keeps the outgoing
     /// cover until the new one resolves, so wallpaper colours never flash
     /// to the fallback palette. Anything that *shows* a cover should use
     /// `currentTrackArtwork`, which is never another song's.
-    @Published private(set) var artwork: NSImage?
+    var artwork: NSImage? { cover?.image }
     /// The track `artwork` belongs to.
-    @Published private(set) var artworkTrack: Track?
+    var artworkTrack: Track? { cover?.track }
     @Published private(set) var isPlaying = false
     /// Apple Music's animated cover, for the minority of albums that have one.
     @Published private(set) var motionArtwork: MotionArtworkProvider.Motion?
@@ -258,6 +265,11 @@ final class NowPlayingMonitor: ObservableObject {
     /// every position the player reports is from before it.
     private var seeking: [PlayerKind: Int] = [:]
     private var seeks = 0
+    /// The song each player last said, by itself, that it had moved on from.
+    private var left: [PlayerKind: (track: Track, at: TimeInterval)] = [:]
+    /// How long a player's scripting may still name that song, and how soon it
+    /// is asked again.
+    static let scriptingLag: TimeInterval = 1.5, lagRetry: TimeInterval = 0.4
     private var clock = PlaybackClock()
     /// The anchor is a guess (a new track assumed to start at zero) rather
     /// than a sample, so the next sample replaces it instead of easing in.
@@ -270,8 +282,31 @@ final class NowPlayingMonitor: ObservableObject {
     /// stays paused: after `restingAfter` a player that announces its own
     /// changes is re-read like the background ones, not every tick.
     private var pausedSince: TimeInterval?
+    /// The search for the playing song's cover.
+    private struct CoverSearch {
+        let track: Track
+        let generation: Int
+        /// The song's own cover is in: nothing changes it any more.
+        var settled = false
+        /// How often the player was asked again, and whether it is about to be.
+        var retries = 0
+        var waits = false
+        /// The player has answered that it has none.
+        var playerHasNone = false
+        /// The catalogue has been asked: once is enough.
+        var searchedCatalogue = false
+        /// Where the player says its cover is.
+        var address: URL?
+        /// The system Now Playing's cover that was taken for it.
+        var offered: String?
+    }
+    private var coverSearch: CoverSearch?
+    /// What `cover` shows, to tell the same picture by when it comes again.
+    private var shownCover: SongCover?
     private var artworkTask: Task<Void, Never>?
-    private var artworkTarget: Track?
+    /// The system Now Playing's last cover and the song it came with first:
+    /// with the next song's title it may still send the last one's cover.
+    private var systemArt: (key: String, track: Track)?
     private var motionLookup: Task<Void, Never>?
     /// The album whose lookup `motionArtwork` reflects.
     private var motionKey: String? {
@@ -385,9 +420,12 @@ final class NowPlayingMonitor: ObservableObject {
 
     func playPause() { send(.playPause) }
 
-    func nextTrack() { send(.next) }
+    /// Told of a skip asked for in Lunalyr, before it is sent.
+    var willSkip: ((_ forward: Bool) -> Void)?
 
-    func previousTrack() { send(.previous) }
+    func nextTrack() { willSkip?(true); send(.next) }
+
+    func previousTrack() { willSkip?(false); send(.previous) }
 
     /// Pauses what plays, never starting anything: Karaoke at the end of a
     /// song (`KaraokeSongEnd`). AirPlay and other apps pause through the
@@ -672,6 +710,7 @@ final class NowPlayingMonitor: ObservableObject {
             // must never look like a new track, which restarts the clock.
             snapshot.track?.persistentID = known.persistentID ?? track.persistentID
         }
+        if let known = snapshots[kind]?.track, let track = snapshot.track, !track.isSameTrack(as: known) { left[kind] = (known, uptime()) }
         // A position from before a pending seek would pull the highlight back.
         let position = seeking[kind] == nil ? snapshot.position : nil
         apply(snapshot, from: kind, fix: position.map { PositionFix(position: $0, time: uptime(), estimate: false) })
@@ -865,6 +904,13 @@ final class NowPlayingMonitor: ObservableObject {
         // Something newer arrived while this was in flight: a notification,
         // a seek, or the sample finding the player gone or refused.
         guard epoch == epochs.value(kind), isPollable(kind) else { return }
+        // The song it has just said is over: its scripting is behind. Believed,
+        // the last song came back, cover and all, until the next re-sync.
+        if let gone = left[kind], uptime() - gone.at < Self.scriptingLag, let said = snapshot.track, said.isSameTrack(as: gone.track),
+           let known = snapshots[kind]?.track, !known.isSameTrack(as: said) {
+            scheduler.after(Self.lagRetry) { [weak self] in self?.requestRead(kind) }
+            return
+        }
         var fix: PositionFix?
         // Sampled before a pending seek reached the player: the track and
         // state still hold, the position does not.
@@ -980,8 +1026,13 @@ final class NowPlayingMonitor: ObservableObject {
         if isPlaying != running { isPlaying = running }
         if running || isNewTrack { pausedSince = running ? nil : now } else if pausedSince == nil { pausedSince = now }
         if isNewTrack {
-            if let kind { loadArtwork(for: track, from: kind) } else { loadSystemArtwork(for: track) }
+            loadArtwork(for: track, from: kind)
             updateMotionArtwork()
+        } else if let kind, let url = snapshot.artworkURL, let search = coverSearch, search.address != url,
+                  search.address != nil || !search.settled {
+            // The page has put up another cover for the song, or its first.
+            coverSearch?.settled = false
+            downloadArtwork(url, for: track, from: kind, generation: search.generation)
         }
     }
 
@@ -994,9 +1045,9 @@ final class NowPlayingMonitor: ObservableObject {
         artworkGeneration.advance()
         artworkTask?.cancel()
         artworkTask = nil
-        artworkTarget = nil
-        if artworkTrack != nil { artworkTrack = nil }
-        if artwork != nil { artwork = nil }
+        coverSearch = nil
+        shownCover = nil
+        if cover != nil { cover = nil }
         cancelMotionLookup()
         motionKey = nil
         if motionArtwork != nil { motionArtwork = nil }
@@ -1053,6 +1104,7 @@ final class NowPlayingMonitor: ObservableObject {
         if !follows {
             systemReading = nil
             systemCover = nil
+            systemArt = nil
         }
         applySystem(after: systemReading)
     }
@@ -1069,7 +1121,9 @@ final class NowPlayingMonitor: ObservableObject {
         } else if reading?.artworkKey == nil || reading?.artworkKey != previous?.artworkKey {
             systemCover = nil
         }
+        if let reading, let key = reading.artworkKey, systemArt?.key != key { systemArt = (key, Self.song(of: reading)) }
         applySystem(after: previous)
+        offerSystemCover()
     }
 
     /// Turns the reading into the system's snapshot and publishes it, with
@@ -1095,16 +1149,6 @@ final class NowPlayingMonitor: ObservableObject {
             PositionFix(position: $0.position, time: $0.time, estimate: $0.estimate)
         } : nil
         publish(fix: fix.map { (.system, $0) })
-        // A cover that arrived after its song.
-        if sameSong, shownSource == .system, let current, reading.artworkKey != previous?.artworkKey {
-            loadSystemArtwork(for: current)
-        }
-    }
-
-    private func loadSystemArtwork(for track: Track) {
-        artworkGeneration.advance()
-        let image = systemCover.flatMap { ArtworkImage.decode($0) }.map { ArtworkImage.image($0) }
-        setArtwork(image, for: track)
     }
 
     private static func identical(_ old: Track?, _ new: Track) -> Bool {
@@ -1174,15 +1218,68 @@ final class NowPlayingMonitor: ObservableObject {
     /// would otherwise let the previous song's cover (or its lack of one,
     /// and the catalogue search that starts) land on the new song -- and
     /// the new song's own reply would then find nothing waiting for it.
-    private func loadArtwork(for track: Track, from kind: PlayerKind) {
+    ///
+    /// The first answer that is surely this song's is its cover, and the only
+    /// one it gets: a guess shown until something better came looked like the
+    /// wrong album correcting itself. Until then it has none. What is there at
+    /// once: the cover kept from when the song last played (or was next), and
+    /// on the same album the one already on show, which stays. Either gives
+    /// way only to another picture from the player itself.
+    ///
+    /// `kind`: nil where the song comes from the system Now Playing.
+    private func loadArtwork(for track: Track, from kind: PlayerKind?) {
         artworkTask?.cancel()
         artworkTask = nil
-        artworkTarget = track
-        let generation = artworkGeneration.advance()
+        let generation = artworkGeneration.advance(), covers = services.covers
+        coverSearch = CoverSearch(track: track, generation: generation)
+        if let kept = covers.kept(for: track), kept.own {
+            show(kept.cover, for: track)
+        } else if let cover, let image = cover.image, SongCovers.shareAlbum(cover.track, track) {
+            self.cover = ShownCover(image: image, track: track)
+        } else {
+            Task { [weak self] in
+                guard let kept = await covers.find(track), kept.own, let self, let current = self.wantedCover(generation),
+                      self.currentTrackArtwork == nil else { return }
+                if self.coverSearch?.playerHasNone == true { self.settle(kept.cover, generation: generation) } else { self.show(kept.cover, for: current) }
+            }
+        }
+        offerSystemCover()
+        if let kind {
+            askPlayerForCover(kind, generation: generation)
+        } else {
+            scheduler.after(Self.systemCoverWait) { [weak self] in self?.endSystemCoverWait(generation) }
+        }
+    }
+
+    /// The song this search is for, while it plays and its own cover is not in.
+    private func wantedCover(_ generation: Int) -> Track? {
+        guard generation == artworkGeneration.value, let search = coverSearch, !search.settled, let current,
+              search.track.isSameTrack(as: current) else { return nil }
+        return current
+    }
+
+    private func askPlayerForCover(_ kind: PlayerKind, generation: Int) {
+        guard let track = wantedCover(generation) else { return }
         if let url = snapshots[kind]?.artworkURL {
-            downloadArtwork(url, for: track, generation: generation)
+            downloadArtwork(url, for: track, from: kind, generation: generation)
         } else {
             requestArtworkRead(kind, generation: generation)
+        }
+    }
+
+    /// Some players have a cover only a moment after its song: asked again
+    /// soon at first, then less and less often.
+    static let coverRetries: [TimeInterval] = [0.15, 0.15, 0.2, 0.3, 0.5, 1, 2, 4, 8]
+
+    private func askPlayerAgain(_ kind: PlayerKind, generation: Int) {
+        guard wantedCover(generation) != nil, let search = coverSearch, !search.waits, search.retries < Self.coverRetries.count,
+              !kind.backend.artworkScripts.isEmpty || search.address != nil else { return }
+        coverSearch?.waits = true
+        scheduler.after(Self.coverRetries[search.retries]) { [weak self] in
+            guard let self, self.wantedCover(generation) != nil else { return }
+            self.coverSearch?.waits = false
+            self.coverSearch?.retries += 1
+            self.askPlayerForCover(kind, generation: generation)
         }
     }
 
@@ -1196,9 +1293,9 @@ final class NowPlayingMonitor: ObservableObject {
             guard artworkGeneration.value == generation else { return }
             let reply = connection.artwork(backend)
             // Decoded here, off the main thread.
-            let decoded: CGImage?
+            let decoded: DecodedCover?
             if case .value(let read) = reply, case .image(let data) = read.reading {
-                decoded = ArtworkImage.decode(data)
+                decoded = DecodedCover(data)
             } else {
                 decoded = nil
             }
@@ -1208,73 +1305,155 @@ final class NowPlayingMonitor: ObservableObject {
         }
     }
 
-    private func isCurrentArtwork(_ generation: Int) -> Bool {
-        generation == artworkGeneration.value
-    }
-
-    private func receiveArtwork(_ response: PlayerResponse<ArtworkReply>, decoded: CGImage?, from kind: PlayerKind,
+    private func receiveArtwork(_ response: PlayerResponse<ArtworkReply>, decoded: DecodedCover?, from kind: PlayerKind,
                                 generation: Int) {
         let reply = accept(response, from: kind)
-        guard isCurrentArtwork(generation), activePlayer == kind, let target = artworkTarget, let current,
-              target.isSameTrack(as: current) else { return }
+        guard activePlayer == kind, let current = wantedCover(generation) else { return }
         // Read after the player had moved on without saying so yet: that
-        // track's own load follows its notification or the next re-sync.
-        if let read = reply?.trackID, let known = current.persistentID, read != known { return }
+        // track's own load follows its notification or the next re-sync. Or
+        // before it had: it is asked again.
+        if let read = reply?.trackID, let known = current.persistentID, read != known {
+            askPlayerAgain(kind, generation: generation)
+            return
+        }
         switch reply?.reading {
         case .image?:
-            if let decoded {
-                setArtwork(ArtworkImage.image(decoded), for: current)
-            } else {
-                searchCatalogue(for: current, from: kind, generation: generation)
-            }
+            if let decoded { settle(SongCover(decoded), generation: generation) } else { playerHasNoCover(kind, generation: generation) }
         case .url(let url)?:
-            downloadArtwork(url, for: current, generation: generation)
+            downloadArtwork(url, for: current, from: kind, generation: generation)
         case .none?, nil:
-            searchCatalogue(for: current, from: kind, generation: generation)
+            playerHasNoCover(kind, generation: generation)
         }
     }
 
-    private func setArtwork(_ image: NSImage?, for track: Track) {
-        // A download or search still running must not replace this later.
+    /// The song's own cover: it is shown, and kept for the next time.
+    private func settle(_ found: SongCover, generation: Int) {
+        guard let current = wantedCover(generation) else { return }
+        coverSearch?.settled = true
         artworkTask?.cancel()
         artworkTask = nil
-        artworkTarget = nil
-        artworkTrack = track
-        artwork = image
+        // The same picture again, larger: the one on show stays, this one is kept.
+        services.covers.keep(shownCover.map { $0.isSamePicture(as: found) && $0.pixels >= found.pixels ? $0 : found } ?? found,
+                             for: current, own: true)
+        show(found, for: current)
     }
 
-    private func downloadArtwork(_ url: URL, for track: Track, generation: Int) {
-        artworkTask?.cancel()
-        let download = services.downloadArtwork
-        artworkTask = Task { [weak self] in
-            let data = await download(url)
-            let decoded = await ArtworkImage.decodeDetached(data)
-            guard let self, !Task.isCancelled, self.isCurrentArtwork(generation),
-                  let current = self.current, track.isSameTrack(as: current) else { return }
-            self.setArtwork(decoded.map(ArtworkImage.image), for: current)
-        }
+    /// The picture on show already is not put up anew: that is one change more.
+    private func show(_ found: SongCover, for track: Track) {
+        let same = cover?.image != nil && shownCover?.isSamePicture(as: found) == true
+        if same, artworkTrack?.isSameTrack(as: track) == true { return }
+        if !same { shownCover = found }
+        cover = ShownCover(image: shownCover?.image, track: track)
     }
 
-    /// A catalogue search is only a fallback, and a fuzzy one: "Songs from
-    /// the Big Chair" and its Super Deluxe reissue are different covers for
-    /// the same song title. Streams are never searched, and neither are
-    /// players other than Apple Music (`usesAppleCatalogue`).
-    private func searchCatalogue(for track: Track, from kind: PlayerKind, generation: Int) {
-        guard kind.backend.usesAppleCatalogue, !track.isStream else {
-            setArtwork(nil, for: track)
+    private func downloadArtwork(_ url: URL, for track: Track, from kind: PlayerKind, generation: Int) {
+        // (On its way already.)
+        if coverSearch?.address == url, artworkTask != nil { return }
+        coverSearch?.address = url
+        // The address of the cover on show (the next song of an album).
+        if let shownCover, shownCover.address == url, cover?.image != nil {
+            settle(shownCover, generation: generation)
             return
         }
         artworkTask?.cancel()
-        let search = services.catalogueArtwork
+        let download = services.downloadArtwork
         artworkTask = Task { [weak self] in
-            let data = await search(track)
-            let decoded = await ArtworkImage.decodeDetached(data)
-            guard let self, !Task.isCancelled, self.isCurrentArtwork(generation),
-                  let current = self.current, track.isSameTrack(as: current) else { return }
+            let decoded = await DecodedCover.make(await download(url))
+            guard let self, !Task.isCancelled, self.wantedCover(generation) != nil else { return }
+            if let decoded {
+                self.settle(SongCover(decoded, address: url), generation: generation)
+            } else {
+                self.artworkTask = nil
+                self.noCoverFound(generation)
+                self.askPlayerAgain(kind, generation: generation)
+            }
+        }
+    }
+
+    /// The player has none for the song, or none yet. One found ahead is the
+    /// song's then, else the catalogue is searched, while the player is asked
+    /// again. (Not before it has answered: a song in the library may have a
+    /// cover of its own.) A catalogue search is only a fallback, and sure only
+    /// of the same song on the same album (`ArtworkProvider.bestMatch`).
+    /// Streams are never searched, and neither are players other than Apple
+    /// Music (`usesAppleCatalogue`).
+    private func playerHasNoCover(_ kind: PlayerKind, generation: Int) {
+        guard let track = wantedCover(generation) else { return }
+        coverSearch?.playerHasNone = true
+        if let kept = services.covers.kept(for: track) {
+            settle(kept.cover, generation: generation)
+            return
+        }
+        askPlayerAgain(kind, generation: generation)
+        offerSystemCover()
+        guard kind.backend.usesAppleCatalogue, !track.isStream else {
+            noCoverFound(generation)
+            return
+        }
+        guard coverSearch?.searchedCatalogue == false else { return }
+        coverSearch?.searchedCatalogue = true
+        let search = services.catalogueArtwork
+        artworkTask?.cancel()
+        artworkTask = Task { [weak self] in
+            let decoded = await DecodedCover.make(await search(track))
+            guard let self, !Task.isCancelled, self.wantedCover(generation) != nil else { return }
             // NSImage remains on the main actor; only immutable image bytes
             // and the decoded CGImage cross the provider's boundary.
-            self.setArtwork(decoded.map(ArtworkImage.image), for: current)
+            if let decoded { self.settle(SongCover(decoded), generation: generation) } else { self.noCoverFound(generation) }
         }
+    }
+
+    /// Nobody has a cover for the song, as far as is known yet: it is shown
+    /// without one, unless it has the album's or the one kept from before.
+    private func noCoverFound(_ generation: Int) {
+        guard let track = wantedCover(generation), awaitsArtwork else { return }
+        shownCover = nil
+        cover = ShownCover(image: nil, track: track)
+    }
+
+    // MARK: The system Now Playing's cover
+
+    /// How long a song from the system Now Playing is waited on for a cover
+    /// of its own.
+    static let systemCoverWait: TimeInterval = 2
+
+    /// What macOS says is playing comes with its cover, whichever app plays
+    /// it: for a song Music streams, whose scripting has none, it is there
+    /// before any catalogue has answered. (Where the player has one itself,
+    /// that is the larger.) Taken only with this very song's name, and not
+    /// while it is still the last song's.
+    private func offerSystemCover() {
+        guard let search = coverSearch, let current = wantedCover(search.generation), let source = shownSource,
+              let reading = systemReading, let data = systemCover, let key = reading.artworkKey, let art = systemArt, art.key == key else { return }
+        let named = Self.song(of: reading)
+        if let kind = source.player {
+            let said = QueuedTrack(title: named.title, artist: named.artist, album: named.album ?? "", duration: named.duration,
+                                   genre: nil, identifier: nil, isCurrent: true)
+            guard search.playerHasNone, reading.client == kind.bundleID || reading.parent == kind.bundleID, said.matches(current) else { return }
+        }
+        guard (art.track.title, art.track.artist, art.track.album) == (named.title, named.artist, named.album)
+                || SongCovers.shareAlbum(art.track, named), search.offered != key else { return }
+        coverSearch?.offered = key
+        Task { [weak self] in
+            guard let decoded = await DecodedCover.make(data) else { return }
+            self?.settle(SongCover(decoded), generation: search.generation)
+        }
+    }
+
+    /// Still the last song's cover after all this time: it is this one's as
+    /// well. Still none: it has none.
+    private func endSystemCoverWait(_ generation: Int) {
+        guard wantedCover(generation) != nil, let reading = systemReading else { return }
+        if let key = reading.artworkKey, systemCover != nil {
+            systemArt = (key, Self.song(of: reading))
+            offerSystemCover()
+        } else {
+            noCoverFound(generation)
+        }
+    }
+
+    private static func song(of reading: SystemNowPlaying) -> Track {
+        Track(title: reading.title, artist: reading.artist, duration: reading.duration, genre: nil, album: reading.album)
     }
 
     // MARK: - Animated covers

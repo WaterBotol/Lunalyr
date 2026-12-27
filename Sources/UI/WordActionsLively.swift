@@ -44,7 +44,6 @@ enum ActionWordStrength: String, CaseIterable, Identifiable {
 }
 
 private struct ActionStrengthKey: EnvironmentKey { static let defaultValue = LivelyAction.defaultAmount }
-private struct EdgeTranslationKey: EnvironmentKey { static let defaultValue: VerticalEdge? = nil }
 private struct LineExitKey: EnvironmentKey { static let defaultValue = Double.infinity }
 private struct LivelyGlyphsKey: EnvironmentKey { static let defaultValue: LivelyGlyphs? = nil }
 private struct LivelyParticlesKey: EnvironmentKey { static let defaultValue = true }
@@ -56,12 +55,6 @@ extension EnvironmentValues {
     var lyricLineExit: Double {
         get { self[LineExitKey.self] }
         set { self[LineExitKey.self] = newValue }
-    }
-    /// The screen edge a line's translation sits at ("Top" or "Bottom of the
-    /// screen"), for Echo to quiet its repeats on that side.
-    var lyricEdgeTranslation: VerticalEdge? {
-        get { self[EdgeTranslationKey.self] }
-        set { self[EdgeTranslationKey.self] = newValue }
     }
     /// "Action word strength" as an amount, 0...1 (set once at the lyric
     /// layer's root; Wild by default).
@@ -546,8 +539,8 @@ struct LivelyTurn: ViewModifier {
 }
 
 
-/// A held word's own letter swell (`HeldWordText`: Scattered, Constellation
-/// and Echo): each letter grows about its foot, lights and glows as the
+/// A held word's own letter swell (`HeldWordText`, in Scattered): each letter
+/// grows about its foot, lights and glows as the
 /// sweep reaches it. A text renderer on the word's `Text` takes over from
 /// the layout's, so while an action draws the letters it draws this too;
 /// without it the word lost its swell (up to 5 %) for the action and grew
@@ -588,8 +581,6 @@ struct LivelyHeldSwell: Equatable {
 struct LivelyGlyphHook: ViewModifier {
     /// Whether this layer draws Echo's repeats (the first layer of the word).
     var particles = true
-    /// For a word set as one `Text` per letter: this letter's place.
-    var slot: LivelyLetterSlot? = nil
     /// The layout's own letter swell this layer draws with (a held word).
     var held: LivelyHeldSwell? = nil
     /// A sung layer: how far the sweep is through the word, for an entrance.
@@ -620,7 +611,7 @@ struct LivelyGlyphHook: ViewModifier {
             content.modifier(LivelyMaterialEffect(material: material, time: glyphs.t, intensity: glyphs.intensity, size: glyphs.size,
                                                   paper: glyphs.paper, seed: glyphs.seed, backwards: glyphs.rightToLeft))
         } else if #available(macOS 15.0, *), let glyphs, glyphs.lettersDrawn || glyphs.lettersMove {
-            content.textRenderer(LivelyGlyphRenderer(state: glyphs, particles: particles && particlesAllowed, slot: slot,
+            content.textRenderer(LivelyGlyphRenderer(state: glyphs, particles: particles && particlesAllowed,
                                                      frame: LivelyGlyphFrame(), held: held))
         } else if #available(macOS 15.0, *), glyphs == nil, let entrance {
             content.textRenderer(LetterEntranceRenderer(entrance: entrance, held: held, sweep: sweep, voice: voice, stage: stage))
@@ -630,14 +621,6 @@ struct LivelyGlyphHook: ViewModifier {
             content
         }
     }
-}
-
-/// A letter of a word set one `Text` per letter (Mosaic's letter-by-letter
-/// words): its index in the word and the word's letter count, so each
-/// letter moves as that letter of the word, over its estimated extent.
-struct LivelyLetterSlot: Equatable {
-    var index: Int
-    var count: Int
 }
 
 /// Marks text an action word's letters leave alone (a symbol set inline
@@ -657,8 +640,8 @@ extension View {
     /// Lets an action in progress move this word's letters (macOS 15+);
     /// `particles` on only one layer of a word drawn in several. `held`: the
     /// layout's own letter swell, drawn with the action's (a held word).
-    func livelyLetters(particles: Bool = true, slot: LivelyLetterSlot? = nil, held: LivelyHeldSwell? = nil, sweep: Double? = nil) -> some View {
-        modifier(LivelyGlyphHook(particles: particles, slot: slot, held: held, sweep: sweep))
+    func livelyLetters(particles: Bool = true, held: LivelyHeldSwell? = nil, sweep: Double? = nil) -> some View {
+        modifier(LivelyGlyphHook(particles: particles, held: held, sweep: sweep))
     }
 
     /// A sweep mask that, while an action moves the letters, reaches past
@@ -694,15 +677,12 @@ final class LivelyGlyphFrame {
 struct LivelyGlyphRenderer: TextRenderer {
     var state: LivelyGlyphs
     var particles: Bool
-    var slot: LivelyLetterSlot? = nil
     var frame = LivelyGlyphFrame()
     /// The layout's own letter swell, drawn under the action's.
     var held: LivelyHeldSwell? = nil
 
-    /// The letters go the other way about: a right-to-left word. Not for a
-    /// word set one `Text` per letter (`slot`, Mosaic): its letters' places
-    /// are counted in reading order already.
-    var readsBackwards: Bool { slot == nil && state.rightToLeft }
+    /// The letters go the other way about: a right-to-left word.
+    var readsBackwards: Bool { state.rightToLeft }
 
     /// The letters as the action reads them, in a right-to-left word: the
     /// first letter read (the rightmost) is index 0 and `along` 0. Each
@@ -792,46 +772,23 @@ struct LivelyGlyphRenderer: TextRenderer {
             return
         }
         for run in still { context.draw(run) }
-        var width = maxX - minX
-        var count = glyphs.count
-        if let slot, slot.count > 0 {
-            // One letter of a word set letter by letter: placed as that
-            // letter of the word, which is estimated from its own width.
-            let place = Double(slot.index)
-            glyphs = glyphs.enumerated().map { k, g in
-                Glyph(slice: g.slice, rect: g.rect, baseline: g.baseline, index: slot.index + k,
-                      along: slot.count > 1 ? min(1, (place + Double(k)) / Double(slot.count - 1)) : 0.5)
-            }
-            minX -= width * CGFloat(slot.index)
-            width *= CGFloat(max(1, slot.count))
-            count = slot.count
-        } else {
-            glyphs = glyphs.map {
-                Glyph(slice: $0.slice, rect: $0.rect, baseline: $0.baseline, index: $0.index,
-                      along: Double(($0.rect.midX - minX) / width))
-            }
+        let width = maxX - minX
+        let count = glyphs.count
+        glyphs = glyphs.map {
+            Glyph(slice: $0.slice, rect: $0.rect, baseline: $0.baseline, index: $0.index,
+                  along: Double(($0.rect.midX - minX) / width))
         }
         let em: CGFloat = max(1, state.size)
         let middle: CGFloat = minX + width / 2
         let reading: [Glyph] = readsBackwards ? Self.readingOrder(glyphs) : glyphs
-        var places: [LetterPlace] = reading.map {
+        let places: [LetterPlace] = reading.map {
             LetterPlace(x: Double(($0.rect.midX - middle) / em), width: Double($0.rect.width / em), along: $0.along, index: $0.index)
-        }
-        var first = 0
-        if let slot, slot.count > 0, let one = glyphs.first {
-            // The whole word, as its one letter here has it.
-            let wide = one.rect.width
-            first = min(slot.index, slot.count - 1)
-            places = (0..<slot.count).map { k in
-                LetterPlace(x: (Double(k) + 0.5 - Double(slot.count) / 2) * Double(wide / em), width: Double(wide / em),
-                            along: slot.count > 1 ? Double(k) / Double(slot.count - 1) : 0.5, index: k)
-            }
         }
         let poses = !state.lettersMove ? [] : LivelyLetters.poses(state.action, t: state.t, duration: state.duration, intensity: state.intensity, hold: state.hold,
                                         steady: state.steadyIntensity ?? state.intensity, letters: places, seed: state.seed,
                                         rightToLeft: state.rightToLeft, paper: state.paper)
         let posed: [(glyph: Glyph, pose: LetterPose)] = glyphs.enumerated().map { k, glyph in
-            (glyph, poses.indices.contains(first + k) ? poses[first + k] : .still)
+            (glyph, poses.indices.contains(k) ? poses[k] : .still)
         }
         if state.action == .echo, particles {
             let calls = LivelyLetters.echoes(t: state.t, duration: state.duration, intensity: state.intensity)

@@ -13,7 +13,7 @@ final class WallpaperSceneTests: XCTestCase {
     }
 
     func testEverySceneIsListedOnceAndChoosingOneShowsIt() {
-        XCTAssertEqual(WallpaperScene.all.count, 1 + 12 + 8); XCTAssertEqual(Set(WallpaperScene.all.map(\.id)).count, WallpaperScene.all.count)
+        XCTAssertEqual(WallpaperScene.all.count, 1 + 35 + 8); XCTAssertEqual(Set(WallpaperScene.all.map(\.id)).count, WallpaperScene.all.count)
         XCTAssertEqual(Set(WallpaperScene.all.map(\.title)).count, WallpaperScene.all.count, "no two of a name")
         let s = settings()
         for scene in WallpaperScene.all {
@@ -105,6 +105,55 @@ final class WallpaperSceneTests: XCTestCase {
         from = sound.run; let full = play(&sound, 4, from: 16) { _, t in 0.72 + 0.15 * Float(sin(t * 7)) }, fast = sound.run - from
         XCTAssertGreaterThan(fast, 2.5 * slow); XCTAssertGreaterThan(swing(full), 1.5 * swing(quiet)); XCTAssertGreaterThan(sound.lift, 0.9)
     }
+    /// "actually seeing the music through the screen" (the owner, 27 Dec 2026): what comes in stands up, what
+    /// is held lies low again, a quiet passage moves less than a chorus, and nothing hops.
+    func testWhatComesInStandsUpAndWhatIsHeldLiesLow() {
+        var sound = SceneSound(); _ = play(&sound, 6, from: 0) { band, _ in band < 14 ? 0.8 : 0.02 }
+        XCTAssertLessThan(sound.standing[6], 0.15, "a steady sound")
+        var top: Float = 0
+        for i in 0..<24 { _ = play(&sound, 1 / 60, from: 6 + Double(i) / 60) { band, _ in band < 14 || (46...54).contains(band) ? 0.8 : 0.02 }; top = max(top, sound.standing[50]) }
+        XCTAssertGreaterThan(top, 0.55, "a note that comes in"); _ = play(&sound, 4, from: 6.4) { band, _ in band < 14 || (46...54).contains(band) ? 0.8 : 0.02 }
+        XCTAssertLessThan(sound.standing[50], 0.15, "the same note, held")
+        func swing(_ level: @escaping (Int, Double) -> Float) -> (Float, Float) {
+            var sound = SceneSound(), low: Float = 1, high: Float = 0, hop: Float = 0, last: Float?
+            for i in 0..<600 { _ = play(&sound, 1 / 60, from: Double(i) / 60, level); let v = sound.standing[30]; if i > 300 { low = min(low, v); high = max(high, v); if let last { hop = max(hop, abs(v - last)) } }; last = v }
+            return (high - low, hop)
+        }
+        let quiet = swing { band, t in band > 24 && band < 40 ? 0.35 + 0.15 * Float(sin(t * 7)) : 0.02 }, full = swing { _, t in 0.72 + 0.15 * Float(sin(t * 7)) }, beaten = swing { _, t in Int(t * 4) % 2 == 0 ? 0.9 : 0.1 }
+        XCTAssertGreaterThan(full.0, 1.5 * quiet.0, "quiet \(quiet.0), full \(full.0)"); XCTAssertLessThan(beaten.1, 0.20, "no frame is far from the one before")
+    }
+    /// The lead and the low end are heard note by note: each is up while one of its own sounds and down between them, less in
+    /// a quiet passage, still when the music has stopped, and neither hops.
+    func testTheLeadAndTheLowEndAreHeardNoteByNote() {
+        func hear(_ level: @escaping (Int, Double) -> Float) -> (sung: [Float], low: [Float]) {
+            var sound = SceneSound(), sung: [Float] = [], low: [Float] = []
+            for i in 0..<720 { _ = play(&sound, 1 / 60, from: Double(i) / 60, level); if i > 360 { sung.append(sound.sung); low.append(sound.low) } }
+            return (sung, low)
+        }
+        func on(_ t: Double) -> Bool { Int(t * 2.5) % 2 == 0 }
+        // One note of a tune over a bed that never stops; a bass line below, the other way about.
+        let song = hear { band, t in band == 33 || band == 34 ? (on(t) ? 0.95 : 0.35) : band > 5 && band < 14 ? (on(t) ? 0.3 : 0.9) : 0.35 }
+        XCTAssertGreaterThan(song.sung.max()!, 0.5); XCTAssertLessThan(song.sung.min()!, 0.12); XCTAssertGreaterThan(song.low.max()!, 0.4); XCTAssertLessThan(song.low.min()!, 0.12)
+        for part in [song.sung, song.low] { for (a, b) in zip(part, part.dropFirst()) { XCTAssertLessThan(abs(b - a), 0.30) }; XCTAssertTrue(part.allSatisfy { (0...1.15).contains($0) }) }
+        var sound = SceneSound(); for i in 0..<300 { _ = play(&sound, 1 / 60, from: Double(i) / 60) { _, t in on(t) ? 0.9 : 0.3 } }
+        for i in 0..<150 { let t = 5 + Double(i) / 60; sound.advance(AudioSnapshot(), clock: t, time: t) }
+        XCTAssertLessThan(sound.sung + sound.low, 0.12, "the music has stopped")
+    }
+    /// More than three large flashes in a second can set off a seizure: however fast the kicks come, no more are let through.
+    func testNoMoreThanThreeFlashesInASecond() {
+        for each in [0.12, 0.2, 0.3, 0.35, 0.5] {
+            var sound = SceneSound(), began: [Double] = [], last: Float = 60
+            for i in 0..<900 {
+                let time = Double(i) / 60, n = Int(time / each); var now = AudioSnapshot(); now.level = 0.8
+                for band in now.bands.indices { now.bands[band] = 0.6 }
+                for k in 0..<4 { now.sound.kickRing[k] = SoundOnset(time: Double(n - k) * each + 0.0001, strength: 1) }
+                sound.advance(now, clock: time, time: time)
+                if sound.flash.x < last - 0.001 { began.append(time) }; last = sound.flash.x
+            }
+            for (k, start) in began.enumerated() { XCTAssertLessThanOrEqual(began[k...].prefix { $0 < start + 1 }.count, 3, "a kick every \(each) s") }
+            XCTAssertGreaterThan(began.count, 22, "and they do come: a kick every \(each) s"); XCTAssertGreaterThan(sound.flash.y, 0.3)
+        }
+    }
     /// The same at any frame rate.
     func testTheSpringsAreTheSameAtFifteenFramesAsAtSixty() {
         func run(_ fps: Double) -> Float { var spring = SceneSound.Spring(); spring.strike(1, quick: 11); var top: Float = 0; for _ in 0..<Int(fps * 0.4) { spring.pull(to: 0.3, quick: 11, Float(1 / fps)); top = max(top, spring.at) }; return spring.at }
@@ -129,6 +178,24 @@ final class WallpaperSceneTests: XCTestCase {
         }
         XCTAssertEqual(snares, 4, accuracy: 1); XCTAssertGreaterThanOrEqual(hats, 4)
         XCTAssertGreaterThan(sound.voices.snare + sound.voices.hat, 0)
+    }
+    /// The jellyfish are where the last kicks have carried them: each kick is
+    /// there from when it is struck, whoever hears it, and none turns up later.
+    func testNoHitTurnsUpLateWhenTheDetectorFallsSilentOrBeginsAgain() {
+        var sound = SceneSound(), seen = 0, last = [Float]()
+        for i in 0..<900 {
+            let time = Double(i) / 60, beat = time.truncatingRemainder(dividingBy: 0.5); var now = AudioSnapshot(); now.level = 0.8
+            for band in now.bands.indices { now.bands[band] = 0.6 + 0.02 * Float(sin(time * 31 + Double(band) * 2.1)) + (band < 12 && beat < 0.08 ? 0.35 : 0) }
+            // The detector hears the kicks of the first five seconds and of the last four.
+            let told = (0...Int(time * 2)).reversed().map { Double($0) / 2 }.filter { $0 < 5 || $0 >= 11 }
+            for k in 0..<min(8, told.count) { now.sound.kickRing[k] = SoundOnset(time: told[k], strength: 1) }
+            sound.advance(now, clock: time, time: time)
+            let ages = sound.newest[0..<8].map(\.x).filter { $0 < 3 }
+            XCTAssertEqual(ages, ages.sorted())
+            for age in ages where !last.contains(where: { abs($0 + 1 / 60 - age) < 0.004 }) && i > 0 { XCTAssertLessThan(age, 0.15, "at \(time)"); if time > 7.6, time < 10.9 { seen += 1 } }
+            last = ages
+        }
+        XCTAssertGreaterThan(seen, 3, "found here, with the detector silent")
     }
     /// The tune goes up with the note, and is kept.
     func testTheTuneFollowsTheNote() {
@@ -165,12 +232,49 @@ final class WallpaperSceneTests: XCTestCase {
         for time in stride(from: 0.0, to: 260, by: 9) { XCTAssertLessThan(strength(SceneColours.moved(grey, time: time, drive: 0)), 0.002) }
     }
 
+    /// The city gives a black and white cover a very light blue, and leaves every other as it is.
+    @MainActor func testABlackAndWhiteCoverIsLightBlueInTheCity() {
+        let grey = [Float(0.2), 0.8, 0.5, 0.1, 0.35].map { ShaderBackgroundRenderer.oklab(SIMD3(repeating: $0)) }, iced = SceneColours.iced(grey)
+        for (was, now) in zip(grey, iced) { XCTAssertEqual(was.x, now.x, accuracy: 1e-6, "as light as it was"); XCTAssertEqual(hypot(now.y, now.z), 0.07, accuracy: 0.03); XCTAssertLessThan(now.z, -0.03, "blue") }
+        let red = [SIMD3<Float>(0.8, 0.2, 0.15), SIMD3(0.5, 0.1, 0.1), SIMD3(0.9, 0.8, 0.8), SIMD3(0.2, 0.05, 0.05), SIMD3(0.7, 0.4, 0.3)].map { ShaderBackgroundRenderer.oklab($0) }
+        XCTAssertEqual(SceneColours.iced(red), red)
+    }
+
     /// Light Trails' photograph is in the app, and its windows are told apart.
     @MainActor func testTheCityHasItsPictures() throws {
         let gpu = try XCTUnwrap(MTLCreateSystemDefaultDevice()), library = try XCTUnwrap(gpu.makeDefaultLibrary())
-        let city = try SceneProgram(.lightTrails, device: gpu, library: library); XCTAssertEqual(city.pictures.count, 3)
-        XCTAssertGreaterThan(city.pictures[0].mipmapLevelCount, 6); XCTAssertEqual(Double(city.pictures[0].width) / Double(city.pictures[0].height), 1.5, accuracy: 0.01)
-        for style in ShaderStyle.allCases where style != .lightTrails { XCTAssertTrue(style.pictures.isEmpty) }
+        let city = try SceneProgram(.lightTrails, device: gpu, library: library); XCTAssertEqual(city.pictures.count, 4)
+        XCTAssertGreaterThan(city.pictures[0].mipmapLevelCount, 6); XCTAssertEqual(Double(city.pictures[0].width) / Double(city.pictures[0].height), 1.5, accuracy: 0.01); XCTAssertEqual(city.pictures[1].mipmapLevelCount, 1, "window numbers are never blended")
+        for style in ShaderStyle.allCases where ![.lightTrails, .flock, .wetWindow, .wetCrossing, .promenade, .moonlitSea, .mistyLake, .northernLights, .soapBubble, .speakers, .balloonNight, .valves, .lanterns, .tape, .piano, .ferrisWheel, .thunderstorm, .campfire, .phoneBox, .musicBox, .projector].contains(style) { XCTAssertTrue(style.pictures.isEmpty) }
+    }
+    /// Every picture a scene is made from is in the app, and is read as it should be.
+    @MainActor func testEverySceneHasAllItsPictures() throws {
+        let gpu = try XCTUnwrap(MTLCreateSystemDefaultDevice()), library = try XCTUnwrap(gpu.makeDefaultLibrary())
+        for style in ShaderStyle.allCases where !style.pictures.isEmpty {
+            let program = try SceneProgram(style, device: gpu, library: library); XCTAssertEqual(program.pictures.count, style.pictures.count, style.title)
+            for (picture, wanted) in zip(program.pictures, style.pictures) { XCTAssertEqual(picture.mipmapLevelCount > 1, wanted.softens, wanted.name); // (The receiver on its cord is a small thing in a large picture, and is kept at the size it is drawn.)
+                XCTAssertGreaterThan(picture.width, wanted.name == "BoxReceiver" ? 40 : 100, wanted.name) }
+        }
+    }
+    /// Flock's lake is in the app: its sky, and the trees and reeds before it, in the shape the shader counts on.
+    @MainActor func testTheLakeHasItsPictures() throws {
+        let gpu = try XCTUnwrap(MTLCreateSystemDefaultDevice()), library = try XCTUnwrap(gpu.makeDefaultLibrary())
+        let lake = try SceneProgram(.flock, device: gpu, library: library); XCTAssertEqual(lake.pictures.count, 2)
+        XCTAssertEqual(Double(lake.pictures[1].width) / Double(lake.pictures[1].height), 1.5, accuracy: 0.01)
+        XCTAssertEqual(Double(lake.pictures[0].width) / Double(lake.pictures[0].height), 1.5 / 0.5835, accuracy: 0.02, "the sky ends at the bank")
+        XCTAssertGreaterThan(lake.pictures[1].mipmapLevelCount, 6)
+    }
+    /// Wet Window's photograph is in the app, with what is behind the glass, and its lights are numbered.
+    @MainActor func testTheWindowHasItsPictures() throws {
+        let gpu = try XCTUnwrap(MTLCreateSystemDefaultDevice()), library = try XCTUnwrap(gpu.makeDefaultLibrary())
+        let window = try SceneProgram(.wetWindow, device: gpu, library: library); XCTAssertEqual(window.pictures.count, 3); XCTAssertNotNil(window.step); XCTAssertEqual(window.bodies, .wetWindow)
+        for picture in window.pictures { XCTAssertEqual(Double(picture.width) / Double(picture.height), 16.0 / 9, accuracy: 0.01) }
+        XCTAssertGreaterThan(window.pictures[0].mipmapLevelCount, 6); XCTAssertEqual(window.pictures[2].mipmapLevelCount, 1, "numbers cannot be blended")
+        let lamps = try XCTUnwrap(NSBitmapImageRep(data: Data(contentsOf: XCTUnwrap(Bundle.main.url(forResource: "RainLamps", withExtension: "png")))))
+        var lit: [Int: Int] = [:]
+        for y in stride(from: 0, to: lamps.pixelsHigh, by: 3) { for x in stride(from: 0, to: lamps.pixelsWide, by: 3) { var p = [Int](repeating: 0, count: 4); lamps.getPixel(&p, atX: x, y: y); if p[1] > 128 { lit[p[0], default: 0] += 1 } } }
+        XCTAssertNil(lit[0], "what is nobody's is not lit"); XCTAssertGreaterThan(lit.count, 40, "many lights, each a sound of its own")
+        XCTAssertLessThan(try XCTUnwrap(lit.values.max()), lit.values.reduce(0, +) / 3, "and none of them most of the picture")
     }
     /// The older eight are given how full the music is, and run by it.
     func testTheOlderScenesRunFasterInAChorus() {
@@ -194,11 +298,42 @@ final class WallpaperSceneTests: XCTestCase {
         XCTAssertTrue(sound.newest.dropFirst().allSatisfy { $0.y == 0 }, "calm: no beats")
     }
 
+    /// Blocks starts flat (the owner, 25 Dec 2026) and goes flat again: just before the music, and
+    /// as it stops, the scene knows it is silent; not when nothing is listened to, nor once it has
+    /// been silent for a while, when it moves slowly by itself (the owner, 26 Dec 2026).
+    func testAScenesSoundKnowsSilence() {
+        var sound = SceneSound(), loud = AudioSnapshot(), time = 0.0; loud.level = 0.6; loud.bands = [Float](repeating: 0.6, count: AudioSnapshot.bandCount)
+        func hear(_ snapshot: AudioSnapshot?, _ seconds: Double) -> Float { for _ in 0..<Int(seconds * 60) { time += 1 / 60; sound.advance(snapshot, clock: time, time: time) }; return sound.hushed }
+        XCTAssertGreaterThan(hear(AudioSnapshot(), 2), 0.9, "before a song"); XCTAssertLessThan(hear(loud, 2), 0.02, "as it plays")
+        XCTAssertGreaterThan(hear(AudioSnapshot(), 3.8), 0.95, "after it"); XCTAssertLessThan(hear(AudioSnapshot(), 14), 0.05, "a pause: it goes on by itself"); XCTAssertGreaterThan(sound.lift, 0.2); XCTAssertLessThan(hear(nil, 4), 0.02, "with nothing listened to, it moves by itself")
+    }
+
+    /// The music drives the road: each part of the sound its own stream, a beat pushes it on at once, louder is
+    /// faster, and whatever is heard nothing goes back.
+    func testTheRoadRunsAsTheMusicDoesAndNeverBack() {
+        func drive(_ make: @escaping (Double) -> AudioSnapshot?, seconds: Double = 8) -> (pace: [SIMD3<Float>], gone: SIMD3<Double>) {
+            var sound = SceneSound(), paces: [SIMD3<Float>] = [], gone = sound.road.gone
+            for i in 0..<Int(seconds * 60) { let time = Double(i) / 60; sound.advance(make(time), clock: time, time: time)
+                for k in 0..<3 { XCTAssertGreaterThan(sound.road.gone[k], gone[k], "always on") }; gone = sound.road.gone; paces.append(sound.road.pace) }
+            return (paces, gone)
+        }
+        func beat(_ set: WritableKeyPath<SoundTypeFeatures, SoundOnsetRing>) -> (Double) -> AudioSnapshot? { { time in var now = AudioSnapshot(); now.level = 0.7; for band in now.bands.indices { now.bands[band] = 0.4 }
+            for k in 0..<8 where Int(time) - k >= 0 { now.sound[keyPath: set][k] = SoundOnset(time: Double(Int(time) - k), strength: 1) }; return now } }
+        for (stream, ring) in [\SoundTypeFeatures.kickRing, \.snareRing, \.hatRing].enumerated() {
+            let paces = drive(beat(ring)).pace, on = paces[6 * 60 + 5], before = paces[6 * 60 - 3], after = paces[6 * 60 + 45]
+            XCTAssertGreaterThan(on[stream], before[stream] + 12, "a beat pushes its stream within a tenth of a second"); XCTAssertLessThan(after[stream], on[stream] - 10, "and it eases off")
+            for other in 0..<3 where other != stream { XCTAssertLessThan(abs(on[other] - before[other]), 3, "and not the others") }
+        }
+        let silent = drive { _ in AudioSnapshot() }.gone, none = drive { _ in nil }.pace, loud = drive(beat(\.kickRing)).gone
+        XCTAssertGreaterThan(loud.x, silent.x + 15); for k in 0..<3 { XCTAssertEqual(none[6 * 60][k], SceneSound.Road.rolls, accuracy: 0.1, "with nothing playing it only rolls") }
+    }
+
     /// The shader's own layout (`WLSound`, `Plate`).
     func testTheShaderReadsWhatIsWritten() {
-        XCTAssertEqual(SceneSound.floats, 64 + 24 * 4 + 4 + 8 + 160 * 2 + 160 * 64); XCTAssertEqual(MemoryLayout<SceneBodies.Plate>.stride, 16)
+        XCTAssertEqual(SceneSound.floats, 64 + 24 * 4 + 4 + 8 + 160 * 2 + 160 * 64 + 4 + 8 + 64 + 4); XCTAssertEqual(MemoryLayout<SceneBodies.Plate>.stride, 16)
         var sound = SceneSound(); sound.advance(nil, clock: 0, time: 3)
         var written = [Float](repeating: -9, count: SceneSound.floats); written.withUnsafeMutableBufferPointer { sound.write(to: $0.baseAddress!) }
+        XCTAssertEqual(written[SceneSound.floats - 80], sound.hushed); XCTAssertEqual(written[SceneSound.floats - 76], Float(sound.road.gone.x)); XCTAssertEqual(written[SceneSound.floats - 72], sound.road.pace.x); XCTAssertEqual(written[SceneSound.floats - 5], sound.standing[63]); XCTAssertEqual(written[SceneSound.floats - 4], sound.flash.x)
         XCTAssertFalse(written.contains(-9)); XCTAssertEqual(written[5], sound.spectrum[5]); XCTAssertEqual(written[64 + 256 + 96 + 1], Float(sound.row))
     }
 }

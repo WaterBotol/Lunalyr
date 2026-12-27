@@ -168,8 +168,7 @@ final class ActionWordSmoothnessTests: XCTestCase {
     func testAnActionWordInOtherLayoutsEndsWithoutAHop() throws {
         typealias P = ActionWordsPreviewTests
         let size = CGSize(width: 1100, height: 620)
-        for (layout, actions) in [(LyricComposition.hinge, [WordAction.pulse, .flip]), (.portal, [.flip]), (.road, [.flip, .grow]),
-                                  (.mosaic, [.shatter, .pulse]), (.spoken, [.pulse])] {
+        for (layout, actions) in [(LyricComposition.hinge, [WordAction.pulse, .flip]), (.road, [.flip, .grow]), (.spoken, [.pulse])] {
             for action in actions {
                 let clip = try XCTUnwrap(P.clips.first { $0.action == action }), (words, onset) = P.words(clip)
                 let plan = WordAccentPlan.make(words: words, glue: words.map { _ in false }, symbols: nil, actions: P.actionList)

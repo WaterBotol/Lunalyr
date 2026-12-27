@@ -16,17 +16,10 @@ struct KaraokeCheerLayer: View {
     /// The frame interval of the floats' own clock.
     static let interval = 1.0 / 60
 
-    /// Frame dates from `now` until `end`.
-    static func frames(from now: Double, to end: Double, interval: Double = Self.interval) -> [Date] {
-        guard end > now else { return [] }
-        return stride(from: now, through: end + interval, by: max(1.0 / 120, interval))
-            .map { Date(timeIntervalSinceReferenceDate: $0) }
-    }
-
     var body: some View {
         let now = Date().timeIntervalSinceReferenceDate
         if let end = board.end(reduceMotion: reduceMotion), end > now {
-            TimelineView(.explicit(Self.frames(from: now, to: end))) { timeline in
+            FrameTimeline(interval: Self.interval, until: end) { timeline in
                 let wall = timeline.date.timeIntervalSinceReferenceDate
                 KaraokeCheerCanvas(floats: board.alive(at: wall, reduceMotion: reduceMotion), wall: wall, lane: lane,
                                    reduceMotion: reduceMotion)

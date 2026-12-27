@@ -60,16 +60,14 @@ final class StageWordsUnspacedTests: XCTestCase {
                 XCTAssertEqual(acting.count, 1, "\(composition) \(text)")
                 XCTAssertTrue(acting.first?.text.contains(wanted) == true, "\(composition) \(text): \(acting.map(\.text))")
             }
-            // Scattered and Echo mark the runs they draw, as before.
-            for composition in [LyricComposition.scattered, .echo] {
-                XCTAssertEqual(LyricLayer.GlueParting(marking: composition), .longRuns)
-                let plan = WordAccentPlan.make(words: words, glue: LyricLayer.GlueParting(marking: composition).glue(line: line, words: words),
-                                               symbols: nil, actions: actions)
-                let ranges = LyricRuns.ranges(LyricLayer.GlueParting(composition).glue(line: line, words: words), count: words.count)
-                let acting = ranges.filter { plan[words[$0.lowerBound].presentationID]?.action != nil }
-                XCTAssertEqual(acting.count, 1, "\(composition) \(text)")
-                XCTAssertTrue(acting.first.map { words[$0].map(\.text).joined() }?.contains(wanted) == true, "\(composition) \(text)")
-            }
+            // Scattered marks the runs it draws, as before.
+            XCTAssertEqual(LyricLayer.GlueParting(marking: .scattered), .longRuns)
+            let plan = WordAccentPlan.make(words: words, glue: LyricLayer.GlueParting(marking: .scattered).glue(line: line, words: words),
+                                           symbols: nil, actions: actions)
+            let ranges = LyricRuns.ranges(LyricLayer.GlueParting(.scattered).glue(line: line, words: words), count: words.count)
+            let acting = ranges.filter { plan[words[$0.lowerBound].presentationID]?.action != nil }
+            XCTAssertEqual(acting.count, 1, "Scattered \(text)")
+            XCTAssertTrue(acting.first.map { words[$0].map(\.text).joined() }?.contains(wanted) == true, "Scattered \(text)")
         }
         XCTAssertEqual(LyricLayer.GlueParting(marking: .textMessages), LyricLayer.GlueParting.none)
     }

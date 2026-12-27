@@ -36,54 +36,21 @@ final class PowerSavingTests: XCTestCase {
         XCTAssertEqual(settings.effectiveAnimationRate, .economical, "15 fps must stay 15 fps under power saving")
         settings.animationRate = .smooth
         XCTAssertEqual(settings.effectiveAnimationRate, .balanced)
-        XCTAssertEqual(settings.effectiveBackgroundMode, .pattern)
+        XCTAssertEqual(settings.effectiveBackgroundMode, .visualizer, "at 30 frames a second, not another wallpaper")
         settings.lowPowerModeOverride = false
         XCTAssertEqual(settings.effectiveAnimationRate, .smooth)
         XCTAssertEqual(settings.effectiveBackgroundMode, .visualizer)
     }
 
-    /// "A way to give the app more performance from device when plugged in"
-    /// (the owner, 24 Dec 2026): off until chosen, only on mains power, and
-    /// gone the moment the plug is.
-    func testFullPerformanceOnlyWhilePluggedInAndNothingSavesPower() {
-        let (settings, defaults) = isolatedSettings()
-        settings.animationRate = .balanced
-        settings.onBatteryOverride = false
-        XCTAssertFalse(settings.pluggedInBoost, "off until chosen")
-        XCTAssertFalse(settings.boosts)
-        XCTAssertEqual(settings.lyricInterval, 1.0 / 30, accuracy: 1e-9)
-        settings.pluggedInBoost = true
-        XCTAssertEqual(defaults.object(forKey: "custom.pluggedInBoost") as? Bool, true)
-        XCTAssertTrue(settings.boosts)
-        XCTAssertEqual(settings.lyricInterval, 1.0 / 120, accuracy: 1e-9)
-        XCTAssertEqual(settings.effectiveAnimationRate, .smooth, "the wallpaper at 60, drawn finer")
-        settings.onBatteryOverride = true
-        XCTAssertFalse(settings.boosts)
-        XCTAssertEqual(settings.lyricInterval, 1.0 / 30, accuracy: 1e-9, "back to the chosen rate on battery")
-        XCTAssertEqual(settings.effectiveAnimationRate, .balanced)
-        settings.onBatteryOverride = false
-        settings.respectLowPower = true; settings.lowPowerModeOverride = true
-        XCTAssertFalse(settings.boosts, "Low Power Mode wins")
-        XCTAssertEqual(settings.lyricInterval, 1.0 / 30, accuracy: 1e-9)
-        settings.lowPowerModeOverride = false
-        // Another monitor's own settings follow the app's.
-        let (other, _) = isolatedSettings()
-        other.follow(appSettingsOf: settings)
-        XCTAssertTrue(other.pluggedInBoost)
-        // Quiet stretches get more frames, and only then.
-        let pace = LyricPace()
-        XCTAssertEqual(pace.interval(full: 1.0 / 120), 1.0 / 120, accuracy: 1e-9)
-        func interval(_ level: LyricPace.Level, full: Double) -> Double {
-            let pace = LyricPace(); pace.report(level); RunLoop.main.run(until: Date().addingTimeInterval(0.02)); return pace.interval(full: full)
-        }
-        XCTAssertEqual(interval(.turning, full: 1.0 / 120), 1.0 / 60, accuracy: 1e-9, "a song change draws two stages")
-        XCTAssertEqual(interval(.steady, full: 1.0 / 120), 1.0 / 60, accuracy: 1e-9); XCTAssertEqual(interval(.steady, full: 1.0 / 60), 1.0 / 30, accuracy: 1e-9)
-        for style in ShaderStyle.allCases {
-            XCTAssertGreaterThan(ShaderRenderBudget.pixels(for: style, preview: false, economical: false, boosted: true),
-                                 2 * ShaderRenderBudget.pixels(for: style, preview: false, economical: false))
-            XCTAssertEqual(ShaderRenderBudget.pixels(for: style, preview: false, economical: true, boosted: true),
-                           ShaderRenderBudget.pixels(for: style, preview: false, economical: true))
-        }
+    /// Work for the graphics chip waits for a moment in which nothing moves, but not for ever.
+    func testAQuietMomentIsWaitedFor() {
+        let quiet = QuietMoment()
+        XCTAssertTrue(quiet.isQuiet(at: 100)); quiet.moves(at: 100)
+        XCTAssertFalse(quiet.isQuiet(at: 100.1)); XCTAssertTrue(quiet.isQuiet(at: 100.2))
+        quiet.moves(at: 99); XCTAssertTrue(quiet.isQuiet(at: 100.2)); XCTAssertFalse(quiet.isQuiet(at: 100.05), "the latest counts")
+        quiet.moves(); let began = Date(); quiet.wait(); XCTAssertLessThan(Date().timeIntervalSince(began), 2)
+        quiet.moves(at: ProcessInfo.processInfo.systemUptime + 60); let again = Date(); quiet.wait(upTo: 0.3)
+        XCTAssertLessThan(Date().timeIntervalSince(again), 2)
     }
 
     func testStrictestConstraintWinsAndBatteryRulesNeedTheBattery() {
@@ -98,18 +65,19 @@ final class PowerSavingTests: XCTestCase {
         XCTAssertNil(constraint(follows: false, lowPowerMode: true), "Low Power Mode is only followed when asked")
         XCTAssertEqual(constraint(lowPowerMode: true), .lowPowerMode)
         XCTAssertEqual(constraint(rule: .lightEffects, battery: true), .battery(.lightEffects))
-        // Colour only on battery is stricter than Low Power Mode's patterns.
+        // Colour only on battery is stricter than Low Power Mode, which keeps what was chosen.
         XCTAssertEqual(constraint(lowPowerMode: true, rule: .colourOnly, battery: true), .battery(.colourOnly))
         XCTAssertEqual(constraint(lowPowerMode: true, rule: .lightEffects, battery: true), .lowPowerMode)
-        // A tie goes to Low Power Mode.
-        XCTAssertEqual(constraint(lowPowerMode: true, rule: .patterns, battery: true), .lowPowerMode)
+        // (A tie goes to Low Power Mode, as above.)
+        XCTAssertEqual(constraint(lowPowerMode: true, rule: .patterns, battery: true), .battery(.patterns))
     }
 
     func testEffectiveModeKeepsTheDesktopAndAppliesEachBehaviour() {
         for chosen in Settings.BackgroundMode.allCases {
             XCTAssertEqual(Settings.effectiveMode(chosen, under: nil), chosen)
             XCTAssertEqual(Settings.effectiveMode(chosen, under: .battery(.lightEffects)), chosen)
-            let patterns = Settings.effectiveMode(chosen, under: .lowPowerMode)
+            let low = Settings.effectiveMode(chosen, under: .lowPowerMode), patterns = Settings.effectiveMode(chosen, under: .battery(.patterns))
+            XCTAssertEqual(low, chosen == .musicVideo ? .colourOnly : chosen, "Low Power Mode swaps nothing but a video")
             let colour = Settings.effectiveMode(chosen, under: .battery(.colourOnly))
             switch chosen {
             case .desktop:
@@ -127,12 +95,12 @@ final class PowerSavingTests: XCTestCase {
 
     func testNoticeSaysWhatPowerSavingReplaced() throws {
         let replaced = try XCTUnwrap(Settings.powerSavingNotice(chosen: .visualizer, pinnedShader: nil, rate: .balanced,
-                                                                constraint: .lowPowerMode))
-        XCTAssertTrue(replaced.message.contains("Low Power Mode is on"))
+                                                                constraint: .battery(.patterns)))
+        XCTAssertTrue(replaced.message.contains("on battery power"))
         XCTAssertTrue(replaced.message.contains(Settings.BackgroundMode.pattern.title))
         XCTAssertTrue(replaced.message.contains(Settings.BackgroundMode.visualizer.title))
         XCTAssertNil(replaced.frameRateNote)
-        XCTAssertEqual(replaced.constraint.overrideTitle, "Stop following Low Power Mode")
+        XCTAssertEqual(Settings.PowerConstraint.lowPowerMode.overrideTitle, "Stop following Low Power Mode")
 
         let held = try XCTUnwrap(Settings.powerSavingNotice(chosen: .auto, pinnedShader: nil, rate: .smooth,
                                                             constraint: .battery(.colourOnly)))

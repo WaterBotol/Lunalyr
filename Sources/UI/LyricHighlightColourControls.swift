@@ -61,7 +61,7 @@ struct LyricColourSwatch: View {
         // Motion (the colours hold almost still there) or while Settings is
         // in the background.
         let paused = Self.swatchPaused(moving: moving, reduceMotion: reduceMotion, active: activeState != .inactive)
-        TimelineView(.animation(minimumInterval: 1.0 / 10, paused: paused)) { timeline in
+        FrameTimeline(interval: 1.0 / 10, paused: paused) { timeline in
             let ink = model.ink(inputs, now: timeline.date.timeIntervalSinceReferenceDate)
             VStack(spacing: 10) {
                 HStack(spacing: 6) {

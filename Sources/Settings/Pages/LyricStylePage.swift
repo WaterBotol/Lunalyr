@@ -62,6 +62,7 @@ struct LyricStylePage: View {
     @AppStorage(OpeningTitle.settingKey) private var showOpeningTitle = true
     @AppStorage(OpeningTitle.coverKey) private var showOpeningCover = true
     @AppStorage(OpeningTitle.alwaysKey) private var keepsOpeningTitle = ShippedDefaults.openingTitleAlways
+    @AppStorage(TitleCardStyle.key) private var titleCard = TitleCardStyle.classic
     @AppStorage(OpeningTitle.customColoursKey) private var titleCustomColours = false
     @AppStorage(OpeningTitle.titleColourKey) private var titleColourHex = OpeningTitle.whiteHex
     @AppStorage(OpeningTitle.artistColourKey) private var artistColourHex = OpeningTitle.whiteHex
@@ -127,13 +128,17 @@ struct LyricStylePage: View {
     /// The layers shown with the lyrics: the song title as one choice, the
     /// rest checkboxes, as related options; Title strength, how backing
     /// vocals move and Editorial typography under More options.
-    /// A colour well for one line of the song title, kept as a hex string.
+    /// A colour well for one line of the song title, kept as a hex string: a
+    /// row each, as the gradient's colours have (side by side, the three
+    /// wells were wider than the inspector).
     private func titleColourWell(_ label: String, hex: Binding<String>) -> some View {
-        ColorPicker(label, selection: Binding(
-            get: { LyricColourOptions.oklab(hex: hex.wrappedValue).map { Perceptual.color($0) } ?? .white },
-            set: { hex.wrappedValue = LyricColourOptions.hex($0) ?? OpeningTitle.whiteHex }),
-                    supportsOpacity: false)
-            .fixedSize()
+        LabeledContent(label) {
+            ColorPicker(label, selection: Binding(
+                get: { LyricColourOptions.oklab(hex: hex.wrappedValue).map { Perceptual.color($0) } ?? .white },
+                set: { hex.wrappedValue = LyricColourOptions.hex($0) ?? OpeningTitle.whiteHex }),
+                        supportsOpacity: false)
+                .labelsHidden()
+        }
     }
 
     /// "Song title": the two stored switches (`OpeningTitle.settingKey`,
@@ -156,16 +161,17 @@ struct LyricStylePage: View {
                 ForEach(SongTitleShowing.allCases) { Text($0.title).tag($0) }
             }
             .help("At the start: the title and artist appear low on the left as the song begins, in the lyrics’ typeface, and leave before the first line is sung. Whole song: the title stays, quieter once the singing starts, so you always know what’s playing; with floating lyrics, in the song title card.")
+            if showOpeningTitle, !floating.isFloating { TitleCardPicker().revealRow() }
             VStack(alignment: .leading, spacing: 7) {
                 Toggle("Show the album cover", isOn: $showOpeningCover)
                     .padding(.leading, 23)
-                    .disabled(!showOpeningTitle)
+                    .disabled(!showOpeningTitle || (!floating.isFloating && !titleCard.hasCover))
                 Toggle("Use my own title colours", isOn: $titleCustomColours)
                     .padding(.leading, 23)
                     .disabled(!showOpeningTitle)
                     .help("The song title is white and glows white. Turn this on to pick a colour for the title, the artist and the album; each line glows in its own colour. The lyrics’ colour never changes it.")
                 if titleCustomColours && showOpeningTitle {
-                    HStack(spacing: 14) {
+                    Group {
                         titleColourWell("Title", hex: $titleColourHex)
                         titleColourWell("Artist", hex: $artistColourHex)
                         titleColourWell("Album", hex: $albumColourHex)
@@ -342,7 +348,7 @@ enum SongTitleShowing: String, CaseIterable, Identifiable {
         switch self {
         case .off: return "Off"
         case .atStart: return "At the start"
-        case .wholeSong: return "Whole song"
+        case .wholeSong: return "Always"
         }
     }
 }

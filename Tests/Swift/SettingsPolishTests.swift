@@ -137,7 +137,7 @@ final class SettingsPolishTests: XCTestCase {
         defer { cleanUp() }
         let memory = StyleMemory(defaults: defaults)
         let track = NowPlayingMonitor.Track(title: "Hello", artist: "Adele", duration: 295, genre: nil, album: "25")
-        memory.remember(.init(composition: "echo", colour: nil), for: track, scope: .song)
+        memory.remember(.init(composition: "hinge", colour: nil), for: track, scope: .song)
         memory.remember(.init(composition: nil, colour: "pastel"), for: track, scope: .artist)
         let undo = UndoManager()
         undo.groupsByEvent = false

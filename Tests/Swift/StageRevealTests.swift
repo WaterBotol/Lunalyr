@@ -2,11 +2,11 @@ import SwiftUI
 import XCTest
 @testable import VersoCustom
 
-/// Reveal sung words, the next-word preview and the entrances in Mosaic,
-/// Portal, Hinge and Carousel, and the voice in Spoken, Cutout and Fable.
+/// Reveal sung words, the next-word preview and the entrances in Hinge and
+/// Carousel, and the voice in Spoken and Cutout.
 @MainActor
 final class StageRevealTests: XCTestCase {
-    private static let layouts: [LyricComposition] = [.mosaic, .portal, .hinge, .carousel]
+    private static let layouts: [LyricComposition] = [.hinge, .carousel]
     private static let words = ["paper", "lanterns", "over", "water"].enumerated().map { k, text in
         LyricsFetcher.Word(text: text, start: 1 + Double(k) * 0.6, end: 1 + Double(k) * 0.6 + 0.55)
     }
@@ -16,6 +16,7 @@ final class StageRevealTests: XCTestCase {
         settings.lyricComposition = layout
         settings.wordRevealByStyle[layout.rawValue] = reveals; settings.nextWordPreviewByStyle[layout.rawValue] = previews
         settings.wordArrivalByStyle[layout.rawValue] = entrance.rawValue
+        settings.nextWordPreviewLead = 0.45
         let glue = Self.words.map { _ in false }
         let view = StageLyricView(words: Self.words, glue: glue, time: time, stageSize: CGSize(width: 1200, height: 700), baseSize: 60,
                                   mood: .neutral, composition: layout, seed: 3, settings: settings)
@@ -56,15 +57,6 @@ final class StageRevealTests: XCTestCase {
         }
     }
 
-    func testFablesNextWordWaits() {
-        let runs = StageRun.make(Self.words, glue: Self.words.map { _ in false })
-        func ghost(_ id: Int, _ reveals: Bool, _ previews: Bool) -> Double {
-            StageLyricView.fableGhost(id, runs: runs, mode: .init(reveals: reveals, previews: previews, chosen: false), at: 2.0, lineTimed: false)
-        }
-        XCTAssertGreaterThan(ghost(2, true, true), 0.1); XCTAssertEqual(ghost(3, true, true), 0); XCTAssertEqual(ghost(2, true, false), 0)
-        XCTAssertGreaterThan(ghost(3, false, false), 0.3)
-    }
-
     /// A waiting word stands ready, away from its final place, and sets off
     /// from exactly there, without a jump.
     func testAWaitingWordSetsOffFromWhereItWaits() {
@@ -85,9 +77,26 @@ final class StageRevealTests: XCTestCase {
         }
     }
 
+    /// Nothing sways while a note is held (the owner, 25 Dec 2026: the words
+    /// "keep moving around and jiggling so much"): each letter comes up once
+    /// and goes back once, by a little.
+    func testAHeldWordDoesNotJiggle() {
+        for manner in [LetterVoice.Manner.press, .jostle] {
+            func pose(_ age: Double) -> LetterEntrance.Pose { LetterVoice(manner: manner, age: age, length: 4, size: 80).pose(index: 1, share: 0.4) }
+            let start = pose(-0.2), path = stride(from: -0.2, to: 6, by: 1.0 / 60).map(pose)
+            for value in [\LetterEntrance.Pose.dy, \.turn, \.sy] {
+                let steps = zip(path, path.dropFirst()).map { $1[keyPath: value] - $0[keyPath: value] }.filter { abs($0) > 1e-5 }
+                XCTAssertLessThanOrEqual(zip(steps, steps.dropFirst()).filter { $0 * $1 < 0 }.count, 1, "\(manner) goes up once and back once")
+            }
+            XCTAssertLessThan(path.map { abs($0.dy - start.dy) }.max()!, 0.06); XCTAssertLessThan(path.map { abs($0.turn - start.turn) }.max()!, 2)
+            XCTAssertLessThan(path.map { abs($0.sy - start.sy) }.max()!, 0.07)
+        }
+        XCTAssertEqual(OrganicMotion.idleAmplitude(composition: .scattered, mood: .neutral, reduceMotion: false), 0, "settled words are still")
+    }
+
     /// The voice starts from rest, never jumps, and leaves the letters at rest.
     func testTheVoiceIsSmoothAndEnds() {
-        for manner in [LetterVoice.Manner.press, .jostle, .dance] {
+        for manner in [LetterVoice.Manner.press, .jostle] {
             for length in [0.2, 0.5, 1.6] {
                 func pose(_ age: Double) -> LetterEntrance.Pose {
                     LetterVoice(manner: manner, age: age, length: length, size: 80).pose(index: 1, share: 0.4)
@@ -103,6 +112,6 @@ final class StageRevealTests: XCTestCase {
             }
         }
         XCTAssertEqual(LetterVoice.knock(-1), 0); XCTAssertEqual(LetterVoice.knock(3), 0, accuracy: 0.001)
-        XCTAssertNil(LetterVoice.make(.dance, text: "word", start: 1, end: 2, at: 1.5, size: 80, seed: 1, still: true), "Reduce Motion")
+        XCTAssertNil(LetterVoice.make(.press, text: "word", start: 1, end: 2, at: 1.5, size: 80, seed: 1, still: true), "Reduce Motion")
     }
 }

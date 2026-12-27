@@ -145,7 +145,7 @@ extension WordExitProbeTests {
     /// with a contact sheet of every frame beside them
     /// (`<dir>/<layout>-<line>-sheet.png`). Encode with ffmpeg afterwards.
     static let strips: [(layout: LyricComposition, line: String, from: Double, to: Double)] = [
-        (.torque, "fast", 1.45, 1.85), (.mosaic, "fast", 2.10, 2.45), (.mosaic, "held", 2.20, 2.70),
+        (.torque, "fast", 1.45, 1.85),
         (.spoken, "fast", 1.20, 1.60),
         (.scattered, "held", 1.90, 2.30), (.cutout, "fast", 2.20, 2.60),
     ]

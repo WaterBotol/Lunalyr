@@ -43,7 +43,7 @@ final class HoverState: ObservableObject {
     /// pointer (else the main one) and shown now, not at the next poll.
     /// Nil when the hover player is switched off.
     func pinForKeyboard() -> CGDirectDisplayID? {
-        guard DesktopOptions.shared.showsControlsOnHover else { return nil }
+        guard DesktopOptions.shared.showsControlsOnHover, !WallpaperOnly.shared.isOn else { return nil }
         let mouse = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
         guard let display = screen?.versoDisplayID else { return nil }
@@ -56,7 +56,7 @@ final class HoverState: ObservableObject {
         guard !started else { return }
         started = true
         let monitor = DesktopCoverageMonitor.shared
-        DesktopOptions.shared.$showsControlsOnHover.removeDuplicates()
+        WallpaperOnly.shared.gate(DesktopOptions.shared.$showsControlsOnHover.eraseToAnyPublisher(), off: false)
             .combineLatest(monitor.$systemHidden.removeDuplicates(), monitor.$hiddenDisplays.removeDuplicates())
             .sink { [weak self] enabled, systemHidden, hidden in
                 // Published before the values change; decide once they have.

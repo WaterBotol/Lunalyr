@@ -78,7 +78,7 @@ final class AudioCaptureGateTests: XCTestCase {
         XCTAssertTrue(AudioCaptureGate.visualiserChosen(.musicVideo, fallback: .visualizer))
         XCTAssertFalse(AudioCaptureGate.visualiserChosen(.musicVideo, fallback: .pattern))
         XCTAssertFalse(AudioCaptureGate.visualiserChosen(.pattern, fallback: .visualizer))
-        // Under power saving both Music video and its fallback become patterns.
+        // In Low Power Mode a video gives way to plain colour, not to its fallback.
         XCTAssertFalse(AudioCaptureGate.visualiserChosen(
             VersoCustom.Settings.effectiveMode(.musicVideo, under: .lowPowerMode),
             fallback: VersoCustom.Settings.effectiveMode(.visualizer, under: .lowPowerMode)))

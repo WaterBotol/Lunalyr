@@ -26,12 +26,15 @@ VCBox vc_hover_hot_zone(VCBox s) {
 VCBox vc_hover_keep_zone(VCBox s) {
     if(!valid(s))return (VCBox){0};
     if(card_w>0&&card_h>0)return card_zone(s,VC_HOVER_KEEP_MARGIN);
-    return vc_control_panel_frame(s);
-}
-VCBox vc_control_panel_frame(VCBox s) {
-    if(!valid(s))return (VCBox){0};
     double width=fmin(780,s.width),height=fmin(780,s.height);
     return (VCBox){s.x+(s.width-width)/2,s.y+(s.height-height)/2,width,height};
+}
+/* The whole height of the screen: a card swiped away goes off its top. (780
+   high, the panel cut it off 330 points down a 1440-point screen.) */
+VCBox vc_control_panel_frame(VCBox s) {
+    if(!valid(s))return (VCBox){0};
+    double width=fmin(780,s.width);
+    return (VCBox){s.x+(s.width-width)/2,s.y,width,s.height};
 }
 int vc_display_at_point(const VCDisplayFrame *screens,int count,VCPoint point) {
     if(!screens||count<1||count>256)return -1;

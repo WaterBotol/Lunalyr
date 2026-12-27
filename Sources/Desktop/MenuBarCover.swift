@@ -5,8 +5,9 @@ import Foundation
 //
 // The owner (3 Dec): "is there a way we can always hide menu bar unless
 // hovered for that screen?", "on any screen that has no apps showing over
-// the desktop". macOS has no setting per display, so Lunalyr lays a strip of
-// the wallpaper over the menu bar there (`MenuBarCoverController`). What is
+// the desktop". macOS has no setting per display, so Lunalyr fades the bar
+// there itself, or lays a strip of the wallpaper over it where it can't
+// (`MenuBarCoverController`). What is
 // decided here needs no window and no screen, so the tests can ask it
 // anything: which displays are bare, how tall their menu bars are, whether a
 // menu is open, when the strip comes and goes, and how it moves.
@@ -33,6 +34,9 @@ enum MenuBarCover {
         /// How far down macOS shades the wallpaper behind the menu bar
         /// (`shade`); 0 where it doesn't, or the strip must not go so far.
         var shade: CGFloat = 0
+        /// The desktop's icons are put away and no widget or anything else
+        /// lies on it, so the wallpaper may go over them (`lifts`).
+        var clear = false
         /// Open menus hanging from its menu bar.
         var menus: Set<CGWindowID> = []
         /// Other things there: a status item's panel, Control Center, but
@@ -61,6 +65,7 @@ enum MenuBarCover {
         // Stage Manager lists the windows in its strip somewhere other than
         // where they show, so there no display is bare until no display has one.
         let anyApp = displays.contains { showsApp($0, windows: others, levels: levels) }
+        let aside = pushedAside(others, displays: displays, levels: levels)
         var result: [CGDirectDisplayID: Reading] = [:]
         for display in displays {
             var reading = Reading()
@@ -74,6 +79,7 @@ enum MenuBarCover {
                 reading.shade = shade(display, windows: windows.filter { !ownWindows.contains($0.number) || floating.contains($0.number) },
                                       barHeight: reading.barHeight, levels: levels)
             }
+            reading.clear = coversShade && !aside && clear(display, windows: others, levels: levels)
             for window in others where hangs(window, from: display, barHeight: reading.barHeight, levels: levels) {
                 if window.layer >= levels.menu { reading.menus.insert(window.number) } else { reading.panels.insert(window.number) }
             }
@@ -135,6 +141,41 @@ enum MenuBarCover {
         return taken ? 0 : deep
     }
     static let deepestShade: CGFloat = 200
+
+    /// Whether nothing lies on `display`'s desktop but the Finder's own
+    /// empty one: no widget, and no window over the icons that could hold
+    /// some. macOS's shade and the screen's rounded corners may.
+    static func clear(_ display: DesktopDisplayRecord, windows: [DesktopWindowRecord], levels: Levels) -> Bool {
+        !windows.contains { window in
+            guard window.layer >= levels.icons, window.layer < levels.normal else { return false }
+            let shown = window.bounds.intersection(display.frame)
+            guard !shown.isNull, shown.width >= smallestWindow, shown.height >= smallestWindow else { return false }
+            guard shown.width >= display.frame.width * 0.9 else { return true }
+            return window.layer > levels.icons && shown.height > deepestShade
+        }
+    }
+
+    /// Whether app windows stand at the edges with no more than a sliver
+    /// showing, as Show Desktop puts them, so that the icons may be out.
+    static func pushedAside(_ windows: [DesktopWindowRecord], displays: [DesktopDisplayRecord], levels: Levels) -> Bool {
+        windows.contains { window in
+            guard window.layer == levels.normal, window.bounds.width >= 100, window.bounds.height >= 100,
+                  displays.contains(where: { $0.frame.insetBy(dx: -smallestWindow, dy: -smallestWindow).intersects(window.bounds) }) else { return false }
+            return !displays.contains { display in
+                let shown = window.bounds.intersection(display.frame)
+                return !shown.isNull && shown.width >= smallestWindow && shown.height >= smallestWindow
+            }
+        }
+    }
+
+    /// Whether a display's wallpaper goes over macOS's shade while its menu
+    /// bar is away. It covers the desktop's icons there too, and a click on
+    /// the desktop brings icons that are put away back until another app
+    /// comes forward: that click also brings the Finder forward, so not then,
+    /// unless the Finder draws none at all (`iconsOff`).
+    static func lifts(_ reading: Reading, finderInFront: Bool, iconsOff: Bool) -> Bool {
+        reading.clear && (iconsOff || !finderInFront)
+    }
 
     /// Whether `window` hangs from the menu bar, as a menu or a status
     /// item's panel does. The menu bar and other full-width strips don't,

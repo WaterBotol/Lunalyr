@@ -32,11 +32,11 @@ final class RenderingPerformanceTests: XCTestCase {
                 .init(words: [word], baseSize: 80, style: .forLine(0), mood: .neutral,
                     composition: .scattered, fontIdentity: identity, readings: readings), settings: settings).first)
             XCTAssertEqual(scattered.reading?.text, "hikari")
-            // Same face, seed and alternate as the word; smaller and regular
-            // weight, so the reading reads as secondary.
-            XCTAssertEqual(scattered.reading?.font, settings.lyricFont(size: scattered.metrics.size * 0.56,
-                hero: false, mood: .neutral, seed: word.presentationID.visualSeed,
-                alternate: scattered.metrics.alternateFace))
+            // Same face (its Latin letters), seed and alternate as the word; smaller and
+            // of regular weight, so the reading reads as secondary, but never tiny.
+            let size = max(scattered.metrics.size * 0.60, 80 * 0.46)
+            XCTAssertEqual(scattered.reading?.font, Font(LooseType.weighted(settings.lyricMeasureFace(size: size,
+                hero: false, mood: .neutral, seed: word.presentationID.visualSeed, alternate: scattered.metrics.alternateFace, text: "a"), .regular)))
             let spoken = try XCTUnwrap(SpokenTypography.prepare(
                 .init(words: [word], baseSize: 80, mood: .neutral, composition: .spoken,
                     fontIdentity: identity, readings: readings), settings: settings).first)
@@ -98,8 +98,9 @@ final class RenderingPerformanceTests: XCTestCase {
         settings.backgroundMode = .desktop
 
         /// Lit pixels round the middle, and whether they make a row of three
-        /// (the typing dots) centred where the lyrics were.
-        func dots(show: Bool, floating: Bool = false) throws -> (lit: Int, row: Bool) {
+        /// (the typing dots) centred where the lyrics were; and whether they are small.
+        var box = ""
+        func dots(show: Bool, floating: Bool = false) throws -> (lit: Int, row: Bool, small: Bool) {
             settings.showInterludes = show
             let renderer = ImageRenderer(content: LyricLayer(time: 10, baseSize: 60, maxWidth: 350, maxHeight: 180,
                 mood: .neutral, accent: .orange, trackSeed: 0, animating: false)
@@ -115,10 +116,11 @@ final class RenderingPerformanceTests: XCTestCase {
                 }
             }
             guard let left = xs.min(), let right = xs.max(), let top = ys.min(), let bottom = ys.max() else {
-                return (count, false)
+                return (count, false, false)
             }
             let width = Double(right - left), height = Double(bottom - top)
-            return (count, abs(Double(left + right) / 2 - 200) < 10 && abs(Double(top + bottom) / 2 - 110) < 24 && width > 1.6 * height)
+            box = "\(left)...\(right), \(top)...\(bottom)"
+            return (count, abs(Double(left + right) / 2 - 200) < 10 && abs(Double(top + bottom) / 2 - 110) < 24 && width > 1.6 * height, width < 100 && height < 36)
         }
         // Text messages shows its typing bubble in the thread instead
         // (`TextMessagesLayoutTests`); Book keeps its page in view, the
@@ -126,8 +128,10 @@ final class RenderingPerformanceTests: XCTestCase {
         for layout in [nil] + LyricComposition.allCases.filter({ ![.textMessages, .book].contains($0) }).map(Optional.some) {
             settings.lyricComposition = layout
             let shown = try dots(show: true)
-            XCTAssertGreaterThan(shown.lit, 600, "large dots: \(layout?.title ?? "Automatic")")
-            XCTAssertTrue(shown.row, "a row of three dots: \(layout?.title ?? "Automatic")")
+            XCTAssertGreaterThan(shown.lit, 8, "\(layout?.title ?? "Automatic")")
+            // (The owner, 28 Dec 2026: "go back to the three dots… not hinder visual clarity".)
+            // (Where the layout has its line, moving as it moves: `BreakHandoverTests` measures them on a stage of the usual size.)
+            XCTAssertTrue(shown.small, "three small dots and nothing else: \(layout?.title ?? "Automatic") \(box)")
             XCTAssertEqual(try dots(show: false).lit, 0)
         }
         // Floating lyrics draw the same layer (once the opening title,
@@ -135,7 +139,10 @@ final class RenderingPerformanceTests: XCTestCase {
         let title = UserDefaults.standard.object(forKey: OpeningTitle.settingKey)
         UserDefaults.standard.set(false, forKey: OpeningTitle.settingKey)
         defer { UserDefaults.standard.set(title, forKey: OpeningTitle.settingKey) }
-        XCTAssertTrue(try dots(show: true, floating: true).row, "floating lyrics")
+        settings.lyricComposition = LyricComposition.allCases.first { ![.textMessages, .book].contains($0) }
+        let floating = try dots(show: true, floating: true)
+        XCTAssertGreaterThan(floating.lit, 20, "floating lyrics")
+        if settings.lyricComposition != nil { XCTAssertTrue(floating.row, "floating lyrics") }
     }
 
     func testMotionCoverUsesTheAlbumHeaderAndMatchesTheRelease() throws {
@@ -328,9 +335,9 @@ final class RenderingPerformanceTests: XCTestCase {
         let hues = [ink.stops.0.hue, ink.stops.1.hue, ink.stops.2.hue, ink.stops.3.hue]
         func coverRed(_ hue: Double) -> Bool { (0.3...0.7).contains(hue) }
         func coverCyan(_ hue: Double) -> Bool { abs(hue) > 2.8 }
-        XCTAssertTrue(hues.contains(where: coverRed), "cover red")
-        XCTAssertTrue(hues.contains(where: coverCyan), "cover cyan")
-        XCTAssertTrue(hues.allSatisfy { coverRed($0) || coverCyan($0) }, "all stops use a hue sampled from the cover")
+        // (Not both, since 28 Dec 2026: opposites side by side are what `CalmColours` is there to prevent.)
+        XCTAssertTrue(hues.contains(where: coverRed) != hues.contains(where: coverCyan), "one of the cover's two")
+        for one in hues { for other in hues { XCTAssertLessThanOrEqual(CalmColours.apart(CalmColours.degrees(one), CalmColours.degrees(other)), CalmColours.reach + 0.5, "and a neighbour of it") } }
     }
 
     @MainActor

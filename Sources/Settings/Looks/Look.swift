@@ -9,6 +9,7 @@ import Foundation
 /// |---|---|---|
 /// | `wallpaper` | `Settings.backgroundMode` | `backgroundMode` |
 /// | `layout` | `Settings.lyricComposition` (nil = Custom Mix) | `lyricComposition` |
+/// | `mix` | `Settings.lyricMix`, only when `layout` is nil | `custom.lyricMix` |
 /// | `typeface` | `Settings.fontChoice`, via `selectFontChoice(_:)` / `applyGoogleFont(family:)` | `fontChoice` |
 /// | `fontFamily` | `Settings.googleFontFamily` when `typeface == .google`; `Settings.installedFontFamily` when `.installed` | `googleFontFamily`, `custom.installedFontFamily` |
 /// | `entrance` | `Settings.wordArrivalByStyle[layout key]` -- the entry `arrival(in:)` reads for the Look's layout (`"automatic"` for Custom Mix) | `custom.wordArrivalByStyle` |
@@ -35,8 +36,10 @@ import Foundation
 /// took (`LookStore.Keys.current`).
 struct LookValues: Equatable, Hashable {
     var wallpaper: Settings.BackgroundMode
-    /// nil is Custom Mix.
+    /// nil is Custom Mix, or `mix`.
     var layout: LyricComposition?
+    /// Layouts taking turns within a song (`Settings.lyricMix`), with no one `layout`.
+    var mix: String?
     var typeface: Settings.FontChoice
     /// The family, when `typeface` is `.google` or `.installed`.
     var fontFamily: String?
@@ -50,11 +53,12 @@ struct LookValues: Equatable, Hashable {
     /// `#RRGGBB`, when `highlight` is `.custom`.
     var highlightCustomHex: String?
 
-    init(wallpaper: Settings.BackgroundMode, layout: LyricComposition?, typeface: Settings.FontChoice,
+    init(wallpaper: Settings.BackgroundMode, layout: LyricComposition?, mix: String? = nil, typeface: Settings.FontChoice,
          fontFamily: String? = nil, entrance: WordArrival?, entranceMix: [String]? = nil,
          highlight: LyricHighlightMode, highlightCustomHex: String? = nil) {
         self.wallpaper = wallpaper
         self.layout = layout
+        self.mix = layout == nil ? mix : nil
         self.typeface = typeface
         self.fontFamily = typeface.takesFamily ? fontFamily : nil
         self.entrance = entrance
@@ -85,7 +89,7 @@ struct LookValues: Equatable, Hashable {
         }
     }
 
-    var layoutTitle: String { layout?.title ?? "Custom Mix" }
+    var layoutTitle: String { layout?.title ?? LyricMix.title(mix) ?? "Custom Mix" }
 
     /// "Visualisers · Spoken · Avenir Next". Repeats collapse, so
     /// Custom Mix for both wallpaper and layout reads once.
@@ -105,7 +109,14 @@ struct Look: Identifiable, Equatable, Hashable {
     let isBuiltIn: Bool
     var values: LookValues
 
-    var summary: String { values.summary }
+    var summary: String { mixDetail ?? values.summary }
+    /// A ready-made mix of layouts. It changes the layouts and nothing else: the wallpaper, the typeface and
+    /// the colours stay what they were.
+    var isMix: Bool { isBuiltIn && values.mix != nil }
+    private var mixDetail: String? {
+        guard isMix else { return nil }
+        return LyricMix.named(values.mix)?.detail ?? "A mix chosen for each song, by its genre."
+    }
     // For drawing a picture of the Look.
     var wallpaper: Settings.BackgroundMode { values.wallpaper }
     var layout: LyricComposition? { values.layout }
@@ -122,19 +133,28 @@ extension Look {
     /// choices take the nearest one: Futura → Manrope (geometric sans),
     /// New York → Charter (Serif). SF Pro Display is the Apple Music
     /// choice; Avenir Next is Sans.
-    static let builtIns: [Look] = earlier + ready
+    static let builtIns: [Look] = earlier + single + ready
 
-    /// The ones Look › Ready-made offers (24 Dec 2026), each round a layout,
-    /// so that its picture says what it is.
-    static let ready: [Look] = [
-        made("bold", "Bold", .shader, .mosaic, .manrope, .domino, .album),
-        made("window", "Window", .colourOnly, .portal, .appleMusic, .automatic, .album),
+    /// The ones Look › Ready-made offers: layouts that take turns within a song (the owner, 27 Dec 2026:
+    /// "replace the ready made looks with those mix layouts"). First whichever suits the song. The welcome
+    /// offers the first four.
+    static let ready: [Look] = [mixed(LyricMix.automatic, "Matched to the song")] + LyricMix.all.map { mixed($0.id, $0.name) }
+    private static func mixed(_ mix: String, _ name: String) -> Look {
+        Look(id: "builtin.mix." + mix, name: name, isBuiltIn: true,
+             values: LookValues(wallpaper: .auto, layout: nil, mix: mix, typeface: .appleMusic, entrance: .automatic, highlight: .album))
+    }
+
+    /// The ones it offered before that, each round one layout: kept for whoever uses one.
+    static let single: [Look] = [
         made("rolling", "Rolling", .shader, .hinge, .manrope, .automatic, .complement),
-        made("coverCut", "Cover cut", .colourOnly, .cutout, .manrope, .automatic, .album),
-        made("evening", "Evening", .shader, .fable, .serif, .fade, .complement),
+        made("crossword", "Crossword", .shader, .crossword, .appleMusic, .automatic, .album),
         made("loud", "Loud", .visualizer, .spoken, .sans, .elastic, .album),
+        // (On plain colour, where a shadow is seen best.)
+        made("shadowPlay", "Shadow play", .colourOnly, .shadow, .appleMusic, .automatic, .album),
+        made("tower", "Tower", .visualizer, .heavy, .appleMusic, .automatic, .album),
+        made("coverCut", "Cover cut", .colourOnly, .cutout, .manrope, .automatic, .album),
         made("carousel", "Carousel", .shader, .carousel, .appleMusic, .automatic, .album),
-        made("hall", "Hall", .colourOnly, .echo, .appleMusic, .automatic, .complement),
+        made("novel", "Novel", .visualizer, .book, .appleMusic, .automatic, .album),
     ]
     private static func made(_ id: String, _ name: String, _ wallpaper: Settings.BackgroundMode, _ layout: LyricComposition,
                              _ typeface: Settings.FontChoice, _ entrance: WordArrival, _ highlight: LyricHighlightMode) -> Look {
@@ -163,7 +183,7 @@ extension Look {
              values: LookValues(wallpaper: .pattern, layout: .scattered, typeface: .serif,
                                 entrance: .lift, highlight: .complement)),
         Look(id: "builtin.collage", name: "Collage", isBuiltIn: true,
-             values: LookValues(wallpaper: .shader, layout: .mosaic, typeface: .manrope,
+             values: LookValues(wallpaper: .shader, layout: .cutout, typeface: .manrope,
                                 entrance: .cutoutHighlight, highlight: .album)),
     ]
 }
@@ -177,6 +197,7 @@ struct StoredLook: Codable, Equatable {
     var name: String
     var wallpaper: String
     var layout: String?
+    var mix: String?
     var typeface: String
     var fontFamily: String?
     var entrance: String?
@@ -189,6 +210,7 @@ struct StoredLook: Codable, Equatable {
         name = look.name
         wallpaper = look.values.wallpaper.rawValue
         layout = look.values.layout?.rawValue
+        mix = look.values.mix
         typeface = look.values.typeface.rawValue
         fontFamily = look.values.fontFamily
         entrance = look.values.entrance?.rawValue
@@ -211,7 +233,8 @@ struct StoredLook: Codable, Equatable {
             chosenLayout = parsed
         }
         let chosenEntrance = entrance.map { WordArrival.saved($0) ?? .automatic }
-        let values = LookValues(wallpaper: wallpaper, layout: chosenLayout, typeface: typeface,
+        // (A mix this version does not know plays as Custom Mix.)
+        let values = LookValues(wallpaper: wallpaper, layout: chosenLayout, mix: LyricMix.title(mix) == nil ? nil : mix, typeface: typeface,
                                 fontFamily: fontFamily, entrance: chosenEntrance,
                                 entranceMix: entranceMix.map { WordArrival.savedMix($0) },
                                 highlight: highlight, highlightCustomHex: highlightCustomHex)

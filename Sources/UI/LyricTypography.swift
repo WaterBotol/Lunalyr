@@ -108,6 +108,8 @@ enum ScatteredTypography {
         var segments: [Segment] = []
         /// How far its letters reach past its line box (`LyricInkReach`).
         var inkReach = LyricInkReach.none
+        /// The face its reading is set in.
+        var readingFace: CTFont? = nil
         var isGlued: Bool { tokens.count > 1 }
         /// Fixed clearance around the ink: the slot never grows with the word.
         var inset: CGSize { CGSize(width: metrics.size * 0.12, height: metrics.size * 0.05) }
@@ -168,9 +170,11 @@ enum ScatteredTypography {
             let seed = source.presentationID.visualSeed
             let font = settings.lyricFont(size: metrics.size, hero: metrics.isHero || metrics.isFocal, mood: key.mood,
                 seed: seed, alternate: metrics.alternateFace, text: source.text)
-            // Readings are secondary: smaller, regular weight, same face.
-            let readingFont = settings.lyricFont(size: metrics.size * 0.56, hero: false, mood: key.mood,
-                seed: seed, alternate: metrics.alternateFace, text: source.text)
+            // Readings are secondary: smaller, regular weight, same face. One
+            // stands on the line beside its word (`ScatteredReading`), so it is
+            // never set too small to be sung from.
+            let readingFace = LooseType.weighted(settings.lyricMeasureFace(size: max(metrics.size * 0.60, key.baseSize * 0.46), hero: false, mood: key.mood,
+                seed: seed, alternate: metrics.alternateFace, text: "a"), .regular), readingFont = Font(readingFace)
             let order = ranges.count > 1 ? Double(runIndex) / span : 0.5
             let runCadence = runIndex + 1 < ranges.count
                 ? max(0.05, sources[runIndex + 1].start - source.start) : max(source.end - source.start, 0.12)
@@ -207,6 +211,7 @@ enum ScatteredTypography {
                 sustain: range.count == 1 ? tokens[range.lowerBound].sustain : 0,
                 rightToLeft: LyricScript.isRightToLeft(label), glyphMotion: LyricScript.allowsGlyphMotion(label),
                 boundaries: boundaries)
+            run.readingFace = readingFace
             run.inkReach = LyricInkReach.of(label, face: settings.lyricMeasureFace(size: metrics.size,
                 hero: metrics.isHero || metrics.isFocal, mood: key.mood, seed: seed,
                 alternate: metrics.alternateFace, text: source.text))
@@ -287,13 +292,13 @@ enum ScatteredTypography {
     /// Derived from the word itself so a lyric always sets the same way
     /// rather than reshuffling on every redraw.
     ///
-    /// Each flow layout sets three tiers -- the focal word, ordinary words
+    /// A line is set in three tiers -- the focal word, ordinary words
     /// and small function words -- so a line has real hierarchy instead of
     /// every word at one size. The tiers stay within a ratio of about 1.8
     /// so the smallest word is still easily read.
     private static func metrics(index: Int, word: LyricsFetcher.Word, averageDuration: Double, fullness: Double,
                                 focal: Int?, count: Int, key: Key) -> WordMetrics {
-        let baseSize = key.baseSize, style = key.style, mood = key.mood, composition = key.composition
+        let baseSize = key.baseSize, style = key.style
         var value: UInt64 = 1469598103934665603
         for byte in word.text.utf8 {
             value = (value ^ UInt64(byte)) &* 1099511628211
@@ -324,11 +329,7 @@ enum ScatteredTypography {
         }
 
         // Tier sizes, in ems of the base size.
-        let tiers: (focal: CGFloat, normal: CGFloat, minor: CGFloat)
-        switch composition {
-        case .echo: tiers = (0.98, 0.80, 0.66)
-        default: tiers = (1.04, 0.72, 0.60)
-        }
+        let tiers: (focal: CGFloat, normal: CGFloat, minor: CGFloat) = (1.04, 0.72, 0.60)
         var size: CGFloat
         if isFocal {
             size = tiers.focal
@@ -340,20 +341,11 @@ enum ScatteredTypography {
         }
         size = min(size, tiers.focal) * baseSize
 
-        var alternate = false
-        // A held word is set in capitals where the line's style asks for it.
-        var uppercased = isHero && style.uppercaseHeroes
-        switch composition {
-        case .echo:
-            // One calm level line: the repeats behind it carry the idea.
-            alternate = editorialAmount > 0 && !isFocal && (value / 10_000) % 3 == 0 && takesAlternate
-        default:
-            // Scattered: every word on one level, upright baseline (owner,
-            // 29 Nov: "more linear"); the line keeps its character in the
-            // size contrast and the capitals of its held words.
-            uppercased = (isHero || isFocal) && style.uppercaseHeroes
-            alternate = editorialAmount > 0 && !isFocal && (value / 10_000) % 3 == 0 && takesAlternate
-        }
+        // Every word on one level, upright baseline (owner, 29 Nov: "more
+        // linear"); the line keeps its character in the size contrast and
+        // the capitals of its held words, where the line's style asks for them.
+        let uppercased = (isHero || isFocal) && style.uppercaseHeroes
+        let alternate = editorialAmount > 0 && !isFocal && (value / 10_000) % 3 == 0 && takesAlternate
 
         return WordMetrics(
             size: max(size, 11),
@@ -412,8 +404,12 @@ enum SpokenTypography {
         /// in degrees (see `RollingStack.turnLimit`). Worked out once here,
         /// not on every frame.
         var turnLimit: Double = 12
+        /// The same for the word and its reading together: the room it is given goes by that.
+        var unitTurn: Double = 12
         /// How far its letters reach past its line box (`LyricInkReach`).
         var inkReach = LyricInkReach.none
+        /// The faces it and its reading are set in.
+        var face: CTFont? = nil, readingFace: CTFont? = nil
         var id: TimedWordKey { source.presentationID }
 
         static func slot(ordinal: Int) -> Double {
@@ -435,7 +431,8 @@ enum SpokenTypography {
             let columnSize = key.baseSize * (hero ? 1.24 : filler ? 0.66 : 0.92)
             // A word with its reading under it is set a little smaller, so
             // the pair reads as one unit rather than a word and a half.
-            let compact: CGFloat = key.readings[word.presentationID] == nil ? 1 : 0.88
+            // (Spoken has it beside the word, not under it.)
+            let compact: CGFloat = key.readings[word.presentationID] == nil || key.composition == .spoken ? 1 : 0.88
             let pointSize = (key.composition == .spoken ? key.baseSize * 1.55 : columnSize) * compact
             let heavy = hero || key.composition == .spoken
             let alternate = key.fontIdentity.editorial && hash % 3 == 1
@@ -444,6 +441,10 @@ enum SpokenTypography {
             let isLast = index == key.words.count - 1
             let tile = key.composition == .cutout && (hero || hash % 4 == 1)
             let reading = key.readings[word.presentationID]
+            let readingFace = reading.map { _ in
+                LooseType.weighted(settings.lyricMeasureFace(size: key.composition == .spoken ? pointSize * 0.62 : max(pointSize * 0.62, key.baseSize * 0.50), hero: false, mood: key.mood, seed: seed, alternate: alternate, text: "a"),
+                                   key.composition == .spoken ? .regular : .semibold)
+            }
             return Word(index: index, source: word, hash: hash, seed: seed,
                 cadence: isLast && (key.following ?? -.infinity) > word.start
                     ? (key.following ?? 0) - word.start : OrganicMotion.cadence(of: key.words, at: index),
@@ -452,8 +453,8 @@ enum SpokenTypography {
                 font: settings.lyricFont(size: pointSize, hero: heavy, mood: key.mood, seed: seed, alternate: alternate,
                                          text: word.text),
                 reading: reading.map { text in
-                    let font = settings.lyricFont(size: pointSize * 0.56, hero: false, mood: key.mood,
-                                                  seed: seed, alternate: alternate, text: word.text)
+                    let font = readingFace.map { Font($0) } ?? settings.lyricFont(size: pointSize * 0.56, hero: false, mood: key.mood,
+                                                                                  seed: seed, alternate: alternate, text: word.text)
                     // A glued run's reading, kept by its tokens' shares so it
                     // fills in as they are sung; the same text either way.
                     if let tokens = key.parts[word.presentationID],
@@ -470,9 +471,13 @@ enum SpokenTypography {
                         ? settings.lyricMeasureFace(size: pointSize, hero: heavy, mood: key.mood, seed: seed,
                                                     alternate: alternate, text: word.text) : nil)
                 } ?? [],
-                turnLimit: RollingStack.turnLimit(text: word.text, reading: reading, pointSize: pointSize, tile: tile),
+                turnLimit: RollingStack.turnLimit(text: word.text, reading: nil, pointSize: pointSize, tile: tile),
+                // (As wide as the two of them, the reading beside it.)
+                unitTurn: RollingStack.turnLimit(text: word.text + (reading ?? ""), reading: nil, pointSize: pointSize, tile: tile),
                 inkReach: LyricInkReach.of(word.text, face: settings.lyricMeasureFace(size: pointSize, hero: heavy,
-                    mood: key.mood, seed: seed, alternate: alternate, text: word.text)))
+                    mood: key.mood, seed: seed, alternate: alternate, text: word.text)),
+                face: settings.lyricMeasureFace(size: pointSize, hero: heavy, mood: key.mood, seed: seed, alternate: alternate, text: word.text),
+                readingFace: readingFace)
         }
     }
 }

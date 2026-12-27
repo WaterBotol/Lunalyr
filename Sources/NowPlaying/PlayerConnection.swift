@@ -585,6 +585,8 @@ struct NowPlayingServices {
     var catalogueArtwork: @Sendable (NowPlayingMonitor.Track) async -> Data?
     /// A cover the player published by address.
     var downloadArtwork: @Sendable (URL) async -> Data?
+    /// The covers kept from songs played and found for the next ones.
+    var covers: SongCovers
     var motionArtwork: @Sendable (NowPlayingMonitor.Track) async -> MotionArtworkProvider.Motion?
     /// Whether an animated cover could be shown for this track at all.
     var allowsMotionLookup: @MainActor (NowPlayingMonitor.Track) -> Bool
@@ -609,6 +611,7 @@ struct NowPlayingServices {
                                                          album: track.album, duration: track.duration)
             },
             downloadArtwork: { url in await ArtworkProvider.shared.imageData(at: url) },
+            covers: .shared,
             motionArtwork: { track in
                 await MotionArtworkProvider.shared.motion(album: track.album, artist: track.artist, title: track.title)
             },
@@ -627,16 +630,16 @@ struct NowPlayingServices {
                 .debounce(for: .milliseconds(150), scheduler: RunLoop.main)
                 .map { _ in () }
                 .eraseToAnyPublisher(),
-            followedPlayers: PlayerOptions.shared.playersPublisher,
+            followedPlayers: WallpaperOnly.shared.gate(PlayerOptions.shared.playersPublisher, off: []),
             screensHidden: DesktopCoverageMonitor.shared.$systemHidden.eraseToAnyPublisher(),
-            followsSystem: PlayerOptions.shared.systemPublisher,
+            followsSystem: WallpaperOnly.shared.gate(PlayerOptions.shared.systemPublisher, off: false),
             systemReader: .shared
         )
     }
 
     static var offline: NowPlayingServices {
         NowPlayingServices(
-            catalogueArtwork: { _ in nil }, downloadArtwork: { _ in nil }, motionArtwork: { _ in nil },
+            catalogueArtwork: { _ in nil }, downloadArtwork: { _ in nil }, covers: SongCovers(), motionArtwork: { _ in nil },
             allowsMotionLookup: { _ in false }, motionSettingsChanged: Empty().eraseToAnyPublisher(),
             followedPlayers: Just(PlayerKind.allCases).eraseToAnyPublisher()
         )

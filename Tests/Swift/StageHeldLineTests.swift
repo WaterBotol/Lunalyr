@@ -50,7 +50,7 @@ final class StageHeldLineTests: XCTestCase {
     }
 
     func testAStageThatHandsOnKeepsItsHandOver() {
-        // Torque, Hinge and Portal carrying on into a line of their own
+        // Torque and Hinge carrying on into a line of their own
         // layout leave by that hand-over.
         XCTAssertNil(LyricLayer.stageClearance(0, in: held, fillsStage: true, heldUntil: 11.4))
         XCTAssertGreaterThan(drawnExit(held, fillsStage: true, heldUntil: 11.4), 13.5)

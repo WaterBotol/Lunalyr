@@ -907,7 +907,7 @@ class NowPlayingMonitorTests: XCTestCase {
 
     @MainActor
     func testANewSongNeverShowsThePreviousSongsCover() async {
-        var bare = Songs.second
+        var bare = Songs.other
         bare.artwork = nil
         let searches = CallCounter()
         var services = NowPlayingServices.offline
@@ -923,8 +923,8 @@ class NowPlayingMonitorTests: XCTestCase {
         XCTAssertNil(h.monitor.currentTrackArtwork)
         XCTAssertNotNil(h.monitor.artwork)
         h.scheduler.drain()
-        await h.settle { h.monitor.artworkTrack?.title == "Second Wind" }
-        XCTAssertEqual(searches.values, ["Second Wind"])
+        await h.settle { h.monitor.artworkTrack?.title == "Elsewhere" }
+        XCTAssertEqual(searches.values, ["Elsewhere"])
         XCTAssertNil(h.monitor.artwork, "No cover found: fall back rather than keep another song's")
         XCTAssertNil(h.monitor.currentTrackArtwork)
     }

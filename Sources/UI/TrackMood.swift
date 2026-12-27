@@ -21,7 +21,7 @@ import SwiftUI
 ///   for one.
 /// - Role Soft  -> SF Rounded. No named rounded family ships with macOS, so
 ///   this is the one role still served by a system face.
-enum LyricFace: Equatable {
+enum LyricFace: Hashable {
     case sans, serif, slab, soft
 
     /// Lyric type. `hero` picks the heavy cut used for emphasised words.

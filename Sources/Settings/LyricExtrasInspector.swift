@@ -401,6 +401,7 @@ struct ListenSharingStatus: View {
 /// options under More options.
 @MainActor
 struct ShareInspector: View {
+    @Environment(\.lunalyrModels) private var models
     @Model(\.extras) private var extras
     @Model(\.nowPlaying) private var playing
 
@@ -512,7 +513,8 @@ struct ShareInspector: View {
                 }
                 .revealRow()
             } else {
-                InspectorCaption("Friends play what you play. Needs a relay you run: add it under More options.")
+                InspectorCaption("Friends play what you play. It needs a small server of your own, a relay, which Lunalyr can set up for you.")
+                Button(Self.setUpRelay) { models.resolved.navigation.openRelaySetup() }
                 MoreOptions {
                     relay
                 }
@@ -528,10 +530,14 @@ struct ShareInspector: View {
             ListenRelayField(relay: $extras.listenRelayURL)
                 .accessibilityLabel(Self.relayLabel)
         }
+        if extras.listenAlongAvailable {
+            Button(Self.updateRelay) { models.resolved.navigation.openRelaySetup() }
+        }
         InspectorCaption("Listen along needs a relay you run. Leave it empty to turn listen-along off.",
                          more: "The address of your Lunalyr listen-along relay (a small Cloudflare Worker). With none, listen-along is hidden and nothing connects.")
     }
 
+    static let setUpRelay = "Set Up Relay…", updateRelay = "Update Relay…"
     /// The relay field's label (it had none before).
     static let relayLabel = "Relay"
     /// The section for the lyric card (was "Share").
@@ -558,6 +564,7 @@ struct ExtrasInspector: View {
         ThemedSection("On screen") {
             // Karaoke's screen is the lyrics: Hide lyrics waits until it is off.
             Toggle("Hide lyrics", isOn: $extras.lyricsHidden)
+            WallpaperOnlyToggle()
                 .disabled(extras.karaoke)
                 .help(extras.karaoke ? LunalyrExtras.karaokeKeepsLyrics : "")
             if extras.hiddenByMirroring {
@@ -772,5 +779,13 @@ struct WallpaperStateNote: View {
                 .accessibilityLabel(state.action)
             }
         }
+    }
+}
+
+/// "Wallpaper only", as on App: no lyrics, and no music app followed.
+private struct WallpaperOnlyToggle: View {
+    @ObservedObject private var alone = WallpaperOnly.shared
+    var body: some View {
+        Toggle("Wallpaper only", isOn: $alone.isOn).help("No lyrics, and your music app is left alone. Its colours, sound and frame rate are in Settings › App and Look.")
     }
 }

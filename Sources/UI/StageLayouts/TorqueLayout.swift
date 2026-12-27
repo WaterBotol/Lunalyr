@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-// Torque: one of the six stage layouts drawn by `StageLyricView`. Shared pieces
-// (StageRun, StageMotion, StageLayout, the helpers) are in StageLyricStyles.swift.
+// Torque: one of the stage layouts drawn by `StageLyricView`. Shared pieces
+// (StageRun, StageMotion, the helpers) are in StageLyricStyles.swift.
 //
 // A square column of heavy, extruded type turning about a vertical axis at the
 // stage's centre. Each phrase (`StagePhrases`) is one face of the column: while
@@ -16,6 +16,8 @@ import SwiftUI
 // run rises as one group. A held word is wrung tighter for as long as it is
 // sung. Nothing moves once it has landed.
 //
+// What goes with the words, and the break, are in TorqueRest.swift.
+//
 // Every turn is drawn with 2D affine transforms (a horizontal squash, a slight
 // shear for the keystone): `rotation3DEffect` draws at the stage's corner in a
 // window's cached display and is dropped by `ImageRenderer`.
@@ -27,10 +29,6 @@ extension StageLyricView {
     func torqueBody(runs: [StageRun], shown: [StageRun]) -> some View {
         torque(runs, shown: shown)
     }
-
-    /// Torque leaves Reduce Motion to the shared dissolve between steps
-    /// (`StageLyricView.reducedDissolve`): it never travels under it.
-    static let torqueOwnsReduceMotion = false
 
     // MARK: Sizes
 
@@ -94,45 +92,56 @@ extension StageLyricView {
 
     func torque(_ runs: [StageRun], shown: [StageRun]) -> some View {
         let plan = Self.torquePlan(runs)
-        let rho = Self.torqueRotation(plan, at: time, shownCount: shown.count, reduceMotion: reduceMotion, carry: carry)
-        let swing = Self.torqueSwing(plan, at: time, exitStart: exitStart, reduceMotion: reduceMotion, carry: carry)
+        // The column is wrung round, not swung like a door: its top row sets off, and each under it follows (the owner, 28 Dec 2026:
+        // "some of the layouts uh transitioning between two lines is a bit basic").
+        let turns: [(rho: Double, swing: Double)] = (0..<max(1, plan.faces.map(\.rows.count).max() ?? 1)).map { row in
+            let then = time - (reduceMotion ? 0 : Double(row) * StageMotion.torqueRowLag)
+            return (Self.torqueRotation(plan, at: then, shownCount: shown.count, reduceMotion: reduceMotion, carry: carry),
+                    Self.torqueSwing(plan, at: then, exitStart: exitStart, reduceMotion: reduceMotion, carry: carry))
+        }
         let stage = stageSize
         // Inside the 5 % title-safe margins.
         let available = CGSize(width: stage.width * 0.9, height: stage.height * 0.9)
         let direction: Double = plan.rightToLeft ? -1 : 1
-        let visible = plan.faces.indices.filter { abs(Double($0) - rho) < 0.999 }
+        // (Where a break follows, that has the stage from the line's end on.)
+        let visible = rests && time >= exitStart ? [] : plan.faces.indices.filter { face in turns.contains { abs(Double(face) - $0.rho) < 0.999 } }
+        let storeys = torqueStoreys(runs, plan: plan)
         return ZStack {
             ForEach(visible, id: \.self) { index in
-                let angle = (Double(index) - rho) * 90 * direction + swing * direction
-                torqueFace(plan.faces[index], plan: plan, runs: runs, shown: shown.count, stage: stage)
+                torqueFace(plan.faces[index], plan: plan, runs: runs, shown: shown.count, stage: stage, storeys: storeys.first { $0.face == index },
+                           angles: turns.map { ((Double(index) - $0.rho) * 90 + $0.swing) * direction })
                     // Each face is set a little tipped, the other way from its neighbours.
                     .rotationEffect(.degrees(reduceMotion ? 0 : (plan.faces[index].flushTrailing ? 4 : -4)))
                     .compositingGroup()
                     .lyricShadow(0.28, radius: max(3, unit * 0.1), y: unit * 0.05)
-                    .modifier(TorqueTurn(angle: angle, available: available))
-                    .brightness(-0.45 * (1 - cos(min(abs(angle), 90) * .pi / 180)))
-                    .opacity(pow(max(0, cos(min(abs(angle), 90) * .pi / 180)), 1.5))
+                    .modifier(TorqueTurn(angle: 0, available: available, clear: cardFoot > 0 ? stage.height / 2 - cardFoot : nil))
             }
         }
         // The turn accelerates away (`torqueLeaving`); the fade eases out to
         // nothing, so a face -- a highlight tile above all -- never drops
         // its last third in one frame.
-        .opacity(carry?.outgoing == nil ? 1 - Self.torqueFade(at: time, exitStart: exitStart) : 1)
+        .opacity(carry?.outgoing == nil && !rests ? 1 - Self.torqueFade(at: time, exitStart: exitStart) : 1)
         .frame(width: stage.width, height: stage.height)
+        .overlay { torqueAnswers(runs, plan: plan, storeys: storeys, available: available) }
     }
 
     /// One face: its words in rows, those not yet sung invisible but keeping
     /// their room, so the face never reflows as it fills.
     private func torqueFace(_ face: TorquePlan.Face, plan: TorquePlan, runs: [StageRun], shown: Int,
-                            stage: CGSize) -> some View {
+                            stage: CGSize, storeys: TorqueStoreys?, angles: [Double]) -> some View {
+        let rows = Dictionary(face.rows.enumerated().flatMap { row, ids in ids.map { ($0, row) } }, uniquingKeysWith: { a, _ in a })
         let trailing = face.flushTrailing != plan.rightToLeft
         return TorqueFaceLayout(rows: face.rowSlots, trailing: trailing, rightToLeft: plan.rightToLeft,
-                                wordGap: unit * 0.24, rowGap: -unit * 0.06, spread: 0.2) {
+                                wordGap: unit * 0.24, rowGap: -unit * 0.06, spread: 0.2, under: storeys?.under ?? [], least: storeys?.reach ?? 0, inks: storeys?.inks ?? []) {
             // The plan is made from these runs, so every id is one of them.
             ForEach(face.runs, id: \.self) { id in
                 torqueWord(runs[id], plan: plan, runs: runs, shown: shown, stage: stage)
+                    .modifier(TorqueRowTurn(angle: angles[min(rows[id] ?? 0, angles.count - 1)]))
             }
         }
+        .coordinateSpace(.named(TorqueRowTurn.face))
+        .overlay { if let storeys, !storeys.readings.isEmpty { torqueReadings(storeys, runs: runs).modifier(TorqueRowTurn(angle: angles[0])) } }
+        .padding(.top, storeys?.head ?? 0)
     }
 
     @ViewBuilder
@@ -142,12 +151,15 @@ extension StageLyricView {
         let pose = Self.torquePose(run, role: role, clock: plan.clocks[run.id], held: plan.held[run.id],
                                    lineTimed: plan.lineTimed, at: time, arrived: run.id < shown,
                                    reduceMotion: reduceMotion)
-        let entrance = chosenEntrance(run, progress: StageMotion.arrival(run.start, at: time), size: size)
+        let entrance = chosenEntrance(run, progress: StageMotion.arrival(run.start, at: entering(run)), size: size)
+        let entering = plan.lineTimed ? nil : enteringLetters(run, size: size)
         let native = entrance.native || plan.lineTimed
         let live = Self.torqueLive(run, runs: runs, at: time)
         let sample = sample(run, of: runs.count)
         let tile = tiled(run)
-        let restColour = tile ? tileRest(run, sample, ink.tileText) : settled(run, sample).opacity(0.86)
+        // (As it was at 0.86 over its own edge, but solid: see-through, it had a
+        // pale rim where no edge lay behind it.)
+        let restColour = tile ? tileRest(run, sample, ink.tileText) : Self.torqueShaded(settled(run, sample), by: 0.93)
         let liveColour = tile ? ink.tileText : sample.sung
         let steps = Self.torqueSteps(role)
         let depth = size * Self.torqueDepth(role) * CGFloat(pose.depth)
@@ -163,7 +175,12 @@ extension StageLyricView {
                     liveColour: (tile ? sample.reading : sample.sung).opacity(LyricHighlight.readingOpacity),
                     live: live, gap: size * 0.04, maxWidth: stage.width * 0.8) {
             ZStack {
-                if steps > 0, depth > 0.2 {
+                // (A word still to come keeps its room by its face alone: its edge, which is most of what a word costs to draw,
+                // is not there to be seen either.)
+                if pose.opacity < 0.002 {} else if #available(macOS 15.0, *), steps > 0, depth > 0.2, !tile, !moves(run), entering == nil {
+                    // At rest, one text drawn that many times, not that many texts.
+                    word(run, liveColour, size: size).textRenderer(TorqueEdge(steps: steps, across: side * depth * 0.55, down: depth))
+                } else if steps > 0, depth > 0.2 {
                     ZStack {
                         ForEach((1...steps).reversed(), id: \.self) { step in
                             let share = CGFloat(step) / CGFloat(steps)
@@ -208,9 +225,9 @@ extension StageLyricView {
             // Dark leaves the highlight tile clean.
             .environment(\.lyricActionOnCard, tile)
             // Word presence, about the word and its thick edge, with its action;
-            // a word Torque lands itself (focal, content) keeps only its swell and leave.
-            .modifier(native && role != .function ? landedPresence(run, size: size, live: !plan.lineTimed)
-                      : presence(run, size: size, speed: 1, live: !plan.lineTimed))
+            // the others keep only its swell and leave (`torquePresenceLands`).
+            .modifier(Self.torquePresenceLands(role, native: native) ? presence(run, size: size, speed: 1, live: !plan.lineTimed)
+                      : landedPresence(run, size: size, live: !plan.lineTimed))
             .font(font(size, hero: true, id: run.id))
             .lineLimit(1).minimumScaleFactor(StageWordFit.floor)
             .frame(maxWidth: stage.width * 0.8)
@@ -222,7 +239,7 @@ extension StageLyricView {
             // reading of the row above.
             .padding(.top, overhang.top)
         }
-        .environment(\.lyricEntrance, plan.lineTimed ? nil : enteringLetters(run, size: size))
+        .environment(\.lyricEntrance, entering)
         .modifier(TorqueTurn(angle: native ? pose.wring * Double(side) : 0, available: nil))
         .scaleEffect(native ? CGFloat(pose.scale) : 1)
         .offset(y: native ? size * CGFloat(pose.rise) : 0)
@@ -246,6 +263,13 @@ extension StageLyricView {
         /// The punch: a focal word lands a little large and settles.
         var scale: Double = 1
     }
+
+    /// Whether word presence brings a word in: only one that does not land
+    /// otherwise. Torque lands its big words itself (`native`), and an
+    /// entrance of the viewer's choosing lands any word; presence's own
+    /// landing on top of that was a second one (the owner, 26 Dec 2026: "the
+    /// last word snapping into place twice and shrinking the second time").
+    static func torquePresenceLands(_ role: TorqueRole, native: Bool) -> Bool { native && role == .function }
 
     static func torquePose(_ run: StageRun, role: TorqueRole, clock: Double, held: Double, lineTimed: Bool,
                            at time: Double, arrived: Bool, reduceMotion: Bool) -> TorquePose {
@@ -322,7 +346,7 @@ extension StageLyricView {
     /// faces of a line, from `StageMotion.torqueHandover`. The two lines
     /// draw it from the same hand-over, so they turn as one column.
     static func torqueHandoverTurn(_ hand: StageCarry.Hand, at time: Double) -> Double {
-        StageMotion.torqueTurn((time - StageMotion.torqueHandover(hand)) / (3 * StageMotion.torqueUnit))
+        StageMotion.torqueTurn((time - StageMotion.torqueHandover(hand)) / (StageMotion.torqueLineUnits * StageMotion.torqueUnit))
     }
 
     /// The whole column's extra turn, in degrees: a new line enters already
@@ -510,6 +534,12 @@ extension StageMotion {
     static let torqueWringAngle = 84.0
     /// The column starts turning this long before a phrase's first word.
     static let torqueTurnLead = 0.08
+    /// And from one line to the next, which has further to go: the column is nearly round as the voice comes in.
+    static let torqueLineLead = 0.20
+    /// That turn takes more units too: in three the old line was gone in a tenth of a second, and nobody saw it turn.
+    static let torqueLineUnits = 5.0
+    /// How much later each row of the column turns than the one over it.
+    static let torqueRowLag = 0.055
     /// The line's exit (about three quarters of the wring and turn).
     static let torqueExit = 0.27
 
@@ -562,6 +592,9 @@ extension StageMotion {
 struct TorqueTurn: GeometryEffect {
     var angle: Double
     var available: CGSize?
+    /// How far below the stage's middle a face may reach before the song's
+    /// kept title: one with more rows than that stands higher by the rest.
+    var clear: CGFloat?
 
     var animatableData: Double {
         get { angle }
@@ -569,20 +602,64 @@ struct TorqueTurn: GeometryEffect {
     }
 
     func effectValue(size: CGSize) -> ProjectionTransform {
-        ProjectionTransform(Self.transform(angle: angle, size: size, available: available))
+        ProjectionTransform(Self.transform(angle: angle, size: size, available: available)
+            .concatenating(CGAffineTransform(translationX: 0, y: -Self.lift(size: size, available: available, clear: clear))))
     }
 
-    static func transform(angle: Double, size: CGSize, available: CGSize?) -> CGAffineTransform {
+    /// (A face is tipped by 4 degrees, so its lower corner hangs a little.)
+    static func lift(size: CGSize, available: CGSize?, clear: CGFloat?) -> CGFloat {
+        guard let available, let clear else { return 0 }
+        let fit = LyricStageFit.scale(content: size, available: available), half = size.height * fit / 2
+        return min(max(0, half + size.width * fit * 0.035 + available.height * 0.02 - clear), max(0, available.height / 2 - half))
+    }
+
+    nonisolated static func transform(angle: Double, size: CGSize, available: CGSize?, swings: Bool = false) -> CGAffineTransform {
         let fit = available.map { LyricStageFit.scale(content: size, available: $0) } ?? 1
         let radians = min(max(angle, -90), 90) * .pi / 180
         let c = CGFloat(max(cos(radians), 0.001))
         let s = CGFloat(sin(radians))
-        let swing = available == nil ? 0 : size.width * fit / 2 * s
+        let swing = available == nil && !swings ? 0 : size.width * fit / 2 * s
         let centre = CGAffineTransform(translationX: -size.width / 2, y: -size.height / 2)
         let scaled = centre.concatenating(CGAffineTransform(scaleX: fit, y: fit))
         let turned = scaled.concatenating(CGAffineTransform(a: c, b: -s * 0.1, c: 0, d: 1 - 0.08 * abs(s),
                                                             tx: swing, ty: 0))
         return turned.concatenating(CGAffineTransform(translationX: size.width / 2, y: size.height / 2))
+    }
+}
+
+/// A word turned with its row about the middle of the face it is on (`TorqueTurn`'s own transform), and darker the further round it is.
+struct TorqueRowTurn: ViewModifier {
+    static let face = "torque.face"
+    var angle: Double
+
+    func body(content: Content) -> some View {
+        let angle = angle
+        content.visualEffect { word, place in
+            let face = place.bounds(of: .named(Self.face)) ?? CGRect(origin: .zero, size: place.size), toward = max(0, cos(min(abs(angle), 90) * .pi / 180))
+            let turn = CGAffineTransform(translationX: -face.minX, y: -face.minY)
+                .concatenating(TorqueTurn.transform(angle: angle, size: face.size, available: nil, swings: true)).concatenating(CGAffineTransform(translationX: face.minX, y: face.minY))
+            return word.transformEffect(abs(angle) < 0.01 ? .identity : turn).brightness(-0.45 * (1 - toward)).opacity(pow(toward, 1.5))
+        }
+    }
+}
+
+/// A word's thick edge: the word drawn step by step on its way back, the
+/// furthest and darkest first (`torqueEdgeShade`).
+@available(macOS 15.0, *)
+private struct TorqueEdge: TextRenderer {
+    let steps: Int
+    let across: CGFloat, down: CGFloat
+
+    var displayPadding: EdgeInsets { EdgeInsets(top: 2, leading: abs(across) + 2, bottom: down + 2, trailing: abs(across) + 2) }
+
+    func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+        for step in (1...max(1, steps)).reversed() {
+            let share = CGFloat(step) / CGFloat(max(1, steps))
+            var copy = context
+            copy.translateBy(x: across * share, y: down * share)
+            copy.addFilter(.colorMultiply(Color(white: StageLyricView.torqueEdgeShade(share))))
+            for line in layout { copy.draw(line, options: .disablesSubpixelQuantization) }
+        }
     }
 }
 
@@ -598,17 +675,24 @@ struct TorqueFaceLayout: Layout {
     /// The least gap beside a word, as a share of the taller neighbour's
     /// height: a big word swells as it is sung and closed up on a small one.
     var spread: CGFloat = 0
+    /// Room under each row for the reading of it, and how wide the widest of those is.
+    var under: [CGFloat] = []
+    var least: CGFloat = 0
+    /// With readings between them the rows stand by their ink, how far each
+    /// word's is over and under its baseline, not by their line boxes.
+    var inks: [Ink] = []
+    struct Ink: Equatable { var up: CGFloat, down: CGFloat }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let measured = Self.measure(subviews)
         return Self.arrange(measured.sizes, baselines: measured.baselines, rows: rows, trailing: trailing,
-                            rightToLeft: rightToLeft, wordGap: wordGap, rowGap: rowGap, spread: spread).size
+                            rightToLeft: rightToLeft, wordGap: wordGap, rowGap: rowGap, spread: spread, under: under, least: least, inks: inks).size
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let measured = Self.measure(subviews)
         let laid = Self.arrange(measured.sizes, baselines: measured.baselines, rows: rows, trailing: trailing,
-                                rightToLeft: rightToLeft, wordGap: wordGap, rowGap: rowGap, spread: spread)
+                                rightToLeft: rightToLeft, wordGap: wordGap, rowGap: rowGap, spread: spread, under: under, least: least, inks: inks)
         let origin = CGPoint(x: bounds.midX - laid.size.width / 2, y: bounds.midY - laid.size.height / 2)
         for (index, subview) in subviews.enumerated() where laid.frames.indices.contains(index) {
             let frame = laid.frames[index]
@@ -627,7 +711,7 @@ struct TorqueFaceLayout: Layout {
     /// Words in a row share a baseline; a word in no row is placed nowhere
     /// (a zero box at the origin).
     static func arrange(_ sizes: [CGSize], baselines: [CGFloat], rows: [[Int]], trailing: Bool, rightToLeft: Bool,
-                        wordGap: CGFloat, rowGap: CGFloat, spread: CGFloat = 0) -> (size: CGSize, frames: [CGRect]) {
+                        wordGap: CGFloat, rowGap: CGFloat, spread: CGFloat = 0, under: [CGFloat] = [], least: CGFloat = 0, inks: [Ink] = []) -> (size: CGSize, frames: [CGRect]) {
         var frames = [CGRect](repeating: .zero, count: sizes.count)
         let valid = rows.map { row in row.filter { sizes.indices.contains($0) } }.filter { !$0.isEmpty }
         guard !valid.isEmpty else { return (.zero, frames) }
@@ -644,11 +728,12 @@ struct TorqueFaceLayout: Layout {
             }
             return width
         }
-        let widest = widths.max() ?? 0
+        let widest = max(least, widths.max() ?? 0)
         var top: CGFloat = 0
         for (r, row) in valid.enumerated() {
-            let ascent = row.map { baseline($0) }.max() ?? 0
-            let descent = row.map { sizes[$0].height - baseline($0) }.max() ?? 0
+            let inked = inks.count == sizes.count
+            let ascent = row.map { inked ? inks[$0].up : baseline($0) }.max() ?? 0
+            let descent = row.map { inked ? inks[$0].down : sizes[$0].height - baseline($0) }.max() ?? 0
             var x = trailing ? widest - widths[r] : 0
             let ordered = rightToLeft ? Array(row.reversed()) : row
             for (place, index) in ordered.enumerated() {
@@ -656,7 +741,7 @@ struct TorqueFaceLayout: Layout {
                 frames[index] = CGRect(x: x, y: top + ascent - baseline(index), width: size.width, height: size.height)
                 x += size.width + (ordered.indices.contains(place + 1) ? gap(index, ordered[place + 1]) : 0)
             }
-            top += ascent + descent + (r < valid.count - 1 ? rowGap : 0)
+            top += ascent + descent + (under.indices.contains(r) ? under[r] : 0) + (r < valid.count - 1 && !inked ? rowGap : 0)
         }
         return (CGSize(width: widest, height: max(0, top)), frames)
     }

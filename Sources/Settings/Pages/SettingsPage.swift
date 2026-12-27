@@ -57,10 +57,10 @@ enum SettingsPage: CaseIterable, Identifiable, RawRepresentable {
         case .typography: return "Text"
         case .animation: return "Layout"
         case .covers: return "Animated covers"
-        case .lyrics: return "Timing & sources"
-        case .readings: return "Readings & translation"
-        case .general: return "General"
-        case .share: return "Discord & sharing"
+        case .lyrics: return "Timing and sources"
+        case .readings: return "Readings and translation"
+        case .general: return "General and shortcuts"
+        case .share: return "Discord and sharing"
         case .performance: return "Performance"
         }
     }
@@ -113,7 +113,7 @@ enum SettingsPage: CaseIterable, Identifiable, RawRepresentable {
         switch self {
         case .wallpaper: return ["background", "visualiser", "visualizer", "music response", "desktop picture", "image", "video", "gradient", "darkening", "effects", "audio", "sensitivity", "adjustments"]
         case .typography: return ["font", "typeface", "size", "colour", "color", "highlight", "text", "style", "editorial", "align", "lyric style", "readability", "legibility", "floating", "place"]
-        case .animation: return ["layout", "custom mix", "scattered", "book", "text messages", "animation", "entrance", "reveal", "word by word", "preview", "dots", "instrumental", "interlude", "echo", "symbols", "action words", "motion"]
+        case .animation: return ["layout", "custom mix", "scattered", "book", "text messages", "animation", "entrance", "reveal", "word by word", "preview", "dots", "instrumental", "interlude", "symbols", "action words", "motion"]
         case .covers: return ["animated cover", "album art", "motion artwork", "apple music"]
         case .lyrics: return ["timing", "offset", "late", "early", "sync", "sources", "lyrics", "search", "lrclib", "musixmatch", "word by word"]
         case .readings: return ["romanisation", "romanization", "pinyin", "translation", "translate", "japanese", "korean", "readings"]
@@ -149,6 +149,7 @@ enum SettingsPage: CaseIterable, Identifiable, RawRepresentable {
         case .timing: self = .lyrics
         case .readings: self = .readings
         case .performance: self = .performance
+        case .sharing: self = .share
         case .menuBarAndShortcuts, .players, .general, .about: self = .general
         }
     }

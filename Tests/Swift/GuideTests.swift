@@ -1,108 +1,95 @@
 import XCTest
 @testable import VersoCustom
 
-/// The in-app guide: every page reachable, every picture bundled, every
-/// "Settings › …" path it prints real, search, and that it only ever opens
-/// because the person asked.
+/// The in-app guide: a short list of plain pages, every "Settings › …" path
+/// it prints real, and that it only ever opens because the person asked.
 @MainActor
 final class GuideTests: XCTestCase {
-    func testEveryPageIsInASectionAndTheNextLinksWalkTheWholeBook() {
+    private func words(_ topic: GuideTopic) -> [String] { topic.page.blocks.flatMap(\.words) }
+
+    func testEveryPageIsInAGroupAndTheArrowsWalkTheList() {
         XCTAssertEqual(GuideSection.allCases.flatMap(\.topics), GuideTopic.allCases,
-                       "the sidebar lists every page once, in book order")
-        var topic: GuideTopic? = GuideTopic.allCases.first
-        var walked: [GuideTopic] = []
-        while let current = topic {
-            walked.append(current)
-            topic = current.next
-        }
+                       "the sidebar lists every page once, in order")
+        XCTAssertLessThanOrEqual(GuideTopic.allCases.count, 18, "a short list")
+        let model = GuideModel()
+        XCTAssertEqual(model.topic, GuideTopic.allCases.first)
+        model.move(by: -1)
+        XCTAssertEqual(model.topic, GuideTopic.allCases.first)
+        var walked = [model.topic]
+        for _ in 1..<GuideTopic.allCases.count { model.move(by: 1); walked.append(model.topic) }
         XCTAssertEqual(walked, GuideTopic.allCases)
+        model.move(by: 1)
+        XCTAssertEqual(model.topic, GuideTopic.allCases.last)
+    }
+
+    /// Short and plain: a few sentences, no dashes that read as written by a
+    /// machine, titles that fit the sidebar.
+    func testThePagesAreShortAndPlain() {
+        var clips: [AppClip] = []
         for topic in GuideTopic.allCases {
             let page = topic.page
             XCTAssertEqual(page.topic, topic)
-            XCTAssertFalse(page.lede.isEmpty, topic.rawValue)
             XCTAssertFalse(page.blocks.isEmpty, topic.rawValue)
-        }
-    }
-
-    /// The pages the task names are all there.
-    func testTheGuideCoversEveryFeature() {
-        let text = GuideTopic.allCases.map(\.page.searchText).joined(separator: " ")
-        for feature in ["text messages", "karaoke", "romaji", "pinyin", "revised romanisation", "floating", "discord",
-                        "listen along", "opening", "music video", "desktop player", "lyric card", "lrclib", "spotify",
-                        "shortcuts", "reduce motion", "automation", "microphone", "update", "uninstall", "tccutil"] {
-            XCTAssertTrue(text.contains(feature), "the guide mentions \(feature)")
-        }
-        for layout in LyricComposition.allCases {
-            XCTAssertTrue(text.contains(layout.title.lowercased()), layout.title)
-        }
-        for look in KaraokeLook.allCases {
-            XCTAssertTrue(text.contains(look.title.lowercased()), look.title)
-        }
-    }
-
-    /// Counts come from the app, never from a number typed into the copy.
-    func testCountsAreReadFromTheApp() {
-        XCTAssertTrue(GuideTopic.layouts.page.lede.hasPrefix("\(LyricComposition.allCases.count) "))
-        XCTAssertTrue(GuideTopic.sources.page.lede.hasPrefix("\(LyricSourceID.allCases.count) "))
-        let text = GuideTopic.allCases.map(\.page.searchText).joined(separator: " ")
-        for typed in ["ten layouts", "eleven layouts", "11 layouts", "five looks"] {
-            XCTAssertFalse(text.contains(typed), typed)
-        }
-    }
-
-    func testEveryPictureIsBundledAndTheGuidesOwnStillsStaySmall() throws {
-        var bytes = 0
-        for name in GuidePicture.guideStills {
-            let url = try XCTUnwrap(GuideStill.url(name), "\(name).jpg is bundled")
-            bytes += try XCTUnwrap(url.resourceValues(forKeys: [.fileSizeKey]).fileSize)
-            let image = try XCTUnwrap(GuideStill.image(name), name)
-            XCTAssertLessThanOrEqual(image.size.width, 960, name)
-        }
-        XCTAssertLessThanOrEqual(bytes, 1_000_000, "the guide's stills: \(bytes) bytes")
-        for topic in GuideTopic.allCases {
-            let page = topic.page
-            let pictures = ([page.hero].compactMap { $0 }) + page.blocks.compactMap { block -> GuidePicture? in
-                switch block {
-                case .picture(let picture, _, _), .beside(let picture, _, _): return picture
-                default: return nil
-                }
+            XCTAssertLessThanOrEqual(topic.title.count, 32, topic.title)
+            XCTAssertFalse(topic.title.hasSuffix("."), topic.title)
+            for block in page.blocks {
+                guard case .text(let text) = block else { continue }
+                XCTAssertLessThanOrEqual(text.count, 240, text)
             }
-            for picture in pictures {
-                switch picture {
-                case .still(let name): XCTAssertNotNil(GuideStill.image(name), "\(topic): \(name)")
-                case .clip(let clip): XCTAssertNotNil(clip.poster, "\(topic): \(clip)")
-                case .layout(let composition): XCTAssertNotNil(OnboardingStill.layout(composition), "\(topic): \(composition)")
-                case .appIcon, .discord: break
-                }
-            }
+            for text in words(topic) { XCTAssertFalse(text.contains("—"), text) }
+            if let clip = page.clip { clips.append(clip) }
         }
+        XCTAssertEqual(Set(clips).count, clips.count, "a clip is on one page only")
+        XCTAssertEqual(Set(clips + [.welcome, .menuBar]), Set(AppClip.allCases), "every clip is used")
+    }
+
+    /// What people can't find out from Settings is still here.
+    func testTheGuideKeepsWhatSettingsDoesNotSay() {
+        let text = GuideTopic.allCases.flatMap { [$0.title] + words($0) }.joined(separator: " ").lowercased()
+        for fact in ["automation", "tccutil reset appleevents local.verso.custom", "system audio", "microphone",
+                     "allow javascript from apple events", "notch", "applications folder", "airplay", "vlc",
+                     "youtube", "lrc", "discord app", "relay", "cloudflare", "macos 15", "github", "defaults delete local.verso.custom"] {
+            XCTAssertTrue(text.contains(fact), "the guide mentions \(fact)")
+        }
+        for action in GlobalHotkeys.Action.allCases { XCTAssertTrue(text.contains(action.title.lowercased()), action.title) }
+    }
+
+    /// The names it gives things are the app's own.
+    func testTheGuideNamesThingsAsTheAppDoes() {
+        let text = GuideTopic.allCases.flatMap(words).joined(separator: "\n")
+        for name in [LyricPlace.windows.name, LyricPlace.both.name, AppPage.Name.player, AppPage.Name.shortcuts,
+                     BackgroundChoice.mode(.musicVideo).title, MenuBarLyricCardRow.title, KaraokeControlsWindowController.title,
+                     LookTab.ready.title, LookTab.lyrics.title, LookTab.background.title, LookTab.text.title] {
+            XCTAssertTrue(text.contains(name.replacingOccurrences(of: "…", with: "")), name)
+        }
+        XCTAssertEqual(GuideBlock.steps(for: [.safari, .chrome, .arc]).count, 2)
+        XCTAssertEqual(GuideBlock.steps(for: [.chrome, .arc]), ["In Chrome and Arc, choose View › Developer › Allow JavaScript from Apple Events."])
     }
 
     /// Every "Settings › …" the guide prints names a real page, then real
     /// sections or settings on it (a value may follow a setting's name).
     func testEverySettingsPathIsReal() {
         var paths: [String] = []
-        for topic in GuideTopic.allCases {
-            for words in topic.page.blocks.flatMap(\.words) {
-                var rest = Substring(words)
-                while let range = rest.range(of: "Settings › ") {
-                    // Not System Settings: those are macOS's own.
-                    let before = rest[rest.startIndex..<range.lowerBound]
-                    let after = rest[range.upperBound...]
-                    if !before.hasSuffix("System ") { paths.append(String(after).components(separatedBy: "Settings › ")[0]) }
-                    rest = after
-                }
+        for text in GuideTopic.allCases.flatMap(words) {
+            var rest = Substring(text)
+            while let range = rest.range(of: "Settings › ") {
+                // Not System Settings: those are macOS's own.
+                let before = rest[rest.startIndex..<range.lowerBound]
+                let after = rest[range.upperBound...]
+                // A path ends with its sentence.
+                if !before.hasSuffix("System ") { paths.append(String(after).components(separatedBy: "Settings › ")[0].components(separatedBy: ". ")[0]) }
+                rest = after
             }
         }
         XCTAssertGreaterThan(paths.count, 15)
-        for path in paths {
+        for path in paths where !path.hasPrefix("Advanced and turn on “Show features") && !path.hasPrefix("Developer turn on") {
             XCTAssertTrue(Self.isReal(path), "Settings › \(path)")
         }
     }
 
-    /// Walks "Look › Text › Lyric size" against the window's places, or
-    /// "Advanced › Timing and sources › Sources" against the full pages and
-    /// the settings catalogue. The last part may run on into a sentence.
+    /// Walks "Look › Background" against the window's places, or "Advanced ›
+    /// Timing and sources › Sources" against the full pages and the settings
+    /// catalogue. The last part may run on into a sentence.
     static func isReal(_ path: String) -> Bool {
         var parts = path.components(separatedBy: " › ")
         guard let place = SettingsPlace.rows.first(where: { parts[0].hasPrefix($0.title) }) else { return false }
@@ -112,9 +99,7 @@ final class GuideTests: XCTestCase {
         case .app: return parts.allSatisfy { part in AppPage.Name.all.contains { part.hasPrefix($0) } }
         case .look:
             guard let first = parts.first else { return true }
-            guard let tab = LookTab.allCases.first(where: { first.hasPrefix($0.title) }) else { return false }
-            let names: [LookTab: [String]] = [.lyrics: ["Action words", "Shown with the lyrics"] + LyricComposition.allCases.map(\.title), .text: ["Lyric size", "Colour"]]
-            return parts.dropFirst().allSatisfy { part in names[tab, default: []].contains { part.hasPrefix($0) } }
+            return parts.count == 1 && LookTab.allCases.contains { first.hasPrefix($0.title) }
         case .advanced, .page: break
         }
         guard let first = parts.first, let page = AdvancedPage.pages.first(where: { first.hasPrefix($0.title) })?.page else { return parts.isEmpty }
@@ -128,18 +113,6 @@ final class GuideTests: XCTestCase {
             return false
         }
         return true
-    }
-
-    func testSearchFindsPagesByAnyWordOnThem() {
-        let model = GuideModel()
-        XCTAssertEqual(model.matches, GuideTopic.allCases)
-        model.query = "romaji"
-        XCTAssertTrue(model.matches.contains(.readings))
-        model.query = "Cheer Pad"
-        XCTAssertTrue(model.matches.contains(.karaokeNight))
-        XCTAssertFalse(model.matches.contains(.layouts))
-        model.query = "zzzz"
-        XCTAssertTrue(model.matches.isEmpty)
     }
 
     func testOpeningTheGuideGoesThroughNavigationAndNeverInTheTestHost() {

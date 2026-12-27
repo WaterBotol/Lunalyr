@@ -122,6 +122,9 @@ struct ChoiceTile<Picture: View>: View {
         .buttonStyle(ChoiceTilePressStyle())
         .help(hint.map { "\(name): \($0)" } ?? name)
         .accessibilityElement(children: .ignore)
+        // (An element of its own loses the button's press: VoiceOver said
+        // "Pulse, button" and pressing it did nothing.)
+        .accessibilityAction { action() }
         .accessibilityLabel(spokenName ?? name)
         .accessibilityHint(hint ?? "")
         .accessibilityAddTraits(chosen ? [.isButton, .isSelected] : .isButton)

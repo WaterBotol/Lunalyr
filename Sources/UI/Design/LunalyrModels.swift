@@ -46,8 +46,8 @@ final class LunalyrModels {
     let audio: AudioReactiveController
     let updates: AppUpdates
     let navigation: LunalyrNavigation
-    /// The microphone and system audio, for onboarding's Sound step. Unless
-    /// given, fixed answers that never ask (only `live` asks macOS).
+    /// System audio, for the welcome's sound step. Unless given, a fixed
+    /// answer that never asks (only `live` asks macOS).
     let soundAccess: SoundAccess
     /// Lyric lookup and the lyric options below have no injectable stores
     /// yet (their files belong to the lyrics work), so every set of models

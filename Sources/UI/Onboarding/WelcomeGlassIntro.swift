@@ -40,12 +40,12 @@ enum WelcomeGlass {
         min(size.height * tileHeightShare / tileShare, min(size.width, size.height))
     }
 
-    /// Whether the window opens on the intro: on the welcome step, and only
-    /// where `shouldPlay` allows.
-    @MainActor static func opensOnIntro(step: OnboardingFlow.Step, reduceMotion: Bool, alreadyPlayed: Bool,
+    /// Whether the window opens on the intro: on the first step, whichever
+    /// that is, and only where `shouldPlay` allows.
+    @MainActor static func opensOnIntro(firstStep: Bool, reduceMotion: Bool, alreadyPlayed: Bool,
                                         isUnitTesting: Bool = AppRuntime.isUnitTesting,
                                         hasVideo: Bool = WelcomeGlass.url != nil) -> Bool {
-        step == .welcome && shouldPlay(reduceMotion: reduceMotion, alreadyPlayed: alreadyPlayed,
+        firstStep && shouldPlay(reduceMotion: reduceMotion, alreadyPlayed: alreadyPlayed,
                                        isUnitTesting: isUnitTesting, hasVideo: hasVideo)
     }
 }

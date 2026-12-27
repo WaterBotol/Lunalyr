@@ -26,6 +26,8 @@ struct LyricLayer: View {
     /// The album colours behind the lyrics (sRGB), for text colour and its
     /// contrast against the wallpaper.
     var palette: [SIMD3<Float>] = []
+    /// How nearly the cover is grey (`ColorExtractor.varied`): its words have only a little colour.
+    var plain = 0.0
     /// The luminance the wallpaper measured behind the stage, when it shows
     /// a picture (Your wallpaper, an imported image or video).
     var measuredBackdrop: Double?
@@ -48,6 +50,10 @@ struct LyricLayer: View {
     /// The layout a leaving scene is drawn in: its own, taken with it
     /// (`LyricSceneContent.layout`); nil for the scene playing (`drawing`).
     var sceneLayout: LyricComposition? = nil
+    /// The mix it is dealt out by, taken with it in the same way.
+    var sceneMix: LyricMixPlan? = nil
+    /// Where its lines were before its breaks were put in (`LyricRests.Song.rows`).
+    var sceneRows: [Int]? = nil
     @EnvironmentObject private var nowPlaying: NowPlayingMonitor
     @ObservedObject private var lyricsVM = LyricsViewModel.shared
     /// The app's settings that are not part of a lyric style.
@@ -65,6 +71,7 @@ struct LyricLayer: View {
     @ObservedObject private var karaokeOptions = KaraokeOptions.shared
     /// Room the karaoke corner title keeps clear at the top (the menu bar).
     @Environment(\.karaokeTopInset) private var karaokeTopInset
+    @Environment(\.lyricTitleLeft) private var titleLeft
     @Environment(\.textThreadDocked) private var threadDocked
     @Environment(\.menuBarPage) private var menuBarPage
     @ObservedObject private var memory = StyleMemory.shared
@@ -77,6 +84,7 @@ struct LyricLayer: View {
     /// What lies behind the text when it is not the wallpaper: the floating
     /// lyrics' shaded backdrop (`FloatingBackdrop`).
     @Environment(\.lyricBackdropOverride) private var backdropOverride
+    @Environment(\.lyricStageReach) private var stageReach
 
     private var settings: Settings { style.settings }
     private var colours: LyricColourOptions { style.colours }
@@ -124,7 +132,7 @@ struct LyricLayer: View {
         let hash = track.finalize()
         let shown = cache.shown(kind, track: hash, wall: wall)
         return (LyricSceneKey(kind: shown.kind, track: hash,
-                              fingerprint: LyricSceneKey.fingerprint(lyricsVM.lines, plain: lyricsVM.plainLines)),
+                              fingerprint: LyricSceneKey.fingerprint(song.lines, plain: lyricsVM.plainLines)),
                 shown.loadingSince)
     }
 
@@ -158,20 +166,79 @@ struct LyricLayer: View {
         return content
     }
 
+    /// The song as it is drawn, its breaks lines like any other (`LyricRests`). Book rests its page in one, and Text messages
+    /// shows someone typing.
+    private var song: LyricRests.Song {
+        let remembered = memory.remembered(for: nowPlaying.current)?.style.composition
+        let own = settings.playingMix != nil && remembered.flatMap { LyricComposition.saved($0) } == nil ? nil
+            : LyricComposition.selected(settings: settings, remembered: remembered, mood: mood, seed: 0, track: nowPlaying.current.map { "\($0.artist)|\($0.title)" })
+        return cache.song(lyricsVM.lines, windows: lyricsVM.vocalWindows, duration: nowPlaying.current?.duration ?? 0,
+                          rests: settings.showInterludes && !extras.karaoke && own != .book && own != .textMessages, own: own)
+    }
+    /// The line of it that is on at `time`.
+    private func active(_ scene: SceneLines, at time: Double, live: Bool) -> Int? {
+        cache.lineIndex(for: scene.whole ?? (live ? song.lines : scene.lines), fingerprint: scene.fingerprint).line(at: time)
+    }
+
     private func sceneContent(key: LyricSceneKey, loadingSince: Double?) -> LyricSceneContent {
-        plainLetters(LyricSceneContent(lines: lyricsVM.lines, romanized: lyricsVM.romanized(for: sceneReadingDisplay),
-            machineTranslations: lyricsVM.machineTranslations, plainLines: lyricsVM.plainLines,
+        let one = song, mix = playingMix(key)
+        // (The mix says which layout each break is in, and so how its dots are set.)
+        let song = mix == nil ? one : cache.woven
+        cache.playing = mix
+        cache.whips = mix == nil && key.kind == .synced && !extras.karaoke ? song.moved(cache.partings(lyricsVM.lines, fingerprint: key.fingerprint)) : []
+        return plainLetters(LyricSceneContent(lines: song.lines, rows: song.rows, romanized: song.moved(lyricsVM.romanized(for: sceneReadingDisplay)),
+            machineTranslations: song.moved(lyricsVM.machineTranslations), plainLines: lyricsVM.plainLines,
             title: nowPlaying.current?.title ?? "", artist: nowPlaying.current?.artist ?? "",
             album: nowPlaying.current?.album ?? "", artwork: nowPlaying.currentTrackArtwork,
             motionCover: OpeningTitle.motionCover(nowPlaying.currentMotionArtwork, track: nowPlaying.current,
                                                   settings: appSettings,
                                                   enabled: style.openingTitle && style.openingTitleCover),
             coverPending: nowPlaying.awaitsArtwork,
-            joined: opening.joined(track: key.track, at: time),
+            joined: opening.joined(track: key.track, at: time, standing: !nowPlaying.isPlaying && (style.openingTitleKeeps || titleStays)),
             notFoundAt: lyricsVM.notFoundAt, idleSince: nowPlaying.idleSince,
             duration: nowPlaying.current?.duration ?? 0, seed: trackSeed, vocalWindows: lyricsVM.vocalWindows,
             loadingSince: loadingSince, offline: lyricsVM.notFound && !LyricConnectivity.shared.isOnline,
-            layout: composition(at: 0), mood: mood))
+            layout: mix?.layout(at: 0) ?? composition(at: 0), mood: mood, mix: mix, tempo: tempo(mix: mix != nil)))
+    }
+
+    /// How fast the layout the song is in plays its moves: a mix has a speed of its own, as one layout.
+    private func tempo(mix: Bool) -> Double {
+        // (A layout kept for the song or its artist goes at its own.)
+        if !mix, memory.remembered(for: nowPlaying.current)?.style.composition != nil { return settings.layoutSpeed(composition(at: 0).rawValue) }
+        return settings.layoutSpeed(settings.layoutSpeedKey)
+    }
+
+    /// The song as its layout has it: by the layout's own clock (`LyricTempo`).
+    private func pacedLines(_ content: LyricSceneContent, key: LyricSceneKey, footInset: CGFloat = 0, cardInset: CGFloat = 0) -> SceneLines {
+        let paced = cache.paced(content.lines, romanized: content.romanized, speed: content.clock)
+        var hasher = Hasher()
+        hasher.combine(key.fingerprint); hasher.combine(content.clock)
+        let fingerprint = content.clock == 1 ? key.fingerprint : hasher.finalize()
+        cache.tempos[fingerprint] = content.clock
+        return SceneLines(lines: paced.lines, whole: content.clock == 1 ? nil : paced.lines, romanized: paced.romanized, fingerprint: fingerprint, tempo: content.clock,
+                          machineTranslations: content.machineTranslations, footInset: footInset, cardInset: cardInset)
+    }
+
+    /// What kind of music the song is: by the genre the player gives, or what has been found for it.
+    private var kind: MusicKind? {
+        guard let track = nowPlaying.current else { return nil }
+        let own = track.genre.flatMap { $0.isEmpty ? nil : $0 } ?? SongGenres.shared.genre(title: track.title, artist: track.artist)
+        return SongGenres.shared.kind(own, artist: track.artist)
+    }
+
+    /// The mix this song is dealt out by. A layout kept for the song or its
+    /// artist goes before it, and karaoke has its own stages.
+    private func playingMix(_ key: LyricSceneKey) -> LyricMixPlan? {
+        guard key.kind == .synced, !extras.karaoke, let chosen = settings.playingMix,
+              memory.remembered(for: nowPlaying.current)?.style.composition.flatMap({ LyricComposition.saved($0) }) == nil,
+              let mix = LyricMix.playing(chosen, kind: chosen == LyricMix.automatic ? kind : nil, mood: mood, seed: trackSeed) else { return nil }
+        // (A genre that comes late does not change a song under way.)
+        if chosen == LyricMix.automatic, let began = cache.matched, began.track == key.track, began.mix != mix.id, let settled = LyricMix.named(began.mix),
+           let first = lyricsVM.lines.first(where: SongParts.sung), time > first.start - 1 {
+            return cache.mixPlan(settled, song: song, lines: lyricsVM.lines, fingerprint: key.fingerprint, seed: trackSeed)
+        }
+        if chosen == LyricMix.automatic { cache.matched = (key.track, mix.id) }
+        return cache.mixPlan(mix, song: song, lines: lyricsVM.lines, fingerprint: key.fingerprint, seed: trackSeed)
     }
 
     /// This layer drawing `content` in the layout and mood it was shown
@@ -182,7 +249,9 @@ struct LyricLayer: View {
     /// Settings cross-fades (`LyricSceneMemory.Fade.restyle`).
     private func drawing(_ content: LyricSceneContent) -> LyricLayer {
         var layer = self
-        layer.sceneLayout = content.layout
+        layer.sceneLayout = content.mix?.layout(at: 0) ?? content.layout
+        layer.sceneMix = content.mix
+        layer.sceneRows = content.rows
         if let mood = content.mood { layer.mood = mood }
         return layer
     }
@@ -231,7 +300,8 @@ struct LyricLayer: View {
         // The same backdrop the wallpaper's text backing is worked out for:
         // the picture's measured luminance, the album tint and scrim laid
         // over it, and that backing.
-        let backdrop = backdropOverride ?? LyricBackdrop.luminance(mode: mode,
+        // (A layout's own ground, where one is up, is what they lie on.)
+        let backdrop = backdropOverride ?? cache.groundTone ?? LyricBackdrop.luminance(mode: mode,
             motion: mode == .auto && backdropSettings.motionArtworkEnabled && nowPlaying.motionArtwork != nil,
             palette: palette, scrim: backdropSettings.scrimStrength, measured: measuredBackdrop,
             backing: wallpaper.desktop.manualTextBacking,
@@ -239,7 +309,7 @@ struct LyricLayer: View {
             pastelText: colour != .standard, increaseContrast: contrast == .increased,
             videoDim: backdropSettings.musicVideoDim, drawn: drawnBackdrop)
         // Without the automatic dark backing: what decides dark text.
-        let unbacked = backdropOverride ?? LyricBackdrop.luminance(mode: mode,
+        let unbacked = backdropOverride ?? cache.groundTone ?? LyricBackdrop.luminance(mode: mode,
             motion: mode == .auto && backdropSettings.motionArtworkEnabled && nowPlaying.motionArtwork != nil,
             palette: palette, scrim: backdropSettings.scrimStrength, measured: measuredBackdrop,
             backing: wallpaper.desktop.manualTextBacking ?? 0,
@@ -247,9 +317,9 @@ struct LyricLayer: View {
             pastelText: false, increaseContrast: contrast == .increased,
             videoDim: backdropSettings.musicVideoDim, drawn: drawnBackdrop)
         return cache.ink(.init(mode: colour, speed: colours.speed, strength: colours.strength, custom: colours.customColours,
-            album: palette, backdrop: backdrop, reduceMotion: reduceMotion, increaseContrast: contrast == .increased, accent: cache.oklab(accent),
+            album: palette, plain: plain, backdrop: backdrop, reduceMotion: reduceMotion, increaseContrast: contrast == .increased, accent: cache.oklab(accent),
             highlight: highlights.mode, highlightCustom: highlights.customColour,
-            toneBackdrop: unbacked, publishesTone: backdropOverride == nil,
+            toneBackdrop: unbacked, onPaper: (cache.groundTone ?? 0) > 0.5, publishesTone: backdropOverride == nil && cache.groundTone == nil,
             pastel: colours.pastelApplies(to: colour)),
             wall: wall)
     }
@@ -259,12 +329,15 @@ struct LyricLayer: View {
         // (`OpeningTitle.box`), and translations keep clear of a kept card.
         GeometryReader { layer in
             stage(layer: layer.size)
-                .frame(width: layer.size.width, height: layer.size.height)
+                .modifier(StageFrame(width: layer.size.width, height: layer.size.height))
         }
     }
 
     @ViewBuilder
     private func stage(layer: CGSize) -> some View {
+        // Each line's layout is asked for many times in a frame, and is the
+        // same throughout it.
+        let _ = cache.compositions.removeAll(keepingCapacity: true)
         // A resting clock's timeline hands a rebuild the date of its last
         // tick; anything this frame starts must start from now.
         let wall = pace?.wall(self.wall) ?? self.wall
@@ -293,7 +366,7 @@ struct LyricLayer: View {
                                 card: key.kind == .loading ? openingSchedule(content, key: key, staying: false) : nil,
                                 at: time)
         // A kept card is drawn there too, for the whole song.
-        let staying = stay != nil || hold != nil || OpeningTitle.keeps || titleStays ? openingSchedule(content, key: key) : nil
+        let staying = stay != nil || hold != nil || style.openingTitleKeeps || titleStays ? openingSchedule(content, key: key) : nil
         let transition = scenes.observe(key: key, content: content, time: time, wall: wall,
                                         jump: LyricClock.shared.lastJump,
                                         turnsPages: !extras.karaoke && titleMode != .only)
@@ -305,18 +378,20 @@ struct LyricLayer: View {
         let _ = cache.bookSetsAside = !transition.leaving.isEmpty && transition.incomingPresence < 0.3
         let energy = cache.liveEnergy(wall: wall)
         let ink = ink(wall: wall)
+        // (Told again by the ground, if there is one in this frame.)
+        let _ = cache.groundTone = nil
         let shown = animating ? extras.visibility.presence(at: wall) : (extras.lyricsVisible ? 1 : 0)
         // A cover fading in needs every frame for its short fade.
         let coverFading = content.artwork != nil && coverFade.value < 1
         // The title's own window paces itself by the card alone; the lyrics
         // beside it by the lyrics alone.
         let stageLevel = titleMode == .only ? LyricPace.Level.resting
-            : level(key: key, transition: transition, shown: shown,
+            : level(content, key: key, transition: transition, shown: shown,
                     target: animating ? extras.visibility.target : shown, ink: ink, wall: wall)
         let titlePhase = shown > 0.001 && titleMode != .none
             ? OpeningTitle.upcoming(openingSchedule(content, key: key), at: time) : nil
         let _ = pace?.report(coverFading && titleMode != .none ? .active
-            : OpeningTitle.pace(stageLevel, phase: titlePhase, playing: nowPlaying.isPlaying))
+            : OpeningTitle.pace(stageLevel, phase: titlePhase, playing: nowPlaying.isPlaying, ticks: style.titleCard.tellsTime && content.duration > 0))
         ZStack {
             if shown > 0.001, titleMode == .only {
                 openingTitle(content, key: key, time: time, coverFade: coverFade)
@@ -401,21 +476,184 @@ struct LyricLayer: View {
             // The page's own top, for the strip over the menu bar.
             if let menuBarPage {
                 MenuBarPageFeed(displayID: menuBarPage.displayID, page: pageStrip(menuBarPage, content, key: key, time: time, wall: wall,
-                                                                                  transition: transition, shown: shown, layer: layer))
+                                                                                  transition: transition, shown: shown, layer: layer)
+                                    ?? groundStrip(menuBarPage, content, key: key, time: time, shown: shown * transition.incomingPresence))
                     .frame(width: 0, height: 0)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .environment(\.lyricInk, ink)
+        .environment(\.lyricGround, groundPlace)
+        .environment(\.posterPaints, posterPaints(ink))
+    }
+
+    /// Where a layout that paints a ground has it: not over the windows that
+    /// floating lyrics lie on, nor over a desktop left see-through.
+    private var groundPlace: LyricGround {
+        backdropOverride != nil || wallpaper.settings.effectiveBackgroundMode == .desktop ? .none : .layer
+    }
+
+    /// From the cover, or the colours the user has set for the lyrics.
+    private func posterPaints(_ ink: LyricInk) -> PosterPaints {
+        PosterPaints.make(ink.mode == .customGradient ? ink.sources : palette.map { Perceptual.oklab(sRGB: SIMD3(Double($0.x), Double($0.y), Double($0.z))) })
+    }
+
+    /// The ground at `time`, under the line being sung (`index`) or the one
+    /// coming on.
+    ///
+    /// In a mix the next line's may be another layout's: that is laid over
+    /// the one there is (`under`), which stays until it is covered.
+    private func posterGround(_ scene: SceneLines, index: Int, time: Double, live: Bool) -> StageGround? {
+        let lines = scene.lines
+        // (In a mix that is one layout it comes on under the last line before it, and goes under the first one after.)
+        guard groundPlace == .layer, lines.indices.contains(index), paintsGround(index) || mix?.paints == true || composition(at: index).welds else { return nil }
+        func sung(_ from: Int, _ step: Int) -> Int? { sungLine(from, step, in: lines).flatMap { paintsGround($0) ? $0 : nil } }
+        // (In a mix that is one layout: the one of ours that the line is in.)
+        func style(_ row: Int) -> LyricComposition { let style = composition(at: row); return style.welds ? Weld.kind(style, songPlace(row)) : style }
+        func alike(_ row: Int, _ next: Int) -> Bool { style(row) == style(next) }
+        func onset(_ row: Int) -> Double { LyricPhraseRuns.firstOnset(of: lines[row]) ?? lines[row].start }
+        func joined(_ row: Int?, _ next: Int?) -> Bool {
+            guard let row, let next else { return false }
+            // It stays up through a break that the layout draws on it, and goes for one drawn over the wallpaper.
+            if restAfter(row, in: scene) != nil { return false }
+            return onset(next) - leaves(row, in: scene) < PosterGround.rest
+        }
+        func comes(_ row: Int) -> Double? {
+            // (Out of another of ours the line comes on by itself, as its words do: `WeldedLayout.draw`.)
+            if composition(at: row).welds, let last = sungLine(row - 1, -1, in: lines), !alike(last, row) { return nil }
+            return StageCarry.comesOn(stageCarry(row, lines: lines, fingerprint: scene.fingerprint), composition: composition(at: row))
+        }
+        func comes(after row: Int) -> Double? { stageCarry(row, lines: lines, fingerprint: scene.fingerprint)?.outgoing == nil ? nil : lines.indices.contains(row + 1) ? comes(row + 1) : nil }
+        func turns(_ row: Int, joins: Bool) -> Double {
+            comes(row) ?? taken(row)?.on
+                ?? onset(row) - (joins ? 0.30 : PosterGround.move + 0.12)
+        }
+        /// In a mix that is one layout a ground comes with the words, as they give way to one another, and not ahead of them: the
+        /// last of the line before was read on it.
+        func taken(_ row: Int) -> (on: Double, takes: Double)? {
+            guard composition(at: row).welds, let last = sungLine(row - 1, -1, in: lines), !alike(last, row),
+                  let on = StageCarry.comesOn(stageCarry(row, lines: lines, fingerprint: scene.fingerprint), composition: composition(at: row)) else { return nil }
+            return (on, Weld.takes(on, starts: onset(row)))
+        }
+        /// When another layout's ground is laid over the one before it.
+        func covers(_ row: Int, _ last: Int) -> Double { if let taken = taken(row) { return taken.on }; return max(onset(row) - 0.60, min(LyricPhraseRuns.lastOnset(of: lines[last]) + 0.16, onset(row) - 0.30)) }
+        let last = sung(index, -1).flatMap { time >= lines[$0].start ? $0 : sung($0 - 1, -1) }
+        // (In a mix that is one layout not every line has a ground: the next one from here on, not the song's first.)
+        let ahead = composition(at: index).welds ? (time >= lines[index].start ? index + 1 : index) : 0
+        let next = sung(last.map { $0 + 1 } ?? ahead, 1)
+        guard let front = next.flatMap({ row in
+                  if let last, joined(last, row), !alike(last, row) { return time >= covers(row, last) ? row : nil }
+                  return time >= turns(row, joins: joined(last, row)) ? row : nil
+              }) ?? last,
+              let line = posterLine(front, scene: scene, live: live) else { return nil }
+        let earlier = sung(front - 1, -1), stays = joined(earlier, front), joins = stays && alike(earlier ?? front, front)
+        // (As the line's own view leaves: `stageExitStart`.)
+        let leaving = leaves(front, in: scene), exit = heldUntil(front, lines: lines, fingerprint: scene.fingerprint) == nil ? min(leaving, Self.stageHeldUntil(lines[front])) : leaving
+        var there = PosterGround.here(at: time, starts: onset(front), leaves: exit, joins: joins, joined: joined(front, sung(front + 1, 1)))
+        // Where the next line is over the wallpaper again, it is off by the time that is sung, and goes as the words do.
+        if composition(at: front).welds, let after = sungLine(front + 1, 1, in: lines), !paintsGround(after), onset(after) - leaving < PosterGround.rest,
+           let off = StageCarry.comesOn(stageCarry(after, lines: lines, fingerprint: scene.fingerprint), composition: composition(at: after)), time >= off {
+            let gone = min(1, (time - off) / Weld.takes(off, starts: onset(after)))
+            there = (min(there.here, 1 - gone), true)
+        }
+        if !stays, !there.leaving, let taken = taken(front) { there.here = min(1, max(0, (time - taken.on) / taken.takes)) }
+        var under: Int?
+        if stays, !joins, let earlier {
+            let laid = min(1, max(0, (time - covers(front, earlier)) / (taken(front)?.takes ?? 0.48)))
+            if !there.leaving { there.here = laid }
+            if laid < 1 { under = earlier }
+        }
+        guard there.here > 0 || under != nil else { return nil }
+        // The room the words have (`StageLyricView.posterBody`): the same for every line of the song.
+        let room = posterRoom(foot: groundFoot(scene, front))
+        let before = joins ? earlier.flatMap { posterLine($0, scene: scene, live: live) } : nil
+        let rest = restAround(scene, time: time, live: live).flatMap { around in cache.rest.flatMap { $0.takes == around.takes && time >= around.takes && time < around.gives ? $0 : nil } }
+        // (Under a line that waits it is as the words are.)
+        let set = awaited(front, in: scene) != nil && PosterWaits.suits(line) ? composition(at: front).posterLayout.map { PosterWaits.time($0, line, in: room, at: time) } ?? time : time
+        let ground = PosterGround(time: set, line: line, before: before, turns: turns(front, joins: joins), comes: comes(front), goes: comes(after: front), exitStart: exit,
+                                  here: there.here, leaving: there.leaving, room: room, reduceMotion: reduceMotion, paints: posterPaints(cache.lastInk), rest: rest)
+        // The one that is covered, as it stood.
+        let covered = under.flatMap { row -> StageGround.One? in
+            guard let line = posterLine(row, scene: scene, live: live) else { return nil }
+            return .init(style: style(row), ground: PosterGround(time: time, line: line, before: nil, turns: onset(row) - 2, comes: comes(row), goes: nil, exitStart: .infinity, here: 1, leaving: false,
+                                                                           room: room, reduceMotion: reduceMotion, paints: ground.paints))
+        }
+        return StageGround(top: .init(style: style(front), ground: ground), under: covered)
+    }
+
+    /// The paint the whole song lies on, in a mix that is one painted layout: a colour for each part, the next one there just
+    /// before that is sung.
+    private func posterBase(_ scene: SceneLines, index: Int, time: Double) -> PosterBase? {
+        let lines = scene.lines
+        guard groundPlace == .layer, lines.indices.contains(index), Weld.based(composition(at: index)), let places = mix?.places, places.count == lines.count else { return nil }
+        let paints = posterPaints(cache.lastInk), opens = lines.indices.filter { places[$0].opens && SongParts.sung(lines[$0]) }
+        func onset(_ row: Int) -> Double { LyricPhraseRuns.firstOnset(of: lines[row]) ?? lines[row].start }
+        // A ground of a layout's own hides the change, where there is one on either side of it: then it is made in one.
+        func turns(_ k: Int) -> (time: Double, hidden: Bool) {
+            if paintsGround(opens[k]) { return (onset(opens[k]) + 0.05, true) }
+            if let last = sungLine(opens[k] - 1, -1, in: lines), paintsGround(last) { return (onset(last) + 0.05, true) }
+            return (onset(opens[k]) - PosterBase.ahead, false)
+        }
+        // (The first part's is there from the start of the song.)
+        let next = opens.indices.dropFirst().first { turns($0).time > time } ?? opens.count, now = max(0, next - 1)
+        var base = PosterBase(colour: paints.line(now).field, room: posterRoom(foot: 0), reduceMotion: reduceMotion)
+        if next < opens.count, case let turn = turns(next), !turn.hidden {
+            let share = 1 - (turn.time - time) / PosterBase.takes
+            if share > 0 { base.next = paints.line(next).field; base.share = min(1, share) }
+        }
+        return base
+    }
+
+    private func posterRoom(foot: CGFloat) -> PosterRoom {
+        PosterRoom(stage: CGSize(width: maxWidth, height: maxHeight), reach: stageReach, unit: max(16, baseSize * 0.8 * CGFloat(min(1.5, max(0.7, settings.lyricScale)))), foot: foot, own: settings.posterOwn, type: mix?.type)
+    }
+
+    /// The one line `row` is set in (`renderLyricLine`), which a break must have too.
+    private func posterRoom(_ row: Int, in scene: SceneLines) -> PosterRoom {
+        posterRoom(foot: composition(at: row).isPoster || paintsGround(row) && groundPlace == .layer ? groundFoot(scene, row) : scene.cardInset)
+    }
+
+    /// The ground the stage is on, and while it is being laid the one it covers.
+    struct StageGround {
+        struct One { var style: LyricComposition, ground: PosterGround }
+        var top: One, under: One?
+    }
+
+    /// The room at the foot of a ground for whatever may be written there in
+    /// this song, a kept title among it: the same from line to line, or the
+    /// ground would be cut anew at each.
+    private func groundFoot(_ scene: SceneLines, _ row: Int) -> CGFloat {
+        let lines = scene.lines, scale = CGFloat(min(1.5, max(0.7, settings.lyricScale))), size = baseSize * Self.translationShare * scale
+        let translated = style.showsTranslations && !style.translationPlacement.atEdge && (cache.hasTranslations(lines, fingerprint: scene.fingerprint) || !scene.machineTranslations.isEmpty)
+        // (What the layout sets itself is on its block, not at its foot.)
+        let sets = composition(at: row).posterSets
+        let read = readingDisplay == .below && !scene.romanized.isEmpty && !sets.contains(.readings), answered = style.backingVocals && cache.hasBacking(lines, fingerprint: scene.fingerprint) && !sets.contains(.answers)
+        let written = (translated ? size * translationRows(scene) : 0) + (read ? baseSize * ReadingLine.share * scale * 2.0 : 0) + (answered ? baseSize * 0.8 * scale * 0.9 + maxHeight * 0.035 : 0)
+        return max(scene.footInset, scene.cardInset) + (written > 0 ? written + baseSize * 0.2 : 0)
+    }
+
+    /// The room a translation has there, in type sizes: that of two rows where the song has one that needs them.
+    private func translationRows(_ scene: SceneLines) -> CGFloat {
+        let size = baseSize * Self.translationShare * CGFloat(min(1.5, max(0.7, settings.lyricScale)))
+        return cache.translationLength(scene.lines, scene.machineTranslations, fingerprint: scene.fingerprint) * 0.5 * size > maxWidth * Self.translationWidth ? 2.6 : 1.5
+    }
+
+    /// The top of the ground, for the strip over the menu bar.
+    private func groundStrip(_ request: MenuBarPageFeed.Request, _ content: LyricSceneContent, key: LyricSceneKey, time: Double, shown: Double) -> AnyView? {
+        guard shown > 0.001, !extras.karaoke, key.kind == .synced, cache.ground != nil || cache.base != nil else { return nil }
+        return AnyView(MenuBarPage(displayID: request.displayID, dimmed: request.dimmed, page: AnyView(ZStack {
+            if let base = cache.base { PosterBaseLayer(base: base, top: request.height) }
+            if let ground = cache.ground { PosterGroundLayer(composition: ground.style, ground: ground.ground, top: request.height) }
+        }.opacity(shown))))
     }
 
     /// How much moves on this frame: anything in its entrance, sweep, swell,
     /// release or exit needs every frame; a break with only the slow float,
     /// drifting colour or wandering dots needs far fewer; a stage with
     /// nothing left to change needs none (`LyricPace.quietLevel`).
-    private func level(key: LyricSceneKey, transition: LyricSceneMemory.Transition, shown: Double,
+    private func level(_ content: LyricSceneContent, key: LyricSceneKey, transition: LyricSceneMemory.Transition, shown: Double,
                        target: Double, ink: LyricInk, wall: Double) -> LyricPace.Level {
-        if shown > 0.001, !transition.leaving.isEmpty || transition.incomingPresence < 1 { return settings.boosts ? .turning : .active }
+        if shown > 0.001, !transition.leaving.isEmpty || transition.incomingPresence < 1 { return .active }
         // The loading notice fading in, after its delay.
         if key.kind == .loading, let since = cache.loadingSince,
            (WallpaperMotion.loadingDelay - 0.1)...(WallpaperMotion.loadingDelay + WallpaperMotion.loadingIn + 0.05)
@@ -449,15 +687,15 @@ struct LyricLayer: View {
             let scoring = karaokeOptions.scoring && KaraokeScoreLayer.moves(at: time, wall: wall)
             return lookMoves || titleMoves || scoring ? .active : drifting ? .ambient : .still
         case .synced:
-            let lines = lyricsVM.lines
-            let index = lyricsVM.activeLineIndex(at: time) ?? 0
-            let lead = max(0.9, settings.nextWordPreviewLead + 0.15)
+            let paced = pacedLines(content, key: key), lines = paced.lines, time = self.time * paced.tempo
+            let index = cache.lineIndex(for: lines, fingerprint: paced.fingerprint).line(at: time) ?? 0
+            let lead = max(0.9, settings.nextWordPreviewLead * paced.tempo + 0.15)
             var sings = false
             for row in max(0, index - 3)...max(0, min(lines.count - 1, index + 1)) where lines.indices.contains(row) {
                 let line = lines[row]
                 if composition(at: row) == .book {
                     // Every frame while the camera is on its way to a line.
-                    if !reduceMotion, BookCamera.travels(to: line, at: time) || cache.bookActing.contains(where: { $0.contains(time) }) { return .active }
+                    if !reduceMotion, BookCamera.travels(to: line, at: time, tempo: content.tempo) || cache.bookActing.contains(where: { $0.contains(time) }) { return .active }
                     if time >= line.start - lead, time <= line.end + Self.wordActiveTail { sings = true }
                     continue
                 }
@@ -465,7 +703,7 @@ struct LyricLayer: View {
                 // Where the renderer starts the exit, which for most layouts
                 // is earlier than the phrase's: measured from the phrase's,
                 // those exits played at 12 or 24 fps.
-                let exit = renderedExitStart(row, in: lines, fingerprint: key.fingerprint)
+                let exit = renderedExitStart(row, in: lines, fingerprint: paced.fingerprint)
                 if time >= exit - 0.2, time <= exit + LyricPhraseTiming.exitSpan(for: composition(at: row)) + 0.1 {
                     return .active
                 }
@@ -475,8 +713,15 @@ struct LyricLayer: View {
                 // An action word (`LivelyAction`) runs on up to about 2.2 s
                 // after a short word's end: its tail ran at 12 or 24 fps
                 // as the last word of a held line.
+                // (Its dots go slowly from place to place, `RestDance`: small moves, which thirty frames show whole.)
+                if line.isRest {
+                    if line.words.count > 1, line.words.contains(where: { time >= $0.start - lead && time <= $0.start + 1 }) { return .active }
+                    if time >= line.start, time <= line.end, !reduceMotion { sings = true }
+                    continue
+                }
+                let entering = LetterEntrance.longest / min(1, settings.entranceSpeed(in: composition(at: row)))
                 for word in line.words where time >= word.start - lead
-                    && time <= Self.actionEnds(start: word.start, end: word.end) {
+                    && time <= max(word.start + entering, Self.actionEnds(start: word.start, end: word.end)) {
                     return .active
                 }
             }
@@ -491,16 +736,10 @@ struct LyricLayer: View {
             if composition(at: index) == .textMessages {
                 if settings.showInterludes && TextThread.typing(lines, at: time) { return .active }
                 if settings.messageCards, !reduceMotion,
-                   cache.messageCardMoves(lines, fingerprint: key.fingerprint, lifts: style.backingVocals, at: time) { return .active }
+                   cache.messageCardMoves(lines, fingerprint: paced.fingerprint, lifts: style.backingVocals, at: time) { return .active }
                 return drifting ? .ambient : .still
             }
-            if settings.showInterludes && instrumentalGap(at: time, windows: lyricsVM.vocalWindows,
-                                                        duration: nowPlaying.current?.duration ?? 0) != nil {
-                // The dots answer the music within 60 ms while audio is
-                // captured: at 24 fps they stepped.
-                return AudioReactiveController.shared.drivesVisuals ? .active : .ambient
-            }
-            return drifting ? .ambient : .still
+            return sings ? .steady : drifting ? .ambient : .still
         }
     }
 
@@ -612,56 +851,51 @@ struct LyricLayer: View {
             // singing returns), no credits, action words or symbols.
             karaoke(content, key: key, time: time, layer: layer, wall: wall, live: live)
         case .synced:
-            let lines = SceneLines(lines: content.lines, romanized: content.romanized, fingerprint: key.fingerprint,
-                                   machineTranslations: content.machineTranslations,
-                                   footInset: titleFootInset(content, key: key, layer: layer),
-                                   cardInset: titleFootInset(content, key: key, layer: layer, translations: false),
-                                   cover: content.artwork)
-            // The scene's own breaks, so an outgoing scene's dots fade out
-            // with it instead of vanishing.
-            let gap = settings.showInterludes
-                ? instrumentalGap(at: time, windows: content.vocalWindows, duration: content.duration) : nil
+            // (`now`: the time by the layout's own clock, as `lines` are. The title, the credits and Book's page go by the song's.)
+            let lines = pacedLines(content, key: key, footInset: titleFootInset(content, key: key, layer: layer),
+                                   cardInset: titleFootInset(content, key: key, layer: layer, translations: false))
+            let sheet = songSheet(content, key: key).lines, now = time * lines.tempo
             // The scene's own song: an outgoing scene's credits keep its
             // title and placement instead of taking the new song's. They
             // wait for the opening title to leave.
-            let cues = style.creditCues
-                ? LyricCreditCues.cues(in: lines.lines, title: content.title, artist: content.artist,
-                                       notBefore: openingSchedule(content, key: key)?.clears ?? 0) : []
-            let thread = threadShown(lines, time: time, live: live)
-            let book = !thread && bookShown(lines, time: time, live: live)
+            let credits = credits(sheet, content: content, key: key), cues = credits.cues
+            let thread = threadShown(lines, time: now, live: live)
+            let book = !thread && bookShown(lines, time: now, live: live)
+            // In a floating window drawing its own title the opening title takes the middle: a break waits for it. A card in its own
+            // window is out of its way.
+            let resting = shownIndex(lines, time: now, live: live).map { lines.lines.indices.contains($0) && lines.lines[$0].isRest } == true
+            let card = resting && backdropOverride != nil && titleMode == .inline ? openingSchedule(content, key: key) : nil
+            let _ = live && !thread && !book ? setAhead(lines, time: now) : ()
             Group {
                 if thread {
                     // Text messages: the whole thread, its typing bubble in
                     // place of the large dots.
-                    textThread(lines, time: time, live: live, credits: cues)
+                    textThread(lines, time: now, live: live, credits: cues.map { $0.paced(lines.tempo) })
                 } else if book {
                     // Book: the song as a page, over the whole layer.
                     songPage(content, key: key, time: time, wall: wall, live: live, layer: layer, cut: cut)
                 } else {
-                    currentLine(style.backingVocals ? lines.leading(cache) : lines, time: time, live: live, energy: energy,
-                        lyricOpacity: 1 - (gap?.presence(at: time) ?? 0))
+                    currentLine(style.backingVocals ? lines.leading(cache) : lines, time: now, live: live, energy: energy,
+                        lyricOpacity: card.map { $0.kept ? 1 : OpeningTitle.yields(to: $0, at: time) } ?? 1)
                 }
             }
                 // Book's paper covers the wallpaper: it pauses under it.
                 .preference(key: BookCoversWallpaper.self, value: book)
+                .preference(key: LyricsReachTop.self, value: thread || topReached(lines, time: now, live: live))
+                .environment(\.lyricTempo, lines.tempo)
                 .overlay {
                     // Text messages has its credits as replies in the thread.
-                    if !thread && !book { creditsOverlay(lines, cues: cues, content: content, time: time) }
+                    if !thread && !book { creditsOverlay(sheet, pages: credits.pages, content: content, time: time) }
                 }
-                .overlay {
-                    if !thread, !book, let cue = gap?.instrumentalCue(at: time, previewLead: settings.nextWordPreviewLead,
-                                                      audio: cache.dotsAudio(wall: wall)) {
-                        // In a floating window drawing its own title the
-                        // opening title takes the middle, where the dots
-                        // are: they wait for it. A card in its own window
-                        // is out of their way.
-                        let card = openingSchedule(content, key: key)
-                        InterludeDotsView(cue: cue, accent: accent, baseSize: baseSize)
-                            .opacity(backdropOverride == nil || titleMode != .inline || card?.kept == true ? 1
-                                     : OpeningTitle.yields(to: card, at: time))
-                    }
-                }
+                .modifier(LastingStage(size: layer, on: !thread && !book && lastingStage(lines.lines)))
         }
+    }
+
+    /// Whether the song's stage is one lasting surface. Scattered's words keep their sizes and never needed one: it is a
+    /// third dearer with it. (The same all through a song, so the stage is never built anew in the middle of it. Nothing
+    /// in there may host a view of AppKit's: the title card, whose cover can be a video, is outside.)
+    private func lastingStage(_ lines: [LyricsFetcher.Line]) -> Bool {
+        mix != nil || lines.indices.first.map { composition(at: $0) != .scattered } == true
     }
 
     private func karaoke(_ content: LyricSceneContent, key: LyricSceneKey, time: Double, layer: CGSize,
@@ -839,14 +1073,15 @@ struct LyricLayer: View {
     }
 
     @ViewBuilder
-    private func creditsOverlay(_ scene: SceneLines, cues: [LyricCreditCues.Cue], content: LyricSceneContent,
+    private func creditsOverlay(_ scene: SceneLines, pages: [CreditTitles.Page], content: LyricSceneContent,
                                 time: Double) -> some View {
-        if !cues.isEmpty {
+        // (Once the last has gone nothing is built for them.)
+        if let last = pages.last, time < last.end + CreditTitles.fadeOut {
             // Low on the side the song's title card is not; at the head while
             // something is written along the foot.
             let foot = (readingDisplay == .below && !scene.romanized.isEmpty) || (style.showsTranslations && !style.translationPlacement.overWords
                 && (cache.hasTranslations(scene.lines, fingerprint: scene.fingerprint) || !scene.machineTranslations.isEmpty))
-            CreditsLayer(pages: CreditTitles.pages(cues), time: time, stageSize: CGSize(width: maxWidth, height: maxHeight), baseSize: baseSize,
+            CreditsLayer(pages: pages, time: time, stageSize: CGSize(width: maxWidth, height: maxHeight), baseSize: baseSize,
                          onLeft: (OpeningTitle.Placement.stored().corner?.x ?? 0) > 0.45, atTop: foot, mood: mood)
         }
     }
@@ -861,7 +1096,7 @@ struct LyricLayer: View {
         guard style.openingTitle, !content.title.isEmpty, key.kind != .idle else { return nil }
         // Karaoke mode moves the title out of the rows' way (`KaraokeTitle`).
         if extras.karaoke, key.kind == .synced { return nil }
-        let keep = OpeningTitle.keeps || titleStays
+        let keep = style.openingTitleKeeps || titleStays
         // A kept card stays whatever the lookup finds.
         if staying, !keep, let stay = opening.currentStay(track: key.track) {
             let card = OpeningTitle.staying(joined: content.joined, found: stay.found)
@@ -922,7 +1157,7 @@ struct LyricLayer: View {
             // (`OpeningTitle.keptCoverWait`), and a later one stays off it.
             let gaveUp = opening.coverGivenUp(track: key.track, waiting: content.coverPending && content.artwork == nil,
                                               kept: phase.kept, wall: wall)
-            OpeningTitleCard(phase: phase, title: content.title, artist: content.artist,
+            OpeningTitleCard(phase: phase.drawn, title: content.title, artist: content.artist,
                              album: OpeningTitle.albumLine(album: content.album, title: content.title),
                              reading: opening.reading(of: content.title, options: style.readingSnapshot(readingOptions.snapshot)),
                              cover: gaveUp ? nil : OpeningTitle.cover(content.artwork, enabled: style.openingTitleCover),
@@ -931,7 +1166,11 @@ struct LyricLayer: View {
                              coverFade: coverFade.map { key.track == $0.track ? $0.value : 1 } ?? 1,
                              baseSize: baseSize, mood: mood,
                              floating: backdropOverride != nil && titleMode == .inline, window: titleMode == .only,
-                             cornerShade: OpeningTitle.shadesCorner(karaoke: extras.karaoke))
+                             cornerShade: OpeningTitle.shadesCorner(karaoke: extras.karaoke),
+                             look: style.titleCard, played: style.titleCard.tellsTime && content.duration > 0 ? min(content.duration, max(0, time)).rounded(.down) : nil,
+                             length: style.titleCard.tellsTime ? content.duration.rounded(.down) : 0, tint: style.titleCard == .player ? palette.first : nil,
+                             paper: backdropOverride == nil ? cache.director.paperAmount : 0)
+                .equatable()
         }
     }
 
@@ -1015,29 +1254,20 @@ struct LyricLayer: View {
             return scene
         }
         private(set) var lines: [LyricsFetcher.Line]
+        /// The same with their backing vocals, where they are not timed as the song itself is.
+        var whole: [LyricsFetcher.Line]? = nil
         let romanized: [Int: [LyricsFetcher.Word]]
         let fingerprint: Int
+        /// How fast the clock is that they are timed by (`LyricTempo`).
+        var tempo = 1.0
         /// Translations made on this Mac; a line's own translation wins.
         var machineTranslations: [Int: String] = [:]
         /// How far up from the stage's foot a translation there keeps clear
         /// of the song's kept title card (`titleFootInset`); 0 for none.
         var footInset: CGFloat = 0
-        /// The same whether or not translations are shown: Echo's repeats
-        /// keep above the card too.
+        /// The same whether or not translations are shown: a reading under
+        /// the line keeps above the card too.
         var cardInset: CGFloat = 0
-        /// The song's cover, which Portal's window looks onto.
-        var cover: NSImage? = nil
-    }
-
-    /// The side Echo quiets its repeats on (`EchoBackdrop.strength`): the
-    /// side of the line a translation sits, at the screen's edge or next to
-    /// the line. Nil for none, and in a rolling stage (no repeats there).
-    nonisolated static func echoQuietSide(rolls: Bool, place: TranslationPlacement, has translation: Bool) -> VerticalEdge? {
-        guard !rolls, translation else { return nil }
-        switch place {
-        case .top, .above: return .top
-        case .bottom, .below: return .bottom
-        }
     }
 
     /// The share of the stage's width a translation runs across, centred.
@@ -1066,22 +1296,21 @@ struct LyricLayer: View {
     /// translations sit as before. Set by the scene, not by the moment, so
     /// it does not move as the card enters or rests.
     /// `translations` false: whether or not translations are shown, for
-    /// what else keeps clear of the card (Echo's repeats, `cardInset`).
+    /// what else keeps clear of the card (a reading, `cardInset`).
     private func titleFootInset(_ content: LyricSceneContent, key: LyricSceneKey, layer: CGSize,
                                 translations: Bool = true) -> CGFloat {
         guard titleMode == .inline, backdropOverride == nil, style.showsTranslations || !translations,
               openingSchedule(content, key: key)?.kept == true else { return 0 }
         let stage = CGSize(width: maxWidth, height: maxHeight)
-        return cache.footInset(.init(layer: layer, stage: stage, baseSize: baseSize)) {
+        return cache.footInset(.init(layer: layer, stage: stage, baseSize: baseSize, look: style.titleCard)) {
             OpeningTitle.stageFootInset(layer: layer, stage: stage, baseSize: baseSize, placement: .stored(),
-                                        span: Self.translationWidth)
+                                        span: Self.translationWidth, look: style.titleCard)
         }
     }
 
     /// The line showing at `time`, as the stage counts it.
     private func shownIndex(_ scene: SceneLines, time: Double, live: Bool) -> Int? {
-        live ? lyricsVM.activeLineIndex(at: time)
-            : cache.lineIndex(for: scene.lines, fingerprint: scene.fingerprint).line(at: time)
+        active(scene, at: time, live: live)
     }
 
     /// Whether the scene is drawn as a Text messages thread.
@@ -1092,6 +1321,13 @@ struct LyricLayer: View {
     /// Whether the scene is drawn as a Book page.
     private func bookShown(_ scene: SceneLines, time: Double, live: Bool) -> Bool {
         composition(at: shownIndex(scene, time: time, live: live) ?? 0) == .book
+    }
+
+    /// Whether this line or the one before it, still leaving, is drawn as
+    /// high as the menu bar.
+    private func topReached(_ scene: SceneLines, time: Double, live: Bool) -> Bool {
+        let shown = shownIndex(scene, time: time, live: live) ?? 0
+        return composition(at: shown).reachesTop || (shown > 0 && composition(at: shown - 1).reachesTop)
     }
 
     /// Whether a leaving scene goes as a page: its paper and its ink apart
@@ -1123,10 +1359,14 @@ struct LyricLayer: View {
     private func songSheet(_ content: LyricSceneContent, key: LyricSceneKey) -> (lines: SceneLines, credits: [String]) {
         let lines = SceneLines(lines: content.lines, romanized: content.romanized, fingerprint: key.fingerprint,
                                machineTranslations: content.machineTranslations)
-        let cues = style.creditCues
-            ? LyricCreditCues.cues(in: lines.lines, title: content.title, artist: content.artist,
-                                   notBefore: openingSchedule(content, key: key)?.clears ?? 0) : []
-        return (lines, cues.map(\.text))
+        return (lines, credits(lines, content: content, key: key).cues.map(\.text))
+    }
+
+    /// A song's credits, which wait for its opening title to leave.
+    private func credits(_ lines: SceneLines, content: LyricSceneContent, key: LyricSceneKey) -> LyricCreditMemo.Credits {
+        guard style.creditCues else { return .none }
+        return cache.credits.credits(in: lines.lines, fingerprint: key.fingerprint, title: content.title, artist: content.artist,
+                                     notBefore: openingSchedule(content, key: key)?.clears ?? 0)
     }
 
     /// The introduction this song opens on, and seconds since it started to
@@ -1145,7 +1385,7 @@ struct LyricLayer: View {
     private func songPage(_ content: LyricSceneContent, key: LyricSceneKey, time: Double, wall: Double, live: Bool, layer: CGSize,
                           cut: BookPage.Cut?, layers: BookPageView.Layers = .all, strip: CGFloat? = nil) -> some View {
         let (lines, credits) = songSheet(content, key: key)
-        return bookPage(lines, title: content.title, artist: content.artist, credits: credits, time: time, layer: layer,
+        return bookPage(lines, tempo: content.tempo, title: content.title, artist: content.artist, credits: credits, time: time, layer: layer,
                         titlePage: bookTitlePage(content), cover: bookCover(content, key: key, wall: wall),
                         tag: bookTag(content, layer: layer), duration: content.duration, cut: cut, layers: layers, strip: strip)
     }
@@ -1207,13 +1447,19 @@ struct LyricLayer: View {
     /// Book (`BookPageView`): the whole song set into the prose of a page,
     /// the camera on the line being sung. A small stage shows the verse as a
     /// paragraph instead of a close-up.
-    private func bookPage(_ scene: SceneLines, title: String?, artist: String?, credits: [String], time: Double, layer: CGSize,
+    private func bookPage(_ scene: SceneLines, tempo: Double, title: String?, artist: String?, credits: [String], time: Double, layer: CGSize,
                           titlePage: BookPage.TitlePage = .init(), cover: (image: NSImage?, level: Double) = (nil, 1),
                           tag: BookTag.Held? = nil, duration: Double = 0, cut: BookPage.Cut? = nil, layers: BookPageView.Layers = .all, strip: CGFloat? = nil) -> some View {
-        let framing = BookCamera.Framing.automatic(stage: layer)
+        // Floating over other windows it is a card of paper, not a sheet the
+        // size of the window the see-through layouts need; and its title is
+        // in the title's own window, not at the head of the page as well.
+        let floats = drawnSurface == .floating
+        let sheet = floats ? Self.bookCard(in: layer) : layer
+        let framing = BookCamera.Framing.automatic(stage: sheet)
         let replaced = readingDisplay == .replace
         let lines = setLines(scene)
-        var page = setPage(scene, title: title, artist: artist, credits: credits, titlePage: titlePage, framing: framing)
+        var page = setPage(scene, title: floats ? nil : title, artist: floats ? nil : artist, credits: credits, titlePage: titlePage, framing: framing)
+        page.tempo = tempo
         // Its words burn off as the song ends, or as it is given up for another.
         if framing == .closeUp {
             page = page.ending(duration: duration, roams: !reduceMotion)
@@ -1271,11 +1517,30 @@ struct LyricLayer: View {
             }
         }
         let userScale = CGFloat(min(1.5, max(0.7, settings.lyricScale)))
-        return BookPageView(page: page, time: time, stageSize: layer, framing: framing,
+        return BookPageView(page: page, time: time, stageSize: sheet, framing: framing,
                             look: BookLook(pastels: cache.bookPastels(palette)),
                             scale: userScale, translations: translations, readings: readings,
                             actions: actions,
                             cover: cover.image, coverLevel: cover.level, tag: tag, layers: layers, strip: strip)
+            .modifier(BookCard(window: floats ? layer : nil, corner: min(18, sheet.height * 0.08)))
+    }
+
+    /// The desktop's page is left as it is: a clip there would cost it a
+    /// pass in every frame.
+    private struct BookCard: ViewModifier {
+        let window: CGSize?, corner: CGFloat
+        func body(content: Content) -> some View {
+            if let window {
+                content.clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous)).frame(width: window.width, height: window.height)
+            } else { content }
+        }
+    }
+
+    /// The card of paper Book floats on, in the floating lyrics' window: a
+    /// column wide enough to read, and a few lines of it.
+    nonisolated static func bookCard(in window: CGSize) -> CGSize {
+        CGSize(width: min(window.width, max(window.height * 2.3, 620)).rounded(),
+               height: min(window.height, max(window.height * 0.68, 190)).rounded())
     }
 
     /// With the title kept for the whole song (Song title › Whole song),
@@ -1286,7 +1551,7 @@ struct LyricLayer: View {
     }
 
     private var bookKeepsTitle: Bool {
-        style.openingTitle && OpeningTitle.keeps && titleMode == .inline && backdropOverride == nil
+        style.openingTitle && style.openingTitleKeeps && titleMode == .inline && backdropOverride == nil
     }
 
     /// What the usual title card would show, for Book's own introduction
@@ -1413,8 +1678,7 @@ struct LyricLayer: View {
     private func currentLine(_ scene: SceneLines, time: TimeInterval, live: Bool, energy: Double,
                              lyricOpacity: Double) -> some View {
         let lines = scene.lines
-        let activeIndex = live ? lyricsVM.activeLineIndex(at: time)
-            : cache.lineIndex(for: lines, fingerprint: scene.fingerprint).line(at: time)
+        let activeIndex = active(scene, at: time, live: live)
         let index = activeIndex ?? 0
         let stageSize = CGSize(width: maxWidth, height: maxHeight)
         if composition(at: index) == .road, RoadMarkings.chosen != .none {
@@ -1422,6 +1686,13 @@ struct LyricLayer: View {
             roadLayer(lines, index: index, time: time, stageSize: stageSize)
                 .opacity(lyricOpacity)
         }
+        let ground = posterGround(scene, index: index, time: time, live: live)
+        if live { let _ = cache.stand(on: ground?.top.ground, ground?.top.style ?? composition(at: index)) }
+        let base = posterBase(scene, index: index, time: time)
+        if live { let _ = cache.lie(on: base) }
+        if let base { PosterBaseLayer(base: base) }
+        if let under = ground?.under { PosterGroundLayer(composition: under.style, ground: under.ground) }
+        if let top = ground?.top { PosterGroundLayer(composition: top.style, ground: top.ground) }
         LyricLineStack(stageSize: stageSize, gap: baseSize * 0.3) {
             // Three back: after two very short lines the one before them
             // can still be leaving, and was cut off.
@@ -1434,11 +1705,16 @@ struct LyricLayer: View {
             let next = live && activeIndex != nil ? nextLinePreview(after: index, in: scene, time: time) : nil
             let since = previewAllowed(after: index, in: scene)
             renderLyricLine(index: index, scene: scene, time: time, stageSize: stageSize, energy: energy, live: live,
-                yield: next.map { rollsOn(after: index, in: lines) ? 0 : previewLevel(of: lines[$0], time: time, since: since) } ?? 0)
+                yield: next.map { rollsOn(after: index, in: lines) ? 0 : previewLevel(of: lines[$0], time: time, since: since, tempo: scene.tempo) } ?? 0,
+                early: activeIndex == nil && comesOnEarly(index, scene: scene, time: time))
                 .opacity(lyricOpacity)
             if let next {
                 renderLyricLine(index: next, scene: scene, time: time, stageSize: stageSize, energy: energy,
                     live: live, previewing: true, previewSince: since)
+            } else if let next = coming(after: activeIndex, in: scene, time: time) {
+                // Unseen: a break asks it where its first word will be.
+                renderLyricLine(index: next, scene: scene, time: lines[next].start, stageSize: stageSize, energy: 0, live: live, early: true, waits: true)
+                    .opacity(0)
             } else if activeIndex != nil, comesOnEarly(index + 1, scene: scene, time: time) {
                 renderLyricLine(index: index + 1, scene: scene, time: time, stageSize: stageSize, energy: energy, live: live, early: true)
                     .opacity(lyricOpacity)
@@ -1448,6 +1724,8 @@ struct LyricLayer: View {
             EdgeTranslationsView(items: items, stageSize: stageSize, mood: mood, baseSize: baseSize,
                                  footInset: scene.footInset)
         }
+        // What is under it rests, once none of it is seen.
+        .preference(key: GroundCoversWallpaper.self, value: live && (base != nil || ground.map { $0.under != nil || $0.top.ground.here >= 1 && !$0.top.ground.leaving } == true))
     }
 
     /// Whether line `row`, not begun yet, is already coming on: the stage
@@ -1456,7 +1734,11 @@ struct LyricLayer: View {
         let lines = scene.lines
         guard lines.indices.contains(row), time < lines[row].start, lines[row].start - time < 1 else { return false }
         let style = composition(at: row)
-        guard style == .hinge || style == .portal || style == .carousel,
+        // (In a mix, a line in another layout than the one before is on its way in as that goes.)
+        if let seam = seam(row), !reduceMotion, !(afterRest(row, in: scene) != nil), time >= (LyricPhraseRuns.firstOnset(of: lines[row]) ?? lines[row].start) - seam.arrives(goesSoon(before: row, in: lines)) { return true }
+        // (After a break its layout drew, it is there from the moment that gives the stage up.)
+        if awaited(row, in: scene) != nil, let gives = afterRest(row, in: scene), time >= gives { return true }
+        guard style == .hinge || style == .carousel || style.isPoster,
               let on = StageCarry.comesOn(stageCarry(row, lines: lines, fingerprint: scene.fingerprint), composition: style) else { return false }
         return time >= on
     }
@@ -1506,13 +1788,13 @@ struct LyricLayer: View {
         let handover = lines[row + 1].start.nextDown
         guard time > handover,
               nextLinePreview(after: row, in: scene, time: handover) == row + 1 else { return 0 }
-        return previewLevel(of: lines[row + 1], time: handover, since: previewAllowed(after: row, in: scene))
+        return previewLevel(of: lines[row + 1], time: handover, since: previewAllowed(after: row, in: scene), tempo: scene.tempo)
     }
 
     /// 0...1: how far the next line's preview has ramped in.
-    private func previewLevel(of line: LyricsFetcher.Line, time: Double, since: Double) -> Double {
+    private func previewLevel(of line: LyricsFetcher.Line, time: Double, since: Double, tempo: Double) -> Double {
         guard let onset = LyricPhraseTiming.firstWordOnset(of: line) else { return 0 }
-        return vc_word_visibility(time, onset, onset + 1, 1, 1, settings.nextWordPreviewLead) / 0.25
+        return vc_word_visibility(time, onset, onset + 1, 1, 1, settings.nextWordPreviewLead * tempo) / 0.25
             * Easing.smoothstep((time - since) / WordPresentation.previewRamp(start: onset, eligibleSince: since))
     }
 
@@ -1533,7 +1815,8 @@ struct LyricLayer: View {
         guard !reduceMotion else { return nil }
         let runs = cache.phraseRuns(for: lines, fingerprint: fingerprint)
         let style = composition(at: row)
-        return StageCarry.make(row, runs: runs, lines: lines) { composition(at: $0) == style }
+        // (Where a whip goes between two lines, neither is handed on to the other.)
+        return StageCarry.make(row, runs: runs, lines: lines) { composition(at: $0) == style && whip(max(row, $0)) == nil }
     }
 
     /// The words before (`by` -1) or after line `row` in its run that turn
@@ -1557,6 +1840,189 @@ struct LyricLayer: View {
             }
         }
         return result
+    }
+
+    /// Line `row` as the layouts of moving type see it (`PosterLine`), for
+    /// its neighbours in the run, which move by it.
+    private func posterLine(_ row: Int, scene: SceneLines, live: Bool) -> PosterLine? {
+        guard scene.lines.indices.contains(row) else { return nil }
+        let words = readingDisplay == .replace ? scene.romanized[row] ?? scene.lines[row].words : scene.lines[row].words
+        let sets = composition(at: row).posterSets, reads = sets.contains(.readings) && readingDisplay == .below
+        return cache.posterLine(row, fingerprint: scene.fingerprint, words: words, lifts: style.backingVocals, sets: sets.rawValue, seed: stageSeed(row) &* 2 &+ (loud(row, in: scene) ? 1 : 0), place: songPlace(row), readings: reads ? scene.romanized[row] : nil) {
+            makePosterLine(row, words: words, scene: scene, live: live)
+        }
+    }
+    private func makePosterLine(_ row: Int, words: [LyricsFetcher.Word], scene: SceneLines, live: Bool) -> PosterLine? {
+        let glue = glue(row, words: words, scene: scene, live: live)
+        // What is lifted out as backing vocals is not on the block.
+        let split = LyricLineView.liftsBacking(wordTimed: scene.lines[row].wordTimed, firstRunOnly: nil, allowed: true, settingOn: style.backingVocals)
+            ? BackingVocals.split(words, glue: glue) : nil
+        let own = split.flatMap { $0.backing.isEmpty ? nil : $0 }
+        let runs = StageRun.make(own?.main ?? words, glue: own?.mainGlue ?? glue)
+        // (The very line its own view makes, or its neighbours would plan another.)
+        let sets = composition(at: row).posterSets
+        let reading = sets.contains(.readings) && readingDisplay == .below ? readingLine(row, readings: scene.romanized[row], line: scene.lines[row], scene: scene, live: live) : []
+        return runs.isEmpty ? nil : PosterLine(runs: runs, seed: stageSeed(row), loud: loud(row, in: scene),
+                                               reading: reading, answers: sets.contains(.answers) ? own?.backing ?? [] : [], place: songPlace(row), tempo: scene.tempo)
+    }
+
+    /// A break in the singing that a layout draws itself (`PosterLayout.rest`).
+    /// `next`: the line that follows, in whatever layout; `after`: the same where it is in this one.
+    private struct Around { var takes: Double, gives: Double, before: Int?, after: Int?, next: Int?, wall = false; var line: Int { before ?? after ?? 0 } }
+
+    /// The next line with words from `row` on, `step` by `step`.
+    private func sungLine(_ row: Int, _ step: Int, in lines: [LyricsFetcher.Line]) -> Int? {
+        var row = row
+        while lines.indices.contains(row) {
+            if !lines[row].isInstrumental, lines[row].credit != true, !lines[row].words.isEmpty { return row }
+            row += step
+        }
+        return nil
+    }
+
+    /// The break after line `row`, where its layout goes on through it: nil where it does not, or where there is no break.
+    /// It is three small dots (`BreakFades`), and hands nothing on: the next line's first word is there by itself a moment ahead of the
+    /// voice (`PosterWaits`). Before the first line there is none: the song has its title card then.
+    /// (The owner, 27 Dec 2026: "I dont like any of the instrumental bits cause they take up too much of the screen, whether it
+    /// be the layout unbique ones or the mix unique ones".)
+    private func restAfter(_ row: Int?, in scene: SceneLines) -> Around? {
+        let lines = scene.lines
+        guard let row, settings.showInterludes, !extras.karaoke, composition(at: row).posterSets.contains(.rests), stageCarry(row, lines: lines, fingerprint: scene.fingerprint)?.outgoing == nil else { return nil }
+        // (Between two layouts of a mix with hardly a pause, a seam does it.)
+        if mix != nil, goesBySeam(row, lines: lines) != nil { return nil }
+        let leaving = leaves(row, in: scene), takes = heldUntil(row, lines: lines, fingerprint: scene.fingerprint) == nil ? min(leaving, Self.stageHeldUntil(lines[row])) : leaving
+        let next = sungLine(row + 1, 1, in: lines), gives = next.map { (LyricPhraseRuns.firstOnset(of: lines[$0]) ?? lines[$0].start) - (composition(at: $0) == .dynamic ? DynamicLayout.ahead : composition(at: $0).isPoster ? PosterWaits.ahead : 0.45) } ?? .infinity
+        guard gives - takes >= 1.1 else { return nil }
+        return Around(takes: takes, gives: gives, before: row, after: nil, next: next)
+    }
+
+    /// Whether line `row` follows a break: when that has given the stage up.
+    private func afterRest(_ row: Int, in scene: SceneLines) -> Double? {
+        // (Out of the three dots into another layout of a mix: its first word comes up as they go, well ahead of the voice. By the
+        // seam alone it was there all at once, a fifth of a second before it was sung.)
+        if mix != nil, let last = sungLine(row - 1, -1, in: scene.lines), scene.lines[last].isRest, comesBySeam(row) { return scene.lines[last].end }
+        return restAfter(sungLine(row - 1, -1, in: scene.lines), in: scene).flatMap { $0.next == row ? $0.gives : nil }
+    }
+
+    /// The same at `time`: the break the stage is in or on its way into, or
+    /// before the first line.
+    private func restAround(_ scene: SceneLines, time: Double, live: Bool) -> Around? {
+        let lines = scene.lines
+        let active = active(scene, at: time, live: live)
+        guard let around = restAfter(active.flatMap { sungLine($0, -1, in: lines) }, in: scene), time < around.gives + 0.12 else { return nil }
+        return around
+    }
+
+    /// When the break before line `row` gives the line up, if it brings the line's first word on itself (`WordsBrought`).
+    private func brought(_ row: Int, in scene: SceneLines) -> Double? {
+        let lines = scene.lines
+        guard !reduceMotion, lines.indices.contains(row), lines[row].wordTimed, composition(at: row).wordSets.contains(.rests),
+              let around = restAfter(row > 0 ? sungLine(row - 1, -1, in: lines) : nil, in: scene), around.after == row else { return nil }
+        return around.gives
+    }
+
+    /// The line that follows the break the stage is in, where its words are to say where they will be.
+    private func coming(after active: Int?, in scene: SceneLines, time: Double) -> Int? {
+        guard let around = restAfter(active.flatMap { sungLine($0, -1, in: scene.lines) }, in: scene), time >= around.takes, time < around.gives,
+              let after = around.after, brought(after, in: scene) != nil else { return nil }
+        return after
+    }
+
+    /// Dynamic's page in a short pause.
+    private func staysUp(_ around: Around) -> Bool { composition(at: around.line) == .dynamic && around.gives - around.takes < DynamicLayout.staysUp }
+
+    /// One frame of it, once it has the stage.
+    private func posterRest(_ around: Around, scene: SceneLines, time: Double, live: Bool) -> PosterRest? {
+        guard time >= around.takes, time < around.gives else { cache.rest = nil; return nil }
+        let rest = restFrame(around, scene: scene, time: time, live: live)
+        cache.rest = rest
+        return rest
+    }
+    /// The same without the music, at whatever time.
+    private func restFrame(_ around: Around, scene: SceneLines, time: Double, live: Bool) -> PosterRest {
+        let grounded = paintsGround(around.line) && composition(at: around.line).restsOnGround && groundPlace == .layer
+        let room = posterRoom(around.line, in: scene)
+        // (The line stands as it stood, and only fades: `BreakFades`.)
+        let stays = staysUp(around)
+        var rest = PosterRest(time: stays ? time : around.takes, takes: around.takes, gives: .infinity,
+                              before: around.before.flatMap { posterLine($0, scene: scene, live: live) }, after: around.after.flatMap { posterLine($0, scene: scene, live: live) },
+                              room: room, reduceMotion: reduceMotion, paints: grounded ? posterPaints(cache.lastInk) : nil)
+        if !grounded, groundPlace == .layer, let before = around.before, composition(at: before).welds, paintsGround(before) { rest.sungIn = posterPaints(cache.lastInk) }
+        if groundPlace == .layer, Weld.based(composition(at: around.line)) { rest.base = posterPaints(cache.lastInk) }
+        rest.stays = stays
+        rest.unit = max(16, baseSize * 0.8 * CGFloat(min(1.5, max(0.7, settings.lyricScale))))
+        if composition(at: around.line) == .typeset {
+            rest.song = songAround(around, scene: scene, live: live)
+            rest.next = around.next.flatMap { posterLine($0, scene: scene, live: live) }
+        }
+        return rest
+    }
+
+    /// Sets the next line ahead of time. It was set in the very frame that first showed it. (The owner, 27 Dec 2026:
+    /// "transitioning into the instrumentals and out of the instrumentals can be choppy sometimes".)
+    private func setAhead(_ scene: SceneLines, time: Double) {
+        let lines = scene.lines, active = active(scene, at: time, live: true)
+        if let next = sungLine(active.map { $0 + 1 } ?? 0, 1, in: lines), lines[next].start - time < 3, let layout = composition(at: next).posterLayout, let line = posterLine(next, scene: scene, live: true) {
+            _ = PosterPlans.ready(layout, line, in: posterRoom(next, in: scene))
+        }
+    }
+
+    /// The song's other lines, each once however often it is sung, for a break that shows them: what has been sung, the
+    /// latest first, then what is to come.
+    private func songAround(_ around: Around, scene: SceneLines, live: Bool) -> [PosterLine] {
+        let lines = scene.lines
+        return cache.around(around.before ?? -1, around.next ?? -1, fingerprint: scene.fingerprint, mix: mix?.mix ?? "", reads: readingDisplay == .replace && !scene.romanized.isEmpty) {
+            func key(_ row: Int) -> String { lines[row].words.map { TypesetLayout.key($0.text) }.joined(separator: " ") }
+            var known = Set([around.before, around.next].compactMap { $0.map(key) }), found: [PosterLine] = []
+            let from = around.before ?? -1, order = Array(stride(from: from - 1, through: 0, by: -1)) + Array(max(0, from + 1)..<max(lines.count, from + 1))
+            for row in order where sungLine(row, lines.count, in: lines) == row && row != around.next && found.count < 30 {
+                guard known.insert(key(row)).inserted, let line = posterLine(row, scene: scene, live: live) else { continue }
+                found.append(line)
+            }
+            return found
+        }
+    }
+
+    // Hinge, Torque, Road and Carousel draw theirs as views (`StageRestView`, BoldRest.swift).
+
+    private func stageSets(_ row: Int) -> PosterSets { composition(at: row).stageSets }
+
+    private func stageOrPosterRest(_ rest: PosterRest, _ around: Around, scene: SceneLines, live: Bool) -> AnyView {
+        let style = composition(at: around.line)
+        guard !style.stageSets.isEmpty else { return style.posterRest(rest) }
+        let before = around.before.flatMap { stageLine($0, at: rest.takes - 0.001, scene: scene, live: live) }, after = around.after.flatMap { stageLine($0, at: rest.gives, scene: scene, live: live) }
+        return AnyView(StageRestView(at: StageRest(rest: rest, before: before?.view, after: after?.view, marks: (before?.marks ?? .none, after?.marks ?? .none),
+                                                   part: around.before.flatMap { scene.lines[$0].part }, energy: mood.energy), composition: style))
+    }
+
+    /// Line `row` as its own view has it (`renderLyricLine`), standing at `time`.
+    private func stageLine(_ row: Int, at time: Double, scene: SceneLines, live: Bool) -> (view: StageLyricView, marks: WordAccentPlan)? {
+        guard scene.lines.indices.contains(row) else { return nil }
+        let line = scene.lines[row], style = composition(at: row), words = readingDisplay == .replace ? scene.romanized[row] ?? line.words : line.words
+        let glue = glue(row, words: words, scene: scene, live: live, parting: GlueParting(style))
+        let split = LyricLineView.liftsBacking(wordTimed: line.wordTimed, firstRunOnly: nil, allowed: true, settingOn: self.style.backingVocals) ? BackingVocals.split(words, glue: glue) : nil
+        let own = split.flatMap { $0.backing.isEmpty || $0.main.isEmpty ? nil : $0 }
+        let marks = line.wordTimed ? wordAccents(row, words: words, glue: self.glue(row, words: words, scene: scene, live: live, parting: GlueParting(marking: style)), rolling: nil, scene: scene) : .none
+        var carry = stageCarry(row, lines: scene.lines, fingerprint: scene.fingerprint)
+        if style == .carousel, carry?.incoming != nil { carry?.incoming?.words = carouselWords(from: row, by: -1, scene: scene, live: live) }
+        let view = StageLyricView(words: own?.main ?? words, glue: own?.mainGlue ?? glue, time: time, stageSize: CGSize(width: maxWidth, height: maxHeight),
+                                  baseSize: baseSize * 0.8 * CGFloat(min(1.5, max(0.7, settings.lyricScale))), mood: mood, composition: style, seed: stageSeed(row), carry: carry,
+                                  reading: readingDisplay == .below ? readingLine(row, readings: scene.romanized[row], line: line, scene: scene, live: live) : [],
+                                  answers: own?.backing ?? [], settings: settings)
+        return (view, marks)
+    }
+
+    /// Whether line `row` takes the stage from a break that one of these four
+    /// drew: that has brought it to its place, so it does not also fade or rise in.
+    private func takesFromRest(_ row: Int, in scene: SceneLines) -> Bool {
+        !stageSets(row).isEmpty && restAfter(sungLine(row - 1, -1, in: scene.lines), in: scene)?.after == row
+    }
+
+    /// How strongly line `row` is there before it is sung (`PosterWaits`): on the wall it comes off, or on its way in by a seam.
+    private func awaited(_ row: Int, in scene: SceneLines) -> Double? {
+        guard composition(at: row).isPoster else { return nil }
+        guard !reduceMotion else { return nil }
+        return afterRest(row, in: scene) != nil ? PosterWaits.faint : comesBySeam(row) ? 1 : nil
     }
 
     /// When a carrying stage line is held until (`StageCarry.heldUntil`).
@@ -1651,9 +2117,9 @@ struct LyricLayer: View {
         return heldUntil == nil ? min(phrase, stageHeldUntil(line)) : phrase
     }
 
-    /// The latest a stage-filling line (Hinge, Portal, Mosaic, Torque,
-    /// Fable) starts to leave when the next line starts: as an ordinary
-    /// line does, a quarter second before it. Such a line fills the stage,
+    /// The latest a stage-filling line (Hinge, Torque, Road, Carousel)
+    /// starts to leave when the next line starts: as an ordinary line
+    /// does, a quarter second before it. Such a line fills the stage,
     /// so it has nowhere to move aside to (`heldShift`): kept on while a
     /// held note or an ad-lib rang on into the next line (up to
     /// `LyricPhraseTiming.longestHold`), it sat whole under the next line
@@ -1672,18 +2138,100 @@ struct LyricLayer: View {
     /// A layout remembered for this song or artist wins; "automatic" there
     /// means Custom Mix even if a fixed layout is set globally.
     private func composition(at index: Int) -> LyricComposition {
+        if let mix { return mix.layout(at: index) }
         if let sceneLayout { return sceneLayout }
-        return LyricComposition.selected(settings: settings,
+        if let known = cache.compositions[index] { return known }
+        let found = LyricComposition.selected(settings: settings,
             remembered: memory.remembered(for: nowPlaying.current)?.style.composition, mood: mood, seed: index,
             track: nowPlaying.current.map { "\($0.artist)|\($0.title)" })
+        cache.compositions[index] = found
+        return found
+    }
+
+    /// What a line's small choices are drawn from: its place in the song and, in a mix, the song itself, or Pages would
+    /// turn the same pages in the same order in every one of them.
+    private func stageSeed(_ row: Int) -> Int {
+        let rows = sceneRows ?? cache.woven.rows, own = rows.indices.contains(row) ? rows[row] : row
+        return mix.map { own + $0.turn } ?? own
+    }
+
+    /// The mix this scene is dealt out by: the one it took along, or the song playing's.
+    private var mix: LyricMixPlan? { sceneMix ?? (sceneLayout == nil ? cache.playing : nil) }
+
+    /// Whether line `row` is set as a chorus: one the song sings again or, in a mix, one of the part that comes back.
+    private func loud(_ row: Int, in scene: SceneLines) -> Bool {
+        if scene.lines.indices.contains(row), scene.lines[row].isRest { return false }
+        if let mix, mix.parts.indices.contains(row) { return mix.parts[row] == .chorus }
+        return cache.repeats(scene.lines, fingerprint: scene.fingerprint).contains(row)
+    }
+
+    /// Where in the song line `row` is, for a layout that is a whole mix (`LyricComposition.welded`).
+    private func songPlace(_ row: Int) -> PosterPlace? {
+        guard let mix, mix.places.indices.contains(row), composition(at: row).welds else { return nil }
+        return mix.places[row]
+    }
+
+    /// Whether line `row` is on a ground of its layout's own: Pour always is, and in a mix that paints
+    /// the others that can.
+    private func paintsGround(_ row: Int) -> Bool {
+        let style = composition(at: row)
+        if style.welds { return Weld.paints(style, songPlace(row)) }
+        return style.paintsGround || (mix?.paints == true && style.canPaint)
+    }
+
+    /// The lines about `row` that a mix gives the same layout; nil without one.
+    private func stretch(_ row: Int, lines: [LyricsFetcher.Line]) -> ClosedRange<Int>? {
+        guard let mix, lines.indices.contains(row) else { return nil }
+        var low = row, high = row
+        while low > 0, mix.seams[low] == nil { low -= 1 }
+        while high + 1 < lines.count, mix.seams[high + 1] == nil { high += 1 }
+        return low...high
+    }
+
+    /// Whether line `row` comes on by a seam, and when it has gone by the next one, where it goes by one.
+    private func comesBySeam(_ row: Int) -> Bool { !reduceMotion && seam(row).map { $0 != .cut } == true }
+    /// How the stage goes to line `row`: by the mix's seam, or by a whip where a song in one bold layout goes on to another part.
+    private func seam(_ row: Int) -> MixSeam? { mix.map { $0.seams[row] } ?? whip(row) }
+    private func whip(_ row: Int) -> MixSeam? {
+        guard mix == nil, sceneLayout == nil, row > 0, !reduceMotion, cache.whips.contains(row), composition(at: row).whips, composition(at: row - 1).whips else { return nil }
+        return .whip
+    }
+    private func goesBySeam(_ row: Int, lines: [LyricsFetcher.Line]) -> Double? {
+        guard !reduceMotion, let next = sungLine(row + 1, 1, in: lines), let seam = seam(next), seam != .cut else { return nil }
+        let onset = LyricPhraseRuns.firstOnset(of: lines[next]) ?? lines[next].start
+        // (After a break it has long gone by itself.)
+        let ended = SongParts.ended(lines[row])
+        guard onset - ended < 2.5 else { return nil }
+        // (Sooner if it has been sung by then: over before the voice is back.)
+        return max(seam.sets(onset, sung: ended), min(LyricPhraseRuns.lastOnset(of: lines[row]) + 0.16, onset - 0.12)) + seam.span
+    }
+    /// Whether what line `row` comes after has gone by then as soon as it can, or has long gone by itself: `row` has time to come to rest.
+    private func goesSoon(before row: Int, in lines: [LyricsFetcher.Line]) -> Bool {
+        guard let last = sungLine(row - 1, -1, in: lines), let gone = goesBySeam(last, lines: lines) else { return true }
+        return gone <= (LyricPhraseRuns.firstOnset(of: lines[row]) ?? lines[row].start) - MixSeam.sooner + 0.03
+    }
+
+    /// Where line `row` is in the seams of a mix, on its way on or off the stage.
+    private func seamPose(_ row: Int, scene: SceneLines, time: Double) -> MixSeamPose {
+        let lines = scene.lines
+        guard !reduceMotion, mix?.seams.isEmpty == false || !cache.whips.isEmpty else { return .none }
+        func onset(_ row: Int) -> Double { LyricPhraseRuns.firstOnset(of: lines[row]) ?? lines[row].start }
+        var pose = MixSeamPose()
+        if let seam = seam(row), !(afterRest(row, in: scene) != nil) {
+            let on = onset(row) - seam.arrives(goesSoon(before: row, in: lines))
+            pose.comes = seam; pose.turned = row % 2 == 1; pose.since = max(0, time - on)
+        }
+        if let gone = goesBySeam(row, lines: lines), let next = sungLine(row + 1, 1, in: lines), let seam = seam(next), time >= gone - seam.span {
+            pose.goes = seam; pose.turned = next % 2 == 1; pose.until = time - gone + seam.span
+        }
+        return pose
     }
 
     /// Whether the line after `row` waits under it and comes up as it goes
-    /// (`LyricLineStack.Roll`): the layouts that set a line as a block of
-    /// its own. The rest have the whole stage, with no under.
+    /// (`LyricLineStack.Roll`): Scattered sets a line as a block of its own.
+    /// The rest have the whole stage, with no under.
     private func rollsOn(after row: Int, in lines: [LyricsFetcher.Line]) -> Bool {
-        func block(_ row: Int) -> Bool { let style = composition(at: row); return style == .scattered || style == .echo }
-        return !reduceMotion && lines.indices.contains(row + 1) && block(row) && block(row + 1)
+        return !reduceMotion && lines.indices.contains(row + 1) && composition(at: row) == .scattered && composition(at: row + 1) == .scattered
     }
 
     /// When line `row` starts to leave.
@@ -1700,7 +2248,7 @@ struct LyricLayer: View {
         guard live, row > 0, lines.indices.contains(row), time < lines[row].start + 3, rollsOn(after: row - 1, in: lines),
               nextLinePreview(after: row - 1, in: scene, time: lines[row].start.nextDown) == row else { return nil }
         let onset = LyricPhraseTiming.firstWordOnset(of: lines[row]) ?? lines[row].start
-        return .init(time: time, leaves: leaves(row - 1, in: scene), appears: max(previewAllowed(after: row - 1, in: scene), onset - settings.nextWordPreviewLead),
+        return .init(time: time, leaves: leaves(row - 1, in: scene), appears: max(previewAllowed(after: row - 1, in: scene), onset - settings.nextWordPreviewLead * scene.tempo),
                      onset: min(onset, lines[row].start), peek: peek)
     }
 
@@ -1718,9 +2266,11 @@ struct LyricLayer: View {
     private func nextLinePreview(after index: Int, in scene: SceneLines, time: Double) -> Int? {
         let lines = scene.lines
         let next = index + 1
-        guard lines.indices.contains(index), lines.indices.contains(next), !lines[next].isInstrumental,
+        guard lines.indices.contains(index), lines.indices.contains(next), !lines[next].isInstrumental, !lines[next].isRest,
               !Self.changesTiming(lines[index], lines[next]), time < lines[next].start else { return nil }
         let style = composition(at: next)
+        // The break before it brings its first word on.
+        if !style.wordSets.isEmpty, brought(next, in: scene) != nil { return nil }
         // A stage layout draws nothing for a line-timed preview, so the
         // line being sung would only dim for nothing.
         guard lines[next].wordTimed || !style.fillsStage else { return nil }
@@ -1732,12 +2282,16 @@ struct LyricLayer: View {
               !lines[next].wordTimed || settings.revealsWords(in: style),
               !(lines[index].wordTimed && lines[next].wordTimed && style.arrivalOnly
                 && composition(at: index).arrivalOnly) else { return nil }
+        // A break that brings the next line in itself ends on its first word.
+        guard !takesFromRest(next, in: scene) else { return nil }
+        // Nor does one that is there already, its first word in place, off the wall or by a seam (`PosterWaits`).
+        guard awaited(next, in: scene) == nil else { return nil }
         // One preview at a time, even if two lines overlap in the source.
         if lines[index].wordTimed, lines[index].words.contains(where: { $0.start > time && LyricRuns.isVisible($0.text) }) {
             return nil
         }
         guard let onset = LyricPhraseTiming.firstWordOnset(of: lines[next]),
-              onset > time, onset - time <= settings.nextWordPreviewLead,
+              onset > time, onset - time <= settings.nextWordPreviewLead * scene.tempo,
               time >= previewAllowed(after: index, in: scene) else { return nil }
         let line = lines[next]
         let words = readingDisplay == .replace ? scene.romanized[next] ?? line.words : line.words
@@ -1751,13 +2305,17 @@ struct LyricLayer: View {
         return next
     }
 
+    /// How far a line timed as one is on the stage: from the hand-over, where
+    /// a layout is handed on from line to line, or as it begins.
+    static func linePresence(_ pose: LyricPhraseTiming, carriedIn: Bool) -> Double { carriedIn ? 1 - pose.exit : pose.presence }
+
     /// `yield` (0...1) dims a line-timed line while the next line's first
     /// word previews in its place, so the two never sit at full strength on
     /// top of each other.
     @ViewBuilder
     private func renderLyricLine(index: Int, scene: SceneLines, time: TimeInterval, stageSize: CGSize,
                                  energy: Double, live: Bool, outgoing: Bool = false, previewing: Bool = false,
-                                 previewSince: Double = -.infinity, yield: Double = 0, early: Bool = false) -> some View {
+                                 previewSince: Double = -.infinity, yield: Double = 0, early: Bool = false, waits: Bool = false) -> some View {
         let lines = scene.lines
         if lines.indices.contains(index), !lines[index].words.isEmpty, previewing || early || time >= lines[index].start {
             let line = lines[index]
@@ -1765,28 +2323,41 @@ struct LyricLayer: View {
             // Inside a run the stage carries on from the line before and into
             // the line after (`StageCarry`); a preview is drawn on its own.
             var carry = previewing ? nil : stageCarry(index, lines: lines, fingerprint: scene.fingerprint)
-            if composition == .portal, let hand = carry?.incoming, time < hand.laterStart + 1.5, lines.indices.contains(index - 1) {
-                let before = lines[index - 1]
-                let _ = carry?.incoming?.lastWord = StageRun.make(before.words, glue: LyricRuns.glue(line: before, words: before.words)).last?.text ?? ""
-            }
             if composition == .carousel {
                 if carry?.incoming != nil { let _ = carry?.incoming?.words = carouselWords(from: index, by: -1, scene: scene, live: live) }
                 if carry?.outgoing != nil { let _ = carry?.outgoing?.words = carouselWords(from: index, by: 1, scene: scene, live: live) }
+            }
+            if composition.isPoster {
+                if carry?.incoming != nil { let _ = carry?.incoming?.line = posterLine(index - 1, scene: scene, live: live) }
+                if carry?.outgoing != nil { let _ = carry?.outgoing?.line = posterLine(index + 1, scene: scene, live: live) }
             }
             let held = StageCarry.heldUntil(carry, composition: composition)
             let pose = LyricPhraseTiming(line: line, nextStart: handOver(after: index, in: lines), time: time,
                                          heldUntil: held,
                                          leavesBy: previewing ? nil : Self.stageClearance(index, in: lines,
-                                             fillsStage: composition.fillsStage, heldUntil: held))
+                                             fillsStage: composition.fillsStage, heldUntil: held),
+                                         speed: line.wordTimed ? 1 : settings.entranceSpeed(in: composition))
             // A carrying layout's own hand-over is the line's entrance and
             // exit: the line does not also fade, rise or swell in and out.
-            let carriedIn = composition.carriesStage && carry?.incoming != nil
-            let carriedOut = composition.carriesStage && carry?.outgoing != nil
+            // (So is a seam between two layouts of a mix.)
+            let carriedIn = composition.carriesStage && (carry?.incoming != nil || takesFromRest(index, in: scene)) || !previewing && awaited(index, in: scene) != nil
+            let seamed = previewing ? nil : goesBySeam(index, lines: lines)
+            // After a break its first word comes up where it waits.
+            let appears = previewing || awaited(index, in: scene) == nil ? 1 : afterRest(index, in: scene).map { Easing.smoothstep((time - $0) / 0.35) } ?? 1
+            let carriedOut = composition.carriesStage && carry?.outgoing != nil || seamed != nil
             // A translation or whole-line reading leaves as the hand-over
             // starts, not once it is over: the next line's fades in there.
             let textExit: Double = StageCarry.handoverStart(carry, composition: composition)
                 .map { vc_settle(time - $0, LyricPhraseTiming.exitDuration) } ?? pose.exit
             let rolls = line.wordTimed && composition.arrivalOnly
+            // On a ground of its own the line stays where the ground is cut for
+            // it: what is written with it has a place of its own at the foot.
+            let grounded = paintsGround(index) && groundPlace == .layer
+            // So is it with every layout of moving type, which has the whole stage. (A translation stood under the stage and made it
+            // smaller, words and all, to six tenths over a title card; and a break, which has none, drew the line at its size.)
+            let footed = grounded || composition.isPoster
+            // The break before it has its first word there already.
+            let brought = previewing ? nil : brought(index, in: scene).map { WordsBrought(onset: $0, waits: waits) }
             let handsOffPreview = line.wordTimed && !outgoing && settings.revealsWords(in: composition)
                 && settings.previewsNextWord(in: composition)
             // Word-timed lines leave word by word (see `exitStart` below), so
@@ -1799,8 +2370,10 @@ struct LyricLayer: View {
                 && self.composition(at: index + 1).arrivalOnly
             let stagePresence: Double = previewing ? 1
                 : rolls ? Self.rollingPresence(nextRolls: nextRolls, outgoing: outgoing, exit: pose.exit)
-                : line.wordTimed ? (handsOffPreview || carriedIn ? 1 : pose.progress)
-                : pose.presence
+                : line.wordTimed ? (handsOffPreview || carriedIn || brought != nil ? 1 : pose.progress)
+                // (Timed as one, it is on the stage from the hand-over too: it
+                // stayed away until it began, and the stage was empty between.)
+                : Self.linePresence(pose, carriedIn: carriedIn)
             let readings = scene.romanized[index]
             // The romanisation goes once, as a line of its own under the
             // words, lit as they are sung (`SungCaption`). It arrives and
@@ -1827,9 +2400,15 @@ struct LyricLayer: View {
                 // band rises by it, and a line with its translation under
                 // it is fitted above it (`LyricLineStack.footLift`).
                 let readingSize = baseSize * ReadingLine.share * userScale
+                // Loose words stand on, unseen, in a break that is drawn from where they are (`WordsRestView`).
+                let resting = previewing || !composition.wordSets.contains(.rests) ? nil : restAfter(index, in: scene).map { WordsResting(takes: $0.takes, time: time, still: reduceMotion) }
                 // As the translations' band, for a song with anything to read.
-                let readBand = rolls && readingDisplay == .below && !scene.romanized.isEmpty ? readingSize * 2.0 : 0
-                let bandFoot = rolls && (!place.overWords || readBand > 0) ? max(scene.footInset, readBand > 0 ? scene.cardInset : 0) : 0
+                // (Loose words set theirs beside them; a line timed as one has a row of its own.)
+                let setsReading = composition.posterSets.contains(.readings) && (line.wordTimed || composition.isPoster)
+                let readBand = (rolls || footed) && readingDisplay == .below && !scene.romanized.isEmpty && !setsReading ? readingSize * 2.0 : 0
+                // So do its words, with nothing written under them: the next
+                // word waits below the one being sung, and lay on the title.
+                let bandFoot = rolls || footed ? max(place.overWords && !footed ? 0 : scene.footInset, scene.cardInset) : 0
                 // A rolling stage keeps a band for translations clear of its
                 // words whenever the song has any, so its size never changes
                 // from line to line.
@@ -1838,9 +2417,9 @@ struct LyricLayer: View {
                     ? translationSize * 2.7 + baseSize * 0.3 : 0
                 // What answers the lead on a rolling stage has the foot too.
                 let answers = rolls && style.backingVocals && line.wordTimed ? BackingVocals.split(line.words, glue: BackingVocals.parting(self.glue(index, words: line.words, scene: scene, live: live), of: line.words)).backing : []
-                let answerBand = rolls && style.backingVocals && cache.hasBacking(lines, fingerprint: scene.fingerprint) ? baseSize * userScale * 0.62 : 0
-                let headBand = place.overWords ? band : 0, footBand = (place.overWords ? 0 : band) + readBand + answerBand + (band + readBand + answerBand > 0 ? bandFoot : 0)
-                let lineFoot = rolls ? 0 : !reading.isEmpty ? max(scene.footInset, scene.cardInset)
+                let answerBand = rolls && style.backingVocals && !composition.posterSets.contains(.answers) && cache.hasBacking(lines, fingerprint: scene.fingerprint) ? baseSize * userScale * 0.62 : 0
+                let headBand = place.overWords ? band : 0, footBand = (place.overWords ? 0 : band) + readBand + answerBand + bandFoot
+                let lineFoot = rolls || footed ? 0 : !reading.isEmpty && (!setsReading || !composition.wordSets.isEmpty) ? max(scene.footInset, scene.cardInset)
                     : place == .below && translation?.isEmpty == false ? scene.footInset : 0
                 let available = stageSize
                 let fit = LyricLineStack.Fit(available: CGSize(width: available.width,
@@ -1851,9 +2430,9 @@ struct LyricLayer: View {
                 // the user scale among the rest (`fit`): set before that
                 // scale, so it is the same size on screen as in every other
                 // layout. Set at `translationSize`, it counted the user
-                // scale twice: Scattered, Constellation and Echo drew their
-                // translations half as big again as the rest (2.25 times
-                // the share at the shipped scale, 1.5).
+                // scale twice: Scattered drew its translations half as big
+                // again as the rest (2.25 times the share at the shipped
+                // scale, 1.5).
                 let fitted = Self.fittedTranslation(size: translationSize, width: stageSize.width * Self.translationWidth,
                                                     fitScale: fit.userScale)
                 let translationFont = settings.lyricFont(size: fitted.size, hero: false, mood: mood)
@@ -1862,7 +2441,7 @@ struct LyricLayer: View {
                 let written = (rollsOn(after: index, in: lines) ? 1 : 1 - Easing.smoothstep((time - handOver(after: index, in: lines) + 0.14) / 0.16))
                     * (index > 0 && rollsOn(after: index - 1, in: lines) ? 1 : Easing.smoothstep((time - line.start - 0.02) / 0.20))
                 LineAndTranslations(spacing: baseSize * 0.2) {
-                if !rolls, place == .above, let translation, !translation.isEmpty {
+                if !rolls, !footed, place == .above, let translation, !translation.isEmpty {
                     TranslationLine(text: translation, font: translationFont, width: fitted.width,
                                     lines: 2)
                         .opacity(pose.progress * (1 - textExit) * written)
@@ -1872,61 +2451,42 @@ struct LyricLayer: View {
                     if line.wordTimed {
                         let rolling = rolls ? rollingWords(around: index, scene: scene, time: time, live: live) : nil
                         let words = rolling?.words ?? (readingDisplay == .replace ? readings ?? line.words : line.words)
-                        // Scattered and Echo part only a long run
-                        // (`GlueParting`).
+                        // Scattered parts only a long run (`GlueParting`).
                         let parting = GlueParting(composition)
                         let glue = rolls ? [] : glue(index, words: words, scene: scene, live: live, parting: parting)
                         // The runs its marks and readings go by.
                         let marking = GlueParting(marking: composition)
                         let runGlue = rolls || marking == parting ? glue
                             : self.glue(index, words: words, scene: scene, live: live, parting: marking)
-                        // Echo's repeats are the line as written, its
-                        // phrases spaced only where the line spaces them.
-                        let phraseGlue = composition == .echo && parting != .none
-                            ? self.glue(index, words: words, scene: scene, live: live) : nil
                         // Reduce Motion: the line fades; it does not slide or swell.
                         let still = rolls || reduceMotion
                         let rollingShare: CGFloat = composition.rollingSizeShare
-                        let lineBase: CGFloat = rolls ? baseSize * rollingShare * userScale
-                            : composition.fillsStage ? baseSize * 0.8 * userScale : baseSize
-                        let lineSeed = rolls ? trackSeed : index
-                        let lineExit: Double = rolls || previewing ? .infinity
-                            : Self.stageExitStart(line, pose: pose, heldUntil: held)
+                        let lineBase: CGFloat = (rolls ? baseSize * rollingShare * userScale
+                            : composition.fillsStage ? baseSize * 0.8 * userScale : baseSize) * (line.isRest ? LyricRests.restSize(composition) : 1)
+                        // (The very one its neighbours and a break set it by, or it is another page to them.)
+                        let lineSeed = rolls ? trackSeed : composition.isPoster ? stageSeed(index) : index
+                        let lineExit: Double = rolls || previewing || resting != nil ? .infinity
+                            : seamed ?? Self.stageExitStart(line, pose: pose, heldUntil: held)
                         let lineView = LyricLineView(words: words, time: time, stageSize: stageSize,
                             baseSize: lineBase,
                             mood: mood, composition: composition,
-                            seed: lineSeed, presence: stagePresence * (1 - pose.exit), accent: accent,
-                            energy: energy, lineEnd: line.end,
+                            seed: lineSeed, accent: accent,
+                            energy: energy, readings: setsReading && !composition.wordSets.isEmpty ? besideReadings(index, rolling: rolling, words: words, glue: glue, scene: scene, live: live) : [:], lineEnd: line.end,
                             exitStart: lineExit,
                             previewSince: previewSince,
                             glue: glue,
-                            bottomInset: headBand + footBand, following: rolling?.following, ordinals: rolling?.ordinals ?? [:],
+                            bottomInset: footed ? readBand + bandFoot + (place.atEdge || !style.showsTranslations ? 0 : translationSize * translationRows(scene)) : headBand + footBand, following: rolling?.following, ordinals: rolling?.ordinals ?? [:],
                             rollingLineEnds: rolling?.lineEnds ?? [:], parts: rolling?.parts ?? [:],
                             accents: wordAccents(index, words: words, glue: runGlue, rolling: rolling, scene: scene),
-                            carry: carry, phraseGlue: phraseGlue)
+                            carry: carry, reading: setsReading && composition.isPoster ? reading : [], rests: !previewing && (seamed != nil || restAfter(index, in: scene) != nil))
                             .environment(\.lyricActionStrength, settings.actionWordStrength.amount)
-                            // Echo quiets its repeats on the side a translation sits at.
-                            // A translation under (or over) the line counts
-                            // too: the mirrored repeats ran through it.
-                            .environment(\.lyricEdgeTranslation, Self.echoQuietSide(rolls: rolls, place: translation?.isEmpty == false ? place : .below,
-                                                                                    has: translation?.isEmpty == false || !reading.isEmpty))
-                            // What is written over and under the line, for
-                            // Echo's rows to start beyond.
-                            .environment(\.lyricEchoStandoff, rolls || composition != .echo ? .init() : EchoStandoff(
-                                above: place == .above && translation?.isEmpty == false ? fitted.size * 1.5 : 0,
-                                below: (reading.isEmpty ? 0 : readingSize / max(0.01, fit.userScale) * 1.5 + baseSize * 0.1) + (place == .below && translation?.isEmpty == false ? fitted.size * 1.5 : 0)))
-                            // Its rows are quiet once the next line waits among them.
-                            .environment(\.lyricEchoHush, composition == .echo ? roll(index + 1, in: scene, time: time, live: live, peek: 0)?.comes ?? 0 : 0)
-                            // The fit to come, and a kept title card, for
-                            // Echo's repeats to keep on screen and clear of.
-                            .environment(\.lyricEchoFit, EchoStageFit(fit: fit, foot: scene.cardInset))
                             // Road sets a duet's parts in lanes of their own.
                             .environment(\.lyricLinePart, line.part)
-                        let arrived: Double = carriedIn ? 1 : pose.arrival
+                        let arrived: Double = carriedIn || brought != nil ? 1 : pose.arrival
                         let gone: Double = carriedOut ? 0 : pose.exit
                         // Road's words sit on the road under them (`RoadLayer`), so
                         // the line as a whole neither swells nor slides.
-                        let pinned = still || composition == .road
+                        let pinned = still || composition == .road || composition.isPoster
                         let swell: CGFloat = pinned ? 1 : 0.965 + 0.035 * arrived - 0.012 * gone
                         // A line leaving lifts away as the next one rises
                         // into the same place, rather than sitting under it.
@@ -1935,22 +2495,29 @@ struct LyricLayer: View {
                         let travel: Double = (1 - arrived) * 0.20 - gone * 0.10 - 0.30 * makesWay
                         let slide: CGFloat = pinned ? 0 : CGFloat(travel) * baseSize
                         lineView
-                            .modifier(PortalFoot(on: composition == .portal && (!reading.isEmpty || (place == .below && translation?.isEmpty == false)), stage: stageSize))
-                            .opacity(stagePresence)
+                            .opacity(stagePresence * appears)
                             .scaleEffect(swell)
                             .offset(y: slide)
                     } else {
                         let words = readingDisplay == .replace ? readings ?? line.words : line.words
                         let glue = glue(index, words: words, scene: scene, live: live)
-                        lineTimedLyric(line, words: words, time: time, pose: pose,
-                            stageSize: stageSize, composition: composition, seed: index, previewing: previewing,
+                        lineTimedLyric(line, words: words, time: time, tempo: scene.tempo, pose: pose,
+                            stageSize: stageSize, composition: composition, seed: stageSeed(index), previewing: previewing,
                             previewSince: previewSince, glue: glue, carry: carry, heldUntil: held,
-                            yield: yield,
+                            reading: setsReading ? reading : [], rests: !previewing && restAfter(index, in: scene) != nil, fromRest: takesFromRest(index, in: scene),
+                            yield: yield, stands: !previewing && awaited(index, in: scene) != nil, seamed: seamed,
                             heldPreview: !previewing && live && index > 0 && time - line.start < 1
                                 && nextLinePreview(after: index - 1, in: scene, time: line.start.nextDown) == index)
+                            .opacity(appears)
                     }
                 }
-                if !rolls, !reading.isEmpty {
+                .environment(\.wordsResting, resting)
+                .environment(\.wordsBrought, brought)
+                .environment(\.lyricLineLoud, composition.isPoster && loud(index, in: scene))
+                .environment(\.lyricLinePlace, songPlace(index))
+                .environment(\.lyricFromRest, takesFromRest(index, in: scene))
+                .environment(\.lyricStageFoot, footed ? groundFoot(scene, index) : composition == .torque ? scene.cardInset : 0)
+                if !rolls, !footed, !reading.isEmpty, !setsReading {
                     let set = Self.fittedTranslation(size: readingSize, width: stageSize.width * Self.translationWidth, fitScale: fit.userScale)
                     SungCaption(words: reading, time: time, font: settings.lyricFont(size: set.size, hero: false, mood: mood), size: set.size,
                                 width: set.width, sweeps: line.wordTimed)
@@ -1961,7 +2528,7 @@ struct LyricLayer: View {
                 // a quieter second voice, arriving and leaving with it. A
                 // rolling stage keeps one size across lines, so there it
                 // rests over the stage's foot instead of resizing the stage.
-                if !rolls, place == .below, let translation, !translation.isEmpty {
+                if !rolls, !footed, place == .below, let translation, !translation.isEmpty {
                     TranslationLine(text: translation, font: translationFont, width: fitted.width,
                                     lines: 2)
                         .opacity(pose.progress * (1 - textExit) * written)
@@ -1980,17 +2547,17 @@ struct LyricLayer: View {
                     }
                 }
                 .overlay(alignment: .bottom) {
-                    if rolls {
+                    if rolls || footed {
                         VStack(spacing: baseSize * 0.12) {
-                            if !answers.isEmpty {
+                            if !answers.isEmpty, !composition.posterSets.contains(.answers) {
                                 BackingVocalLayer(groups: answers, time: time, baseSize: baseSize * userScale, width: stageSize.width * Self.translationWidth,
                                                   font: { settings.lyricFont(size: $0, hero: false, mood: mood) })
                             }
-                            if !reading.isEmpty {
+                            if !reading.isEmpty, !setsReading {
                                 SungCaption(words: reading, time: time, font: settings.lyricFont(size: readingSize, hero: false, mood: mood), size: readingSize,
                                             width: stageSize.width * Self.translationWidth, sweeps: line.wordTimed)
                             }
-                            if !place.overWords, let translation, !translation.isEmpty {
+                            if footed ? !place.atEdge : !place.overWords, let translation, !translation.isEmpty {
                                 TranslationLine(text: translation, font: settings.lyricFont(size: translationSize, hero: false, mood: mood),
                                                 width: stageSize.width * Self.translationWidth, lines: 2)
                             }
@@ -2009,8 +2576,13 @@ struct LyricLayer: View {
                                                      handOver(after: $0, in: lines)
                                                  }),
                                              size: translationSize)] : [])
-                .opacity(Self.timingHandoffPresence(after: index, in: lines, time: time))
+                .opacity(line.isRest && TitleOpening.covers(time / scene.tempo, left: titleLeft) ? 0 : Self.timingHandoffPresence(after: index, in: lines, time: time))
                 .modifier(FittedLyricStage(available: fit.available, userScale: fit.userScale, neutral: fit.neutral))
+                .modifier(MixSeamEffect(pose: previewing ? .none : seamPose(index, scene: scene, time: time), stage: stageSize))
+                .environment(\.lyricMixPaints, mix?.paints == true)
+                .environment(\.lyricMixType, mix?.type)
+                .environment(\.lyricFromPosterRest, !previewing && composition == .typeset && afterRest(index, in: scene) != nil)
+                .environment(\.lyricWaits, previewing ? nil : awaited(index, in: scene))
                 // Set no wider than the stage, and placed, by `LyricLineStack`.
                 .layoutValue(key: LyricLineStack.LineKey.self, value: .init(fit: fit,
                     presence: previewing ? nil : pose.progress * (1 - pose.exit), footClearance: lineFoot,
@@ -2069,11 +2641,12 @@ struct LyricLayer: View {
         return max(line.start + 1.5, sungEnd) + WallpaperMotion.holdAfterSung
     }
 
-    private func lineTimedLyric(_ line: LyricsFetcher.Line, words: [LyricsFetcher.Word], time: Double,
+    private func lineTimedLyric(_ line: LyricsFetcher.Line, words: [LyricsFetcher.Word], time: Double, tempo: Double,
                                 pose: LyricPhraseTiming, stageSize: CGSize, composition: LyricComposition,
                                 seed: Int, previewing: Bool,
                                 previewSince: Double, glue: [Bool], carry: StageCarry? = nil, heldUntil: Double? = nil,
-                                yield: Double, heldPreview: Bool = false) -> some View {
+                                reading: [SungCaption.Word] = [], rests: Bool = false, fromRest: Bool = false,
+                                yield: Double, stands: Bool = false, seamed: Double? = nil, heldPreview: Bool = false) -> some View {
         let phrase = LyricsFetcher.Word(text: line.text, start: line.start, end: line.end)
         // A line sung as one has no words to highlight one by one; it
         // enters as its layout has it enter.
@@ -2082,13 +2655,14 @@ struct LyricLayer: View {
         // single-text sizes used before (0.72, or 0.86 for Spoken).
         let base = baseSize * (composition == .spoken ? 1.26 : 1.06)
         let pointSize = base * 0.68
-        let previewOpacity = vc_word_visibility(time, line.start, line.end, 1, 1, settings.nextWordPreviewLead)
+        let previewOpacity = vc_word_visibility(time, line.start, line.end, 1, 1, settings.nextWordPreviewLead * tempo)
             * Easing.smoothstep((time - previewSince) / WordPresentation.previewRamp(start: line.start, eligibleSince: previewSince))
         let stage = composition.fillsStage
         // A carrying layout's hand-over brings the line in (`StageCarry`).
-        let carriedIn = stage && composition.carriesStage && carry?.incoming != nil
+        // So does a seam, both ways, and the wall of a mix. (`stands`, `seamed`)
+        let carriedIn = stage && composition.carriesStage && (carry?.incoming != nil || fromRest) || stands
         let progress = carriedIn ? 1 : pose.progress
-        let visibility = progress * (1 - pose.exit) * (1 - 0.5 * yield)
+        let visibility = progress * (seamed == nil ? 1 - pose.exit : 1) * (1 - 0.5 * yield)
         // The previewed first word stays where the preview showed it, at
         // least as strong, while the rest of the line makes its entrance:
         // restarting it with the line blinked it out for a frame or two
@@ -2097,12 +2671,12 @@ struct LyricLayer: View {
             && (pose.progress < 1 || pose.arrival != 1) && pose.exit <= 0
         let lineView = { (firstRun: Double?, held: Bool, hides: Bool) in
             LyricLineView(words: words, time: time, stageSize: stageSize,
-                baseSize: stage ? baseSize * 0.8 * CGFloat(min(1.5, max(0.7, self.settings.lyricScale))) : base,
-                mood: self.mood, composition: stage ? composition : .scattered, seed: seed, presence: pose.presence,
+                baseSize: stage ? baseSize * 0.8 * CGFloat(min(1.5, max(0.7, self.settings.lyricScale))) * (line.isRest ? LyricRests.restSize(composition) : 1) : base,
+                mood: self.mood, composition: stage ? composition : .scattered, seed: seed,
                 wordTimed: false, phraseSweep: LyricPhraseTiming.sweep(of: line, at: time),
-                exitStart: stage && !previewing ? Self.stageExitStart(line, pose: pose, heldUntil: heldUntil) : .infinity,
+                exitStart: stage && !previewing ? seamed ?? Self.stageExitStart(line, pose: pose, heldUntil: heldUntil) : .infinity,
                 glue: glue, firstRunOnly: firstRun, heldFirstRun: held, hidesFirstRun: hides,
-                carry: stage ? carry : nil)
+                carry: stage ? carry : nil, reading: reading, rests: rests)
         }
         return ZStack {
             lineView(previewing ? previewOpacity : nil, false, holdsFirstRun)
@@ -2127,6 +2701,27 @@ struct LyricLayer: View {
         }
     }
 
+    /// The readings of loose words, by the word each is of (`LyricReadingPairs`):
+    /// of a rolling stage's window, or of a line in runs. One that is only
+    /// given for a whole line is spread over its words.
+    private func besideReadings(_ index: Int, rolling: LyricLayerCache.RollingWindow?, words: [LyricsFetcher.Word], glue: [Bool], scene: SceneLines, live: Bool) -> [TimedWordKey: String] {
+        func spread(_ row: Int) -> [TimedWordKey: String]? {
+            let line = scene.lines[row]
+            guard LyricReadingPairs.line(scene.romanized[row], for: line, display: .below) != nil else { return nil }
+            let reading = readingLine(row, readings: scene.romanized[row], line: line, scene: scene, live: live)
+            return cache.beside(row, fingerprint: scene.fingerprint, reading: reading) {
+                LyricLineView.beside(reading, rolling == nil ? line.words : LyricRuns.merged(line.words, glue: LyricRuns.rollingGlue(line: line, words: line.words)).words)
+            }
+        }
+        guard var all = rolling?.readings else {
+            return spread(index) ?? readingPairs(index, readings: scene.romanized[index], words: words, glue: glue, scene: scene, live: live)
+        }
+        for row in LyricPhraseTiming.rollingRange(around: index, lines: scene.lines) {
+            if let own = spread(row) { all.merge(own) { $1 } }
+        }
+        return all
+    }
+
     /// The previewed first word of a line-timed line as the line arrives:
     /// never fainter than the preview it takes over from.
     static func heldFirstRunOpacity(presence: Double) -> Double {
@@ -2147,15 +2742,15 @@ struct LyricLayer: View {
         return cache.glue(line: index, fingerprint: scene.fingerprint, words: words, parting: parting, build: build)
     }
 
-    /// How a layout parts a line's unspaced runs: Scattered and Echo only a
-    /// long run, into words (`LyricRuns.longRun`); the others not at all (a
-    /// stage layout parts its own, `StageRun`, and `stageRuns` is how).
+    /// How a layout parts a line's unspaced runs: Scattered only a long run,
+    /// into words (`LyricRuns.longRun`); the others not at all (a stage
+    /// layout parts its own, `StageRun`, and `stageRuns` is how).
     enum GlueParting: Hashable {
         case none, longRuns, stageRuns
 
         init(_ composition: LyricComposition) {
             switch composition {
-            case .scattered, .echo: self = .longRuns
+            case .scattered: self = .longRuns
             default: self = .none
             }
         }
@@ -2228,12 +2823,12 @@ struct LyricLayer: View {
     /// joins or leaves the window, not every frame.
     private func rollingWords(around index: Int, scene: SceneLines, time: Double,
                               live: Bool) -> LyricLayerCache.RollingWindow {
-        let lead = live ? max(SpokenTypographyView.windowLead, settings.nextWordPreviewLead) : 0
+        let lead = live ? max(SpokenTypographyView.windowLead, settings.nextWordPreviewLead * scene.tempo) : 0
         let display = readingDisplay
         let offsets = cache.wordOffsets(fingerprint: scene.fingerprint, lines: scene.lines, romanized: scene.romanized,
                                         display: display)
         let build = { LyricLayerCache.rollingWindow(around: index, lines: scene.lines, romanized: scene.romanized,
-                                                    time: time, lead: lead, display: display, offsets: offsets) }
+                                                    time: time, lead: lead, display: display, offsets: offsets, within: stretch(index, lines: scene.lines)) }
         guard live else { return build() }
         let key = LyricLayerCache.RollingKey(index: index, fingerprint: scene.fingerprint, display: display,
                                              lead: lead, readings: LyricLayerCache.signature(scene.romanized))
@@ -2256,12 +2851,17 @@ struct LyricLayer: View {
 /// publishes; consulted while the frame is built, like `RenderMemo`.
 @MainActor
 final class LyricLayerCache: ObservableObject {
+    /// The lines' layouts as worked out for the frame being drawn
+    /// (`LyricLayer.composition(at:)`), emptied as each one starts.
+    var compositions: [Int: LyricComposition] = [:]
+    let credits = LyricCreditMemo()
     /// What the title card's inset (`LyricLayer.titleFootInset`) is worked
     /// out for, besides the card's stored place and size.
     struct FootInsetKey: Equatable {
         var layer: CGSize
         var stage: CGSize
         var baseSize: CGFloat
+        var look = TitleCardStyle.classic
     }
     private var footInsetMemo: (key: FootInsetKey, value: CGFloat)?
     private var defaultsObserver: NSObjectProtocol?
@@ -2518,7 +3118,7 @@ final class LyricLayerCache: ObservableObject {
     /// these lines, worked out here when not given.
     static func rollingWindow(around index: Int, lines: [LyricsFetcher.Line], romanized: [Int: [LyricsFetcher.Word]],
                               time: Double, lead: Double, display: RomanizationOptions.Display,
-                              offsets: [Int]? = nil) -> RollingWindow {
+                              offsets: [Int]? = nil, within own: ClosedRange<Int>? = nil) -> RollingWindow {
         var result: [LyricsFetcher.Word] = [], seen = Set<TimedWordKey>()
         var readings: [TimedWordKey: String] = [:]
         var ordinals: [TimedWordKey: Int] = [:]
@@ -2526,7 +3126,9 @@ final class LyricLayerCache: ObservableObject {
         var from = -Double.infinity, until = Double.infinity
         var candidates: [(row: Int, word: LyricsFetcher.Word)] = []
         var lineEnds: [TimedWordKey: Double] = [:]
-        let rows = LyricPhraseTiming.rollingRange(around: index, lines: lines)
+        // `own`: in a mix, the lines this layout has; the rest have been, or will be, shown in another.
+        let near = LyricPhraseTiming.rollingRange(around: index, lines: lines)
+        let rows = own.map { max(near.lowerBound, $0.lowerBound)...min(near.upperBound, $0.upperBound) } ?? near
         let ends = rows.map { LyricHighlightTiming.lineEnd(lines[$0].end, words: lines[$0].words) }
         // A place for each word that no change of window can move, counted
         // in the words the stage shows: every earlier line's, then the
@@ -2649,6 +3251,18 @@ final class LyricLayerCache: ObservableObject {
     private var translations = false
 
     /// Whether any line of the song carries a translation; once per song.
+    private struct BesideKey: Hashable { var line: Int, fingerprint: Int, count: Int, first: String }
+    private var besides: [BesideKey: [TimedWordKey: String]] = [:]
+    /// A rolling line's readings by the words it is set in, worked out once a line.
+    func beside(_ line: Int, fingerprint: Int, reading: [SungCaption.Word], build: () -> [TimedWordKey: String]) -> [TimedWordKey: String] {
+        let key = BesideKey(line: line, fingerprint: fingerprint, count: reading.count, first: reading.first?.text ?? "")
+        if let known = besides[key] { return known }
+        if besides.count > 24 { besides.removeAll(keepingCapacity: true) }
+        let value = build()
+        besides[key] = value
+        return value
+    }
+
     private var leadingLines: (fingerprint: Int, count: Int, lines: [LyricsFetcher.Line], backing: Bool)?
     private func backed(_ lines: [LyricsFetcher.Line], _ fingerprint: Int) -> (lines: [LyricsFetcher.Line], backing: Bool) {
         if let known = leadingLines, known.fingerprint == fingerprint, known.count == lines.count { return (known.lines, known.backing) }
@@ -2681,8 +3295,17 @@ final class LyricLayerCache: ObservableObject {
         return translations
     }
 
+    /// How long the song's longest translation is, in letters (one of a script written without spaces for two).
+    func translationLength(_ lines: [LyricsFetcher.Line], _ made: [Int: String], fingerprint: Int) -> CGFloat {
+        if let longest, longest.fingerprint == fingerprint, longest.made == made.count { return longest.length }
+        func length(_ text: String) -> Int { text.unicodeScalars.reduce(0) { $0 + ($1.value >= 0x2E80 ? 2 : 1) } }
+        let most = (lines.compactMap(\.translation) + made.values).map(length).max() ?? 0
+        longest = (fingerprint, made.count, CGFloat(most)); return CGFloat(most)
+    }
+    private var longest: (fingerprint: Int, made: Int, length: CGFloat)?
+
     private var glueFingerprint = 0
-    /// By line and parting: Echo asks for a line both parted and whole.
+    /// By line and parting: a layout may ask for a line both parted and whole.
     private var glues: [GlueKey: (words: Int, value: [Bool])] = [:]
     private struct GlueKey: Hashable { var line: Int; var parting: LyricLayer.GlueParting }
 
@@ -2703,36 +3326,131 @@ final class LyricLayerCache: ObservableObject {
         return value
     }
 
-    private var indexFingerprint: Int?
-    private var index = LyricLineIndex(lines: [])
+    private var indices: [(fingerprint: Int, index: LyricLineIndex)] = []
     private var runs: [Int: LyricPhraseRuns] = [:]
     private(set) var phraseRunBuilds = 0
 
     /// A scene's phrase runs (`LyricPhraseRuns`), worked out once per song,
     /// never per frame. Two scenes cross-fading each keep theirs.
+    /// How fast the clock is that a scene's lines are timed by, by its fingerprint.
+    var tempos: [Int: Double] = [:] { didSet { if tempos.count > 64 { tempos = oldValue.filter { runs[$0.key] != nil } } } }
+    private var pacedSongs: [LyricTempo.Song] = []
+    /// A song as a layout has it that plays at `speed`, worked out once. (Of the one playing and those on their way out.)
+    func paced(_ lines: [LyricsFetcher.Line], romanized: [Int: [LyricsFetcher.Word]], speed: Double) -> LyricTempo.Song {
+        guard speed != 1 else { return LyricTempo.Song(lines, romanized: romanized, speed: 1) }
+        if let known = pacedSongs.first(where: { $0.isOf(lines, romanized, speed) }) { return known }
+        let song = LyricTempo.Song(lines, romanized: romanized, speed: speed)
+        pacedSongs = [song] + pacedSongs.prefix(3)
+        return song
+    }
+
     func phraseRuns(for lines: [LyricsFetcher.Line], fingerprint: Int) -> LyricPhraseRuns {
         if let hit = runs[fingerprint], hit.lines.count == lines.count { return hit }
-        let value = LyricPhraseRuns(lines: lines)
+        let value = LyricPhraseRuns(lines: lines, tempo: tempos[fingerprint] ?? 1)
         if runs.count > 4 { runs.removeAll() }
         runs[fingerprint] = value
         phraseRunBuilds += 1
         return value
     }
 
-    /// A line index for a captured scene, built once per scene.
-    func lineIndex(for lines: [LyricsFetcher.Line], fingerprint: Int) -> LyricLineIndex {
-        if indexFingerprint != fingerprint {
-            index = LyricLineIndex(lines: lines)
-            indexFingerprint = fingerprint
+    private struct PosterKey: Hashable { var line: Int, fingerprint: Int, words: Int, lifts: Bool, sets: Int, seed: Int, place: PosterPlace?, readings: Int }
+    private var posterLines: [PosterKey: PosterLine?] = [:]
+    /// A neighbouring line for the layouts of moving type, worked out once.
+    func posterLine(_ line: Int, fingerprint: Int, words: [LyricsFetcher.Word], lifts: Bool, sets: Int = 0, seed: Int = 0, place: PosterPlace? = nil, readings: [LyricsFetcher.Word]? = nil, build: () -> PosterLine?) -> PosterLine? {
+        let key = PosterKey(line: line, fingerprint: fingerprint, words: Self.signature(words), lifts: lifts, sets: sets, seed: seed, place: place, readings: readings.map(Self.signature) ?? 0)
+        if let known = posterLines[key] { return known }
+        // (A break in a mix has thirty lines about it, and while one song gives way to the next there are two.)
+        if posterLines.count > 160 { posterLines.removeAll(keepingCapacity: true) }
+        let value = build()
+        posterLines[key] = .some(value)
+        return value
+    }
+
+    private struct AroundKey: Hashable { var before: Int, after: Int, fingerprint: Int, mix: String, reads: Bool }
+    private var arounds: [AroundKey: [PosterLine]] = [:]
+    /// The lines round a break, gathered once. (Of two songs, while one gives way to the next.)
+    func around(_ before: Int, _ after: Int, fingerprint: Int, mix: String, reads: Bool, build: () -> [PosterLine]) -> [PosterLine] {
+        let key = AroundKey(before: before, after: after, fingerprint: fingerprint, mix: mix, reads: reads)
+        if let known = arounds[key] { return known }
+        if arounds.count > 3 { arounds.removeAll(keepingCapacity: true) }
+        let lines = build(); arounds[key] = lines
+        return lines
+    }
+
+    private var repeated: [Int: Set<Int>] = [:]
+    /// The song dealt out by a mix, worked out once.
+    func mixPlan(_ mix: LyricMix, song: LyricRests.Song, lines: [LyricsFetcher.Line], fingerprint: Int, seed: Int) -> LyricMixPlan {
+        if let known = mixed, known.fingerprint == fingerprint, known.seed == seed, known.plan.mix == mix.id { return known.plan }
+        let plan = LyricMixPlan.make(mix, lines: lines, seed: seed).woven(song)
+        woven = woven.set { plan.layout(at: $0) ?? .swell }
+        mixed = (fingerprint, seed, plan)
+        return plan
+    }
+    private var mixed: (fingerprint: Int, seed: Int, plan: LyricMixPlan)?
+    /// The one the song playing is dealt out by.
+    var playing: LyricMixPlan?
+    /// Where the song playing goes on to another part, with no mix: a bold layout whips over to it.
+    var whips: Set<Int> = []
+    /// The lines that begin another part than the one before (`SongParts`), worked out once.
+    func partings(_ lines: [LyricsFetcher.Line], fingerprint: Int) -> Set<Int> {
+        if let parted, parted.fingerprint == fingerprint { return parted.rows }
+        // (After a break that the layout draws, that brings the line.)
+        let rows = SongParts.begin(lines).filter { row in
+            guard let last = lines[..<row].lastIndex(where: SongParts.sung) else { return true }
+            return (LyricPhraseRuns.firstOnset(of: lines[row]) ?? lines[row].start) - max(lines[last].start + 1.5, SongParts.ended(lines[last])) < 1.34
         }
+        parted = (fingerprint, rows)
+        return rows
+    }
+    private var parted: (fingerprint: Int, rows: Set<Int>)?
+    /// The mix matched to the song playing.
+    var matched: (track: Int, mix: String)?
+
+    /// The lines a song sings more than once, as Text messages finds its
+    /// chorus (`TextThread.sides`).
+    func repeats(_ lines: [LyricsFetcher.Line], fingerprint: Int) -> Set<Int> {
+        if let known = repeated[fingerprint] { return known }
+        var rows: [String: [Int]] = [:]
+        for row in lines.indices where !lines[row].isInstrumental && lines[row].credit != true && !lines[row].words.isEmpty && !lines[row].isRest {
+            rows[TextThread.normalised(lines[row].text), default: []].append(row)
+        }
+        if repeated.count > 4 { repeated.removeAll() }
+        let value = Set(rows.values.filter { $0.count > 1 }.joined())
+        repeated[fingerprint] = value
+        return value
+    }
+
+    /// A scene's line index, built once. (Of three: the song playing, and two that may be on their way out.)
+    func lineIndex(for lines: [LyricsFetcher.Line], fingerprint: Int) -> LyricLineIndex {
+        if let known = indices.first(where: { $0.fingerprint == fingerprint }) { return known.index }
+        let index = LyricLineIndex(lines: lines)
+        indices.insert((fingerprint, index), at: 0)
+        if indices.count > 3 { indices.removeLast() }
         return index
+    }
+
+    private struct SongKey: Equatable { var lines: Int, windows: Int, heard: Double, duration: Double, rests: Bool, own: LyricComposition? }
+    private var songKey: SongKey?
+    /// The song playing with its breaks in it (`LyricRests`), worked out once.
+    private(set) var woven = LyricRests.Song.plain([])
+    /// `own`: the layout it is all in; nil in a mix, whose plan says for each line (`mixPlan`).
+    func song(_ lines: [LyricsFetcher.Line], windows: [VCVocalWindow], duration: Double, rests: Bool, own: LyricComposition?) -> LyricRests.Song {
+        let key = SongKey(lines: LyricSceneKey.fingerprint(lines, plain: []), windows: windows.count, heard: windows.reduce(0) { $0 + $1.end }, duration: rests ? duration : 0, rests: rests, own: own)
+        if songKey != key {
+            songKey = key; mixed = nil; runs.removeAll(); woven = rests ? LyricRests.woven(lines, windows: windows, duration: duration) : .plain(lines)
+            if let own { woven = woven.set { _ in own } }
+        }
+        return woven
     }
 
     let director = LyricInkDirector()
 
     func ink(_ inputs: LyricInkDirector.Inputs, wall: Double) -> LyricInk {
-        director.ink(inputs, wall: wall)
+        lastInk = director.ink(inputs, wall: wall)
+        return lastInk
     }
+    /// The ink of this frame.
+    private(set) var lastInk = LyricInk()
 
     private var accentKey: Color?
     private var accentLab: OKLab?
@@ -2742,6 +3460,22 @@ final class LyricLayerCache: ObservableObject {
     var bookActing: [ClosedRange<Double>] = []
     /// How far into its song Book's page came (`BookPage.arriving`).
     var bookLate = 0.0
+    /// The ground drawn in this frame (`PosterGroundLayer`), and how bright
+    /// it is where a translation or the title lies on it.
+    private(set) var ground: (style: LyricComposition, ground: PosterGround)?
+    /// The paint all of the song is on, where it is (`PosterBase`).
+    private(set) var base: PosterBase?
+    var groundTone: Double? { didSet { if groundTone == nil { ground = nil; base = nil } } }
+    func lie(on base: PosterBase?) {
+        guard let base else { return }
+        self.base = base
+        if ground == nil { groundTone = Perceptual.luminance(base.under) }
+    }
+    func stand(on ground: PosterGround?, _ style: LyricComposition) {
+        guard let ground, ground.here > 0.5 else { return }
+        self.ground = (style, ground)
+        groundTone = Perceptual.luminance(style.groundUnder(ground.line.seed, ground.paints))
+    }
 
     /// The highlighters for Book, from the wallpaper's colours, kept while
     /// they stay the same.
@@ -2802,6 +3536,17 @@ final class LyricLayerCache: ObservableObject {
     private var energyWall: Double?
     private var dotsFollower = InterludeDots.AudioFollower()
 
+    /// The break drawn in the frame before (`PosterRest`): a ground is drawn first and goes by it.
+    var rest: PosterRest?
+    private var ear = PosterRest.Ear()
+    /// The spectrum as a break's layout has it; nil when audio capture is off.
+    func hear(wall: Double) -> PosterRest.Ear? {
+        guard AudioReactiveController.shared.drivesVisuals else { return nil }
+        let sound = VisualizerAudio.shared.latest()
+        ear.hear(sound.bands, level: Double(sound.level), beat: Double(sound.beat), wall: wall)
+        return ear
+    }
+
     /// The music for the interlude dots, while a break is on screen: level
     /// and onsets with a 60 ms attack and 250 ms release. Nil when audio
     /// capture is off. Only stepped while the dots are drawn, so nothing
@@ -2852,10 +3597,6 @@ final class LyricPace: ObservableObject {
     enum Level: Equatable {
         /// Something is entering, being sung, swelling or leaving.
         case active
-        /// One song giving way to the next with "Full performance when
-        /// plugged in" on: two and more stages are drawn at once, and at 120
-        /// frames a second they were more than the graphics chip could do.
-        case turning
         /// Words come in and are sung, but nothing travels across the
         /// stage: Book between its camera's moves. 30 frames a second.
         case steady
@@ -2883,6 +3624,7 @@ final class LyricPace: ObservableObject {
     /// changing as a notice finishes) could publish `.resting` after an
     /// `.active` -- and a resting clock draws no frame that would correct it.
     func report(_ next: Level) {
+        if next == .active { QuietMoment.shared.moves() }
         guard next != (pending ?? level) else { return }
         let scheduled = pending != nil
         pending = next
@@ -2901,11 +3643,8 @@ final class LyricPace: ObservableObject {
     func interval(full: Double) -> Double {
         switch level {
         case .active: return full
-        case .turning: return max(full, 1.0 / 60)
-        // (Faster than 60 only with "Full performance when plugged in",
-        // which gives the quiet stretches every other frame too.)
-        case .steady: return full < 1.0 / 61 ? 1.0 / 60 : max(full, 1.0 / 30)
-        case .ambient: return full < 1.0 / 61 ? 1.0 / 60 : max(full, 1.0 / 24)
+        case .steady: return max(full, 1.0 / 30)
+        case .ambient: return max(full, 1.0 / 24)
         case .still: return max(full, 1.0 / 12)
         case .waiting: return max(full, 0.5)
         case .resting: return max(full, 1)
@@ -3031,6 +3770,8 @@ struct LyricStage: View, Equatable {
     let accent: Color
     let trackSeed: Int
     let palette: [SIMD3<Float>]
+    /// How nearly the cover is grey (`ColorExtractor.varied`).
+    var plain = 0.0
     /// The wallpaper's frame interval: the fastest the lyrics will run.
     let interval: Double
     let paused: Bool
@@ -3060,7 +3801,7 @@ struct LyricStage: View, Equatable {
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.size == rhs.size && lhs.mood == rhs.mood && lhs.accent == rhs.accent && lhs.trackSeed == rhs.trackSeed
-            && lhs.palette == rhs.palette && lhs.interval == rhs.interval && lhs.paused == rhs.paused
+            && lhs.palette == rhs.palette && lhs.plain == rhs.plain && lhs.interval == rhs.interval && lhs.paused == rhs.paused
             && lhs.backdrop == rhs.backdrop && lhs.drawnBackdrop == rhs.drawnBackdrop && lhs.displayID == rhs.displayID && lhs.textSize == rhs.textSize
             && lhs.titleMode == rhs.titleMode && lhs.titleStays == rhs.titleStays
     }
@@ -3068,8 +3809,11 @@ struct LyricStage: View, Equatable {
     var body: some View {
         let layout = LyricViewportMetrics(size: size, textSize: textSize)
         let previewed = scrubPreview.songTime(on: displayID)
-        TimelineView(.animation(minimumInterval: previewed == nil ? pace.interval(full: interval) : interval,
-                                paused: paused || (pace.rests && previewed == nil))) { timeline in
+        let _ = SurfaceKeeper.shared.drew()
+        FrameTimeline(interval: previewed == nil ? pace.interval(full: interval) : interval,
+                      paused: paused || (pace.rests && previewed == nil),
+                      // (Paused, only a seek is waited for; playing, there is a card that stays as it is.)
+                      sees: pace.level == .waiting && previewed == nil ? { [nowPlaying] in nowPlaying.isPlaying ? -1 : nowPlaying.playbackTime() } : nil) { timeline in
             let now = pace.wall(timeline.date.timeIntervalSinceReferenceDate)
             let offsets = settings.lyricOffset + songOffsets.offset(for: lyricsVM.currentQuery)
             // Smoothed so Music's periodic re-anchoring bends the pace
@@ -3083,8 +3827,11 @@ struct LyricStage: View, Equatable {
             let stage = threadDocked ? size : layout.stageSize
             LyricLayer(time: time, baseSize: layout.baseSize, maxWidth: stage.width,
                        maxHeight: stage.height, mood: mood, accent: accent, trackSeed: trackSeed,
-                       wall: now, palette: palette, measuredBackdrop: backdrop, drawnBackdrop: drawnBackdrop, animating: !paused, pace: pace,
+                       wall: now, palette: palette, plain: plain, measuredBackdrop: backdrop, drawnBackdrop: drawnBackdrop, animating: !paused, pace: pace,
                        titleMode: titleMode, titleStays: titleStays)
+                // (The floating lyrics' stage all but fills its window.)
+                .environment(\.lyricStageReach, threadDocked || textSize != nil ? .zero
+                    : CGSize(width: max(0, (size.width - stage.width) / 2), height: max(0, (size.height - stage.height) / 2)))
         }
     }
 }
@@ -3118,7 +3865,7 @@ struct WallpaperNoteLayer: View, Equatable {
         let now = Date().timeIntervalSinceReferenceDate
         if let note = Self.drawn(extras.note), now - note.at < WallpaperMotion.toastLife {
             let layout = LyricViewportMetrics(size: size)
-            TimelineView(.explicit(LyricNoteView.frames(for: note, from: now, interval: interval))) { timeline in
+            FrameTimeline(interval: max(1.0 / 120, interval), until: note.at + WallpaperMotion.toastLife) { timeline in
                 LyricNoteView(note: note, chain: notes.memory.observe(note),
                               wall: timeline.date.timeIntervalSinceReferenceDate, baseSize: layout.baseSize,
                               maxHeight: layout.stageSize.height, mood: mood)
@@ -3155,13 +3902,6 @@ struct LyricNoteView: View {
     /// 0...1: how far the words have changed to `note`'s.
     static func swap(_ note: LunalyrExtras.Note, chain: LyricNoteMemory.Chain, wall: Double) -> Double {
         chain.previous == nil ? 1 : Easing.smoothstep((wall - note.at) / 0.2)
-    }
-
-    /// Frame dates for a note's own clock: from now to the end of its life.
-    static func frames(for note: LunalyrExtras.Note, from now: Double, interval: Double) -> [Date] {
-        let end = note.at + WallpaperMotion.toastLife + 0.02
-        let step = max(1.0 / 120, interval)
-        return stride(from: now, through: end, by: step).map { Date(timeIntervalSinceReferenceDate: $0) }
     }
 
     var body: some View {
@@ -3221,24 +3961,6 @@ final class LyricNoteMemory {
 /// Holds a `LyricNoteMemory` across a view's rebuilds.
 final class LyricNoteHolder: ObservableObject {
     let memory = LyricNoteMemory()
-}
-
-/// Portal's words pass its window from under it as well: they fade out by the
-/// foot of the stage while a romanisation or a translation is written there.
-private struct PortalFoot: ViewModifier {
-    let on: Bool
-    let stage: CGSize
-
-    func body(content: Content) -> some View {
-        if on {
-            content.mask {
-                LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.945), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
-                    .padding(.horizontal, -stage.width).padding(.top, -stage.height)
-            }
-        } else {
-            content
-        }
-    }
 }
 
 /// A held line moving aside for the lines that started under it (see
@@ -3553,7 +4275,7 @@ private struct TranslationLine: View {
     var body: some View {
         Text(text)
             .font(font)
-            .foregroundStyle(ink.base.reading)
+            .foregroundStyle(ink.base.aside)
             .lineLimit(lines)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)

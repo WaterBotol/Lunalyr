@@ -156,4 +156,27 @@ final class OpeningTitleFaceTests: XCTestCase {
             XCTAssertGreaterThan(metrics.padTop, 0.2, "the pixel face's tight line box gets room above")
         }
     }
+
+    /// On a layout's own light paper (Register) the white card turns to ink,
+    /// eased with the lyrics; anywhere else it stays white.
+    func testTheTitleIsInkedOnPaper() {
+        XCTAssertEqual(OpeningTitle.Colours.inked(0), .white)
+        XCTAssertNotEqual(OpeningTitle.Colours.inked(1), .white)
+        let director = LyricInkDirector()
+        func inputs(_ paper: Bool) -> LyricInkDirector.Inputs {
+            var inputs = LyricInkDirector.Inputs(mode: .sungSweep, speed: 1, strength: 1, custom: [], album: [], backdrop: paper ? 0.85 : 0.05, reduceMotion: false, increaseContrast: false)
+            inputs.onPaper = paper; return inputs
+        }
+        _ = director.ink(inputs(false), wall: 0); XCTAssertEqual(director.paperAmount, 0); XCTAssertFalse(director.darkText)
+        _ = director.ink(inputs(true), wall: 0.1); XCTAssertTrue(director.darkText); XCTAssertGreaterThan(director.paperAmount, 0); XCTAssertLessThan(director.paperAmount, 1)
+        for step in 2...12 { _ = director.ink(inputs(true), wall: Double(step) * 0.1) }
+        XCTAssertEqual(director.paperAmount, 1, accuracy: 1e-9); XCTAssertEqual(director.darkAmount, 1, accuracy: 1e-9)
+        // The paper goes in a break: the wallpaper's own backing must not come up for it.
+        for step in 13...24 {
+            var after = inputs(false); after.publishesTone = true
+            _ = director.ink(after, wall: Double(step) * 0.1)
+            XCTAssertEqual(LyricTone.shared.reported, 0, accuracy: 1e-9)
+        }
+        XCTAssertEqual(director.paperAmount, 0, accuracy: 1e-9); XCTAssertFalse(director.darkText)
+    }
 }

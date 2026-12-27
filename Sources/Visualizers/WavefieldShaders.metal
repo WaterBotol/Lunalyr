@@ -131,7 +131,8 @@ fragment float4 wavefieldFragment(FSQuadOut in [[stage_in]],
         // Ray against the original sphere and 42° perspective camera. The
         // analytic surface gives the same triplanar normals as the proxy mesh.
         float3 origin = float3(0, 0, 3.7);
-        float3 ray = normalize(float3((in.uv * 2.0 - 1.0) * float2(aspect, 1.0) * 0.383864, -1.0));
+        // (All of it on a vertical screen as well.)
+        float3 ray = normalize(float3((in.uv * 2.0 - 1.0) * float2(aspect, 1.0) * 0.383864 / min(1.0, aspect / 1.05), -1.0));
         float b = dot(origin, ray);
         float d = b * b - (dot(origin, origin) - sphereRadius * sphereRadius);
         if (d <= 0) { return float4(0, 0, 0, 1); }
@@ -150,7 +151,8 @@ fragment float4 wavefieldFragment(FSQuadOut in [[stage_in]],
         field.energy = dot(float3(yz.energy, zx.energy, xy.energy), weights);
     } else {
         float2 centred = in.uv - 0.5;
-        float2 circular = centred * float2(aspect, 1.0);
+        // Past 16 to 9 the bend is as wide as the screen: round, it folds the plate over at the sides.
+        float2 circular = centred * float2(min(aspect, 16.0 / 9.0), 1.0);
         float2 bent = clamp(centred * (1.0 - 0.33 * 4.0 * dot(circular, circular)) + 0.5, 0.0, 1.0);
         field = samplePlate((bent - 0.5) * float2(aspect, 1.0) + 0.5, u, modes, count);
     }

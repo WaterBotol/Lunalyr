@@ -12,9 +12,9 @@ extension UISnapshotCatalogue {
         let chrome = UISnapshotCase.Chrome.window(styleMask: [.titled, .closable, .resizable],
                                                   configure: { $0.title = "Lyric Card" })
         // The window's content size (LyricCardPopoutController) plus its title bar.
-        let size = UISnapshotCase.Size.frame(CGSize(width: 700, height: 680 + 28))
+        let size = UISnapshotCase.Size.frame(CGSize(width: LyricCardPopoutView.windowSize.width, height: LyricCardPopoutView.windowSize.height + 28))
         // Pulled taller (the window resizes), so the options' whole column shows.
-        let tall = UISnapshotCase.Size.frame(CGSize(width: 700, height: 1240 + 28))
+        let tall = UISnapshotCase.Size.frame(CGSize(width: LyricCardPopoutView.windowSize.width, height: 1100 + 28))
         return [
             UISnapshotCase("lyric-card/window", note: "three lines picked, MP4 and PNG", chrome: chrome, size: size,
                            view: { scene in LyricCardPopoutView(model: LyricCardFixture.model(scene)) }),
@@ -22,6 +22,7 @@ extension UISnapshotCatalogue {
                            chrome: chrome, size: tall,
                            view: { scene in
                                let model = LyricCardFixture.model(scene)
+                               model.formats = [.mp4, .png]
                                model.useSong = true
                                model.show("Copied MP4, PNG", tone: .success)
                                return LyricCardPopoutView(model: model)

@@ -321,7 +321,7 @@ final class LyricLayerFlowTests: XCTestCase {
         model.notFound = false
         model.isLoading = false
         model.lines = lines
-        settings.lyricComposition = .echo
+        settings.lyricComposition = .scattered
         extras.lyricsHidden = false
         var placed: [(LyricLineStack.Item, CGFloat)] = []
         LyricLineStack.recorder = { items, offsets in placed = Array(zip(items, offsets)) }
@@ -390,7 +390,7 @@ final class LyricLayerFlowTests: XCTestCase {
         let line = try XCTUnwrap(lines.first)
         XCTAssertTrue(LyricsFetcher.validWordTiming(line))
         XCTAssertEqual(line.words.map(\.text), ["夕焼け", "の", "帰り道", "を", "歩い", "た"])
-        // One run as written, so Scattered and Echo still set it unbroken...
+        // One run as written, so Scattered still sets it unbroken...
         XCTAssertEqual(LyricRuns.labels(line.words, glue: LyricRuns.glue(line: line, words: line.words)), [line.text])
         // ...while Spoken and Cutout build it word by word. As one
         // rolling word it was one label pressed on at the first syllable

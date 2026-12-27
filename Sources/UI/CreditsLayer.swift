@@ -23,6 +23,11 @@ enum LyricCreditCues {
         var start: Double
         var end: Double
         var words: [LyricsFetcher.Word]
+        /// By the clock of a layout that plays at `tempo` (`LyricTempo`).
+        func paced(_ tempo: Double) -> Cue {
+            guard tempo != 1 else { return self }
+            return Cue(id: id, text: text, start: start * tempo, end: end * tempo, words: words.map { .init(text: $0.text, start: $0.start * tempo, end: $0.end * tempo) })
+        }
     }
 
     /// Time between one credit arriving and the next, and how long each stays.
@@ -75,6 +80,43 @@ enum LyricCreditCues {
     /// 0 while the cue is up, then 0...1 as it leaves.
     static func exitProgress(of cue: Cue, at time: Double) -> Double {
         time <= cue.end ? 0 : Easing.smoothstep((time - cue.end) / fadeOut)
+    }
+}
+
+/// The credits of the songs on screen, worked out once a song. Every lyric
+/// frame used to do it afresh: each name through the word splitter, which for
+/// a Japanese or Chinese one opens a dictionary's files, was a quarter of
+/// the main thread for the whole of such a song (measured 25 Dec 2026).
+@MainActor
+final class LyricCreditMemo {
+    struct Key: Equatable {
+        /// The lyrics (`LyricSceneKey.fingerprint`) and their credit lines.
+        var fingerprint: Int
+        var credits: [LyricsFetcher.Line]
+        var title: String, artist: String
+        var notBefore: Double
+    }
+    struct Credits {
+        var cues: [LyricCreditCues.Cue]
+        var pages: [CreditTitles.Page]
+        static let none = Credits(cues: [], pages: [])
+    }
+    /// The song playing and those leaving after it.
+    private static let kept = 4
+    private var memo: [(key: Key, value: Credits)] = []
+    private(set) var builds = 0
+
+    func credits(in lines: [LyricsFetcher.Line], fingerprint: Int, title: String, artist: String, notBefore: Double) -> Credits {
+        let credits = lines.filter { $0.credit == true }
+        guard !credits.isEmpty else { return .none }
+        let key = Key(fingerprint: fingerprint, credits: credits, title: title, artist: artist, notBefore: notBefore)
+        if let known = memo.first(where: { $0.key == key }) { return known.value }
+        let cues = LyricCreditCues.cues(in: lines, title: title, artist: artist, notBefore: notBefore)
+        let value = Credits(cues: cues, pages: CreditTitles.pages(cues))
+        memo.insert((key, value), at: 0)
+        if memo.count > Self.kept { memo.removeLast() }
+        builds += 1
+        return value
     }
 }
 

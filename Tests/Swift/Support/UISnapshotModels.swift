@@ -147,6 +147,8 @@ final class UISnapshotScene {
     }
 
     func tearDown() {
+        // One for the whole app, and only ever turned on by a case.
+        if WallpaperOnly.shared.isOn { WallpaperOnly.shared.isOn = false; WallpaperOnly.shared.hearsMusic = false }
         defaults.removePersistentDomain(forName: suiteName)
     }
 

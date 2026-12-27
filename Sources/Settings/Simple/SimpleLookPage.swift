@@ -20,6 +20,10 @@ struct SimpleLookPage: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.lookFloatingOptions) private var floatingOverride
     @State private var naming: LookNaming?
+    /// Just the wallpaper (`WallpaperOnly`): backgrounds and their colours, nothing of lyrics.
+    @ObservedObject private var alone = WallpaperOnly.shared
+    /// What is being chosen: only backgrounds with the wallpaper alone.
+    private var shown: LookTab { alone.isOn ? .background : tab }
 
     private var floating: FloatingLyricsOptions { floatingOverride ?? .shared }
 
@@ -61,25 +65,29 @@ struct SimpleLookPage: View {
         GeometryReader { proxy in
             let size = previewDisplay.size, picture = Self.pictureSize(canvas: proxy.size, aspect: size.width / max(1, size.height))
             VStack(spacing: 0) {
-                HStack(spacing: 8) {
-                    SimpleMonitorMenu(floating: floating)
-                    Spacer(minLength: 8)
-                    Button { store.surprise(undoManager: undoManager) } label: { Label("Surprise me", systemImage: "shuffle") }
-                        .buttonStyle(SimpleButtonStyle())
-                        .help("A layout, a background and a font at random. Edit › Undo brings yours back.")
-                    Button { naming = LookNaming(kind: .save, name: LooksSection.defaultName(for: store.currentLook, in: store.looks)) } label: { Label("Save look", systemImage: "plus") }
-                        .buttonStyle(SimpleButtonStyle(main: true))
-                        .help("Keep this layout, background and font as a look of your own")
+                // On two rows where a monitor's name, both kinds of lyrics
+                // and the buttons are too long for one.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { SimpleMonitorMenu(floating: floating); Spacer(minLength: 8); lookButtons }
+                        .frame(height: 30)
+                    VStack(alignment: .leading, spacing: 6) {
+                        SimpleMonitorMenu(floating: floating).frame(height: 30)
+                        HStack(spacing: 8) { lookButtons }.frame(height: 30)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(height: 30)
                 .padding(.top, 14)
                 .padding(.bottom, 12)
-                LookPicture(object: tab.object, select: { tab = LookTab($0) }, previewDisplay: previewDisplay, floating: floating)
+                LookPicture(object: shown.object, select: { if !alone.isOn { tab = LookTab($0) } }, previewDisplay: previewDisplay, floating: floating)
                     .frame(width: picture.width, height: picture.height)
                     .overlay(alignment: .topLeading) { LookStateChip() }
-                CanvasSegments(title: "Choose", selection: $tab, options: LookTab.allCases.map { ($0, $0.title) })
-                    .frame(height: 54)
-                if AutomationStatusBanner.content(for: playing) != nil {
+                if alone.isOn {
+                    WallpaperColourTiles(alone: alone).padding(.vertical, 14)
+                } else {
+                    CanvasSegments(title: "Choose", selection: $tab, options: LookTab.allCases.map { ($0, $0.title) })
+                        .frame(height: 54)
+                }
+                if !alone.isOn, AutomationStatusBanner.content(for: playing) != nil {
                     AutomationStatusBanner().padding(.bottom, 12)
                 }
                 let width = max(1, proxy.size.width - Self.padding * 2 - 8)
@@ -89,7 +97,7 @@ struct SimpleLookPage: View {
                             .frame(width: width, alignment: .leading)
                             .padding(4)
                             .padding(.bottom, 18)
-                            .id(tab)
+                            .id(shown)
                             .transition(.opacity)
                     }
                     .scrollIndicators(.automatic)
@@ -105,9 +113,20 @@ struct SimpleLookPage: View {
         .animation(LunalyrDesign.Motion.animation(LunalyrDesign.Motion.quick, reduceMotion: reduceMotion), value: tab)
     }
 
+    @ViewBuilder private var lookButtons: some View {
+        if !alone.isOn {
+            Button { store.surprise(undoManager: undoManager) } label: { Label("Surprise me", systemImage: "shuffle") }
+                .buttonStyle(SimpleButtonStyle())
+                .help("A layout, a background and a font at random. Edit › Undo brings yours back.")
+            Button { naming = LookNaming(kind: .save, name: LooksSection.defaultName(for: store.currentLook, in: store.looks)) } label: { Label("Save look", systemImage: "plus") }
+                .buttonStyle(SimpleButtonStyle(main: true))
+                .help("Keep this layout, background and font as a look of your own")
+        }
+    }
+
     /// The tile of what is in use, by the id its grid gives it.
     private var chosen: String? {
-        switch tab {
+        switch shown {
         case .ready: return store.current
         case .lyrics: return settings.lyricComposition?.rawValue ?? "mix"
         case .background: return BackgroundChoice.chosen(in: settings).id
@@ -116,7 +135,7 @@ struct SimpleLookPage: View {
     }
 
     @ViewBuilder private func tiles(width: CGFloat) -> some View {
-        switch tab {
+        switch shown {
         case .ready: ReadyLookTiles(width: width, store: store, naming: $naming)
         case .lyrics: SimpleLayoutTiles(width: width)
         case .background: BackgroundTiles(width: width, importer: importer, desktopPicture: previewDisplay.desktopPicture)
@@ -129,7 +148,7 @@ struct SimpleLookPage: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     if let notice = settings.powerSavingNotice { SimplePowerNote(notice: notice, open: { open(.performance) }) }
-                    switch tab {
+                    switch shown {
                     case .ready: ReadyControls()
                     case .lyrics: LyricControls()
                     case .background: BackgroundControls(importer: importer)
@@ -140,11 +159,11 @@ struct SimpleLookPage: View {
                 .padding(.horizontal, 18)
                 .padding(.top, 20)
                 .padding(.bottom, 16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .id(tab)
+                .holdsColumnWidth()
+                .id(shown)
             }
             .scrollIndicators(.never)
-            MoreInAdvanced { open(tab.object.page) }
+            MoreInAdvanced { open(shown.object.page) }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 14)
         }
@@ -235,7 +254,9 @@ struct SimpleMonitorMenu: View {
                     }
                     .pickerStyle(.inline)
                 } label: { ThemedPopUpLabel(styles.sameEverywhere ? Self.every : MonitorBar.name(of: editing, among: screens)) }
-                    .menuStyle(.button).buttonStyle(ThemedPopUpButtonStyle()).menuIndicator(.hidden).fixedSize()
+                    .menuStyle(.button).buttonStyle(ThemedPopUpButtonStyle()).menuIndicator(.hidden)
+                    // (A monitor's long name is cut short before it runs under the settings.)
+                    .fixedSize(horizontal: false, vertical: true)
                     .help("One look for every monitor, or a look of its own for each")
                     .accessibilityLabel("Monitor")
                     .accessibilityValue(styles.sameEverywhere ? Self.every : MonitorBar.name(of: editing, among: screens))
@@ -287,7 +308,7 @@ struct ReadyLookTiles: View {
             SimpleTileGrid(items: looks, width: width) { look, size in
                 ChoiceTile(name: look.name, chosen: store.current == look.id, size: size, radius: 9, nameFont: 12, hint: look.summary,
                            spokenName: store.current == look.id ? store.displayName : look.name, action: { store.apply(look, undoManager: undoManager) }) {
-                    if let layout = look.layout { LayoutPictureTile(composition: layout) } else { MixPicture() }
+                    LookTilePicture(look: look)
                 }
                 .contextMenu {
                     if !look.isBuiltIn {
@@ -332,8 +353,8 @@ private struct SimpleLayoutTiles: View {
     @Model(\.settings) private var settings
     var body: some View {
         SimpleTileGrid(items: LookChoices.layouts.map(Layout.init), width: width) { item, size in
-            ChoiceTile(name: item.layout?.title ?? "A mix", chosen: settings.lyricComposition == item.layout, size: size, radius: 9, nameFont: 12,
-                       hint: item.layout?.detail ?? WorkspaceCopy.automaticLayoutDetail, action: { settings.lyricComposition = item.layout }) {
+            ChoiceTile(name: item.layout?.title ?? "A mix", chosen: settings.lyricComposition == item.layout && (item.layout != nil || settings.takesTurns), size: size, radius: 9, nameFont: 12,
+                       hint: item.layout?.detail ?? WorkspaceCopy.automaticLayoutDetail, action: { settings.layoutChoice = item.layout }) {
                 if let layout = item.layout { LayoutPictureTile(composition: layout) } else { MixPicture() }
             }
         }
@@ -403,7 +424,7 @@ enum SceneStill {
     }
 }
 
-private struct ScenePicture: View {
+struct ScenePicture: View {
     let scene: WallpaperScene
     private static let mixed: [ShaderStyle] = [.lightTrails, .jellyfish, .blocks, .nebula]
     var body: some View {
@@ -428,8 +449,17 @@ private struct BackgroundTiles: View {
     @Model(\.settings) private var settings
     @Model(\.nowPlaying) private var playing
     @State private var palette = ArtworkPalette.neutral
+    @ObservedObject private var alone = WallpaperOnly.shared
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        if alone.isOn {
+            // Nothing here needs a song.
+            VStack(alignment: .leading, spacing: 16) { grid(BackgroundChoice.aloneScenes); grid(BackgroundChoice.alonePlain) }
+                .accessibilityElement(children: .contain).accessibilityLabel("Background")
+        } else { all }
+    }
+
+    private var all: some View {
         VStack(alignment: .leading, spacing: 16) {
             grid(BackgroundChoice.plain)
             Text("Moves with the music").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.studio(.ink)).accessibilityAddTraits(.isHeader)
@@ -443,8 +473,9 @@ private struct BackgroundTiles: View {
 
     private func grid(_ choices: [BackgroundChoice]) -> some View {
         SimpleTileGrid(items: choices, width: width) { choice, size in
-            ChoiceTile(name: choice.title, chosen: choice.isChosen(in: settings), size: size, radius: 9, nameFont: 12, hint: choice.detail, action: { choose(choice) }) {
+            ChoiceTile(name: alone.isOn ? choice.aloneTitle : choice.title, chosen: choice.isChosen(in: settings), size: size, radius: 9, nameFont: 12, hint: choice.detail, action: { choose(choice) }) {
                 switch choice {
+                case .mode(.colourOnly) where alone.isOn: WallpaperColourSwatch(colours: alone.colours)
                 case .mode(let mode):
                     WallpaperTypePicture(mode: mode, palette: playing.current == nil ? ChoicePalette.sample : palette, cover: playing.currentTrackArtwork, desktopPicture: desktopPicture)
                 case .scene(let scene): ScenePicture(scene: scene)
@@ -511,7 +542,7 @@ private struct ReadyControls: View {
 
     var body: some View {
         ControlsTitle("Change this look", first: true)
-        ChoiceMenu("Layout", selection: $s.lyricComposition, selectedTitle: { $0?.title ?? "A mix" }) {
+        ChoiceMenu("Layout", selection: $s.layoutChoice, selectedTitle: { $0?.title ?? LyricMix.title(s.lyricMix) ?? "A mix" }) {
             Text("A mix").tag(LyricComposition?.none)
             LyricCompositionOptions()
         }
@@ -529,8 +560,8 @@ private struct ReadyControls: View {
         SizeSlider()
         DarknessSlider()
         KeepLook()
-        Toggle("New look every song", isOn: Binding(get: { s.lyricComposition == nil && s.backgroundMode == .auto && rotates }, set: { on in
-            if on { s.lyricComposition = nil; s.backgroundMode = .auto; rotates = true } else {
+        Toggle("New look every song", isOn: Binding(get: { s.takesTurns && s.backgroundMode == .auto && rotates }, set: { on in
+            if on { s.layoutChoice = nil; s.backgroundMode = .auto; rotates = true } else {
                 // What shows now stays.
                 s.lyricComposition = ShowingLayout.shared.layout(for: LyricStyles.shared.editingSlot) ?? .scattered
                 s.scene = .perSong
@@ -580,8 +611,6 @@ private struct LyricControls: View {
     @AppStorage(LyricLayoutRotation.enabledKey) private var rotates = true
     @AppStorage(BackingVocals.settingKey) private var backing = true
     @AppStorage(LyricCreditCues.settingKey) private var credits = true
-    @AppStorage(OpeningTitle.settingKey) private var showsTitle = true
-    @AppStorage(OpeningTitle.alwaysKey) private var keepsTitle = ShippedDefaults.openingTitleAlways
 
     var body: some View {
         let style = wordStyle(s)
@@ -600,19 +629,31 @@ private struct LyricControls: View {
         if s.lyricComposition == .textMessages {
             Toggle("Picture cards", isOn: $s.messageCards).help("Lines about a place, the rain or a call arrive with a picture")
         }
-        if s.lyricComposition == .echo {
-            ValueSlider("Repeats", value: $s.echoStrength, in: 0...1.8, step: 0.01, format: SettingsFormat.percent)
-        }
         RememberedStyleNote(aspect: .layout)
+        SongTitleControls()
         ControlsTitle("Shown with the lyrics")
-        ChoiceMenu("Song title", selection: Binding(get: { SongTitleShowing(shows: showsTitle, keeps: keepsTitle) }, set: { choice in
-            showsTitle = choice != .off; if choice != .off { keepsTitle = choice == .wholeSong }
-        }), selectedTitle: \.title) { ForEach(SongTitleShowing.allCases) { Text($0.title).tag($0) } }
         Toggle("Backing vocals", isOn: $backing)
         Toggle("Credits", isOn: $credits)
-        Toggle("New layout every song", isOn: Binding(get: { s.lyricComposition == nil && rotates }, set: { on in
-            if on { s.lyricComposition = nil; rotates = true } else { s.lyricComposition = ShowingLayout.shared.layout(for: LyricStyles.shared.editingSlot) ?? .scattered }
+        Toggle("New layout every song", isOn: Binding(get: { s.takesTurns && rotates }, set: { on in
+            if on { s.layoutChoice = nil; rotates = true } else { s.lyricComposition = ShowingLayout.shared.layout(for: LyricStyles.shared.editingSlot) ?? .scattered }
         }))
+    }
+}
+
+/// The song's title: whether it shows, and which card, on the monitor being edited.
+@MainActor
+struct SongTitleControls: View {
+    var first = false
+    @AppStorage(OpeningTitle.settingKey) private var showsTitle = true
+    @AppStorage(OpeningTitle.alwaysKey) private var keepsTitle = ShippedDefaults.openingTitleAlways
+
+    var body: some View {
+        ControlsTitle("Song title", first: first)
+        Picker("Show it", selection: Binding(get: { SongTitleShowing(shows: showsTitle, keeps: keepsTitle) }, set: { choice in
+            showsTitle = choice != .off; if choice != .off { keepsTitle = choice == .wholeSong }
+        })) { ForEach(SongTitleShowing.allCases) { Text($0.title).tag($0) } }
+            .pickerStyle(.segmented).labelsHidden().accessibilityLabel("Song title")
+        if showsTitle { TitleCardPicker() }
     }
 }
 
@@ -623,10 +664,11 @@ private struct BackgroundControls: View {
     @Model(\.settings) private var s
     @Environment(\.lunalyrModels) private var models
     @ObservedObject private var video = MusicVideoController.shared
+    @ObservedObject private var alone = WallpaperOnly.shared
 
     var body: some View {
         let choice = BackgroundChoice.chosen(in: s)
-        ControlsTitle(choice.title, first: true)
+        ControlsTitle(alone.isOn ? choice.aloneTitle : choice.title, first: true)
         InspectorCaption(choice.detail).environment(\.captionFollowsControl, false)
         switch s.backgroundMode {
         case .musicVideo:
@@ -639,19 +681,29 @@ private struct BackgroundControls: View {
         case .custom:
             Button(importer.importing ? "Importing…" : "Choose another…") { importer.choose(into: s) }.buttonStyle(SimpleButtonStyle()).disabled(importer.importing)
             InspectorCaption(WorkspaceCopy.importedFileLabel(name: s.customWallpaperName, path: s.customWallpaperPath))
-        case .colourOnly:
+        case .colourOnly where !alone.isOn:
             Toggle("Blend the album’s colours", isOn: $s.albumGradientWallpaper)
         default: EmptyView()
         }
         if let message = importer.message { WarningCaption(message) }
-        DarknessSlider()
+        // (It is there for the lyrics.)
+        if !alone.isOn { DarknessSlider() }
         if s.backgroundMode != .custom, s.backgroundMode != .musicVideo, s.backgroundMode != .desktop {
             ValueSlider("Speed", value: $s.effectSpeed, in: 0.2...2, step: 0.05, format: SettingsFormat.multiplier)
             ValueSlider("Colour", value: $s.vividness, in: 0.4...1.8, step: 0.01, format: SettingsFormat.percent)
         }
-        ControlsTitle("Animated covers")
-        Toggle("Use them when there are any", isOn: $s.useMotionArtwork).help("Some albums on Apple Music have a moving cover")
-        if AudioCaptureGate.visualiserChosen(s.backgroundMode, fallback: s.musicVideoFallback) {
+        if alone.isOn {
+            ControlsTitle("Moves with the music")
+            Toggle("Listen to my Mac’s sound", isOn: Binding(get: { alone.hearsMusic }, set: { $0 ? models.resolved.audio.start() : models.resolved.audio.stop() }))
+                .help("macOS asks once. Nothing is recorded or sent.")
+            if alone.hearsMusic { AudioCaptureStatus() }
+        } else {
+        ControlsTitle("Start each song with")
+        IntroductionPicker(titled: false)
+        ControlsTitle("Album cover")
+        Toggle("Use moving covers", isOn: $s.useMotionArtwork).help("Some albums on Apple Music have a moving cover")
+        }
+        if !alone.isOn, AudioCaptureGate.visualiserChosen(s.backgroundMode, fallback: s.musicVideoFallback) {
             ControlsTitle("Moves with the music")
             Toggle("Listen to my Mac’s sound", isOn: Binding(get: { s.audioReactiveEnabled }, set: { $0 ? models.resolved.audio.start() : models.resolved.audio.stop() }))
                 .help("macOS asks once. Nothing is recorded or sent.")
@@ -683,5 +735,25 @@ private struct TextControls: View {
         Toggle("Shadow when it’s needed", isOn: $desktop.automaticTextBacking).help("A soft shadow behind the words on light backgrounds")
         Toggle("Shade under the menu bar", isOn: $desktop.shadesMenuBar)
         DarknessSlider()
+    }
+}
+
+/// The colours of a wallpaper with no album to take them from.
+@MainActor
+private struct WallpaperColourTiles: View {
+    @ObservedObject var alone: WallpaperOnly
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(alignment: .top, spacing: 12) {
+                ForEach(WallpaperColours.allCases) { colours in
+                    ChoiceTile(name: colours.title, chosen: alone.colours == colours, size: CGSize(width: 82, height: 42), radius: 8, nameFont: 11, action: { alone.colours = colours }) {
+                        WallpaperColourSwatch(colours: colours)
+                    }
+                }
+            }
+            .padding(4)
+        }
+        .scrollIndicators(.never)
+        .accessibilityElement(children: .contain).accessibilityLabel("Colours")
     }
 }

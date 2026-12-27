@@ -97,7 +97,7 @@ final class LetterEntranceTests: XCTestCase {
         for entrance in [WordArrival.lift, .domino, .orbit, .drop, .slots, .elastic] {
             s.wordArrivalByStyle["scattered"] = entrance.rawValue
             func brightest(_ time: Double) throws -> [Int] {
-                let view = LyricLineView(words: words, time: time, stageSize: CGSize(width: 900, height: 300), baseSize: 60, mood: .neutral, composition: .scattered, seed: 3, presence: 1,
+                let view = LyricLineView(words: words, time: time, stageSize: CGSize(width: 900, height: 300), baseSize: 60, mood: .neutral, composition: .scattered, seed: 3,
                                          glue: words.indices.map { $0 > 0 }).frame(width: 900, height: 300).background(.black)
                 let image = try XCTUnwrap(ImageRenderer(content: view).cgImage), rep = NSBitmapImageRep(cgImage: image)
                 var most = [Int](repeating: 0, count: 9)

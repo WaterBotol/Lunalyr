@@ -169,8 +169,12 @@ actor OriginalTitles {
     /// 2% (answers stored before, "none" among them, are asked again).
     /// v3: the album counts. An artist can have the original and its English
     /// version under one listed title and nearly one length, on two albums.
-    static func key(_ query: LyricQuery) -> String {
-        ["v3", LyricQuery.normalize(query.title), LyricQuery.normalize(query.artist),
+    /// v4: an album with another number in Japan is searched for there. A
+    /// title found under v3 still stands; "none" is asked again
+    /// (`asksAgain`).
+    static func key(_ query: LyricQuery) -> String { key("v4", query) }
+    private static func key(_ version: String, _ query: LyricQuery) -> String {
+        [version, LyricQuery.normalize(query.title), LyricQuery.normalize(query.artist),
          LyricQuery.normalize(query.album ?? ""), String(Int(query.duration.rounded()))]
             .joined(separator: "|")
     }
@@ -186,7 +190,7 @@ actor OriginalTitles {
             return nil
         }
         let key = Self.key(query)
-        if let entry = load()[key], clock().timeIntervalSince(entry.storedAt) < Self.lifetime {
+        if let entry = kept(query) {
             LyricTrace.note("original title from its cache: " + (entry.found.map { "“\($0.title)”" } ?? "none"))
             return entry.found
         }
@@ -201,6 +205,22 @@ actor OriginalTitles {
         return found
     }
 
+    /// The answer in hand for a song, if any.
+    private func kept(_ query: LyricQuery) -> Entry? {
+        let all = load()
+        func fresh(_ entry: Entry?) -> Entry? { entry.flatMap { clock().timeIntervalSince($0.storedAt) < Self.lifetime ? $0 : nil } }
+        if let entry = fresh(all[Self.key(query)]) { return entry }
+        return fresh(all[Self.key("v3", query)]).flatMap { $0.found == nil ? nil : $0 }
+    }
+
+    /// Whether the song was once said to have no other title, before Japan
+    /// was searched for it: lyrics chosen on that word are looked up again.
+    func asksAgain(_ query: LyricQuery) -> Bool {
+        let all = load()
+        guard all[Self.key(query)] == nil, let old = all[Self.key("v3", query)] else { return false }
+        return old.found == nil
+    }
+
     /// Nil when a request failed; `.some(nil)` when the song has no other title.
     private func request(_ query: LyricQuery) async -> Found?? {
         let window = Int(Self.tolerance(query.duration).rounded())
@@ -212,17 +232,23 @@ actor OriginalTitles {
                 if let match = Self.match(listed, query: query), let id = match.trackId {
                     guard let local = await fetch("lookup", ["id": String(id), "country": Self.original.country,
                                                               "lang": Self.original.language]) else { return nil }
-                    let name = Self.originalName(local.first { $0.trackId == id }, query: query)
-                    var found = "the same, or not native script"
-                    if let name { found = "“\(name.title)”" }
-                    LyricTrace.note("iTunes JP name for “\(match.trackName ?? "")”: \(found)")
-                    return .some(name)
+                    if let there = local.first(where: { $0.trackId == id }) {
+                        let name = Self.originalName(there, query: query)
+                        var found = "the same, or not native script"
+                        if let name { found = "“\(name.title)”" }
+                        LyricTrace.note("iTunes JP name for “\(match.trackName ?? "")”: \(found)")
+                        return .some(name)
+                    }
+                    // An album can have another number in each country (THE
+                    // BOOK 2 has): Japan is searched for the song instead.
+                    LyricTrace.note("iTunes JP: “\(match.trackName ?? "")” is not sold under this number there")
+                } else {
+                    if let found = Self.nativeMatch(listed, query: query) {
+                        LyricTrace.note("iTunes \(storefront): the song is listed as “\(found.title)”")
+                        return .some(found)
+                    }
+                    LyricTrace.note("iTunes \(storefront): no catalogue entry with this title, artist and length (±\(window) s)")
                 }
-                if let found = Self.nativeMatch(listed, query: query) {
-                    LyricTrace.note("iTunes \(storefront): the song is listed as “\(found.title)”")
-                    return .some(found)
-                }
-                LyricTrace.note("iTunes \(storefront): no catalogue entry with this title, artist and length (±\(window) s)")
             } else {
                 failed = true
             }
@@ -232,6 +258,13 @@ actor OriginalTitles {
         guard let local = await fetch("search", ["term": query.title, "entity": "song", "country": Self.original.country,
                                                  "lang": Self.original.language, "limit": "25"]) else { return nil }
         LyricTrace.results("iTunes \(Self.original.country) search", returned: local.count, read: local.count)
+        // The playing album's own entry says it for certain: an English
+        // version there keeps its English name.
+        if let there = Self.albumMatch(local, query: query) {
+            let name = Self.originalName(there, query: query)
+            LyricTrace.note("iTunes JP: on this album the song is “\(there.trackName ?? "")”")
+            return .some(name)
+        }
         if let found = Self.nativeMatch(local, query: query) {
             LyricTrace.note("iTunes JP: the song is listed as “\(found.title)”")
             return .some(found)
@@ -265,6 +298,19 @@ actor OriginalTitles {
             let here = onAlbum($0, query), there = onAlbum($1, query)
             return here == there ? distance($0, query) < distance($1, query) : here
         }
+    }
+
+    /// The artist's song on the playing album, under any name, of the
+    /// playing version and length; nil when none is listed, or more than one
+    /// could be it.
+    static func albumMatch(_ results: [Song], query: LyricQuery) -> Song? {
+        let wanted = VersionTags.tags(query.title)
+        let there = results.filter { song in
+            guard let name = song.trackName, let millis = song.trackTimeMillis, millis > 0, onAlbum(song, query) else { return false }
+            return ArtworkProvider.artistMatches(song.artistName, wanted: query.artist) && VersionTags.tags(name) == wanted
+                && abs(Double(millis) / 1000 - query.duration) <= tolerance(query.duration)
+        }
+        return there.count == 1 ? there[0] : nil
     }
 
     private static func onAlbum(_ song: Song, _ query: LyricQuery) -> Bool {

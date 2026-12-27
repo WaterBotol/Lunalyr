@@ -14,8 +14,6 @@ final class NativeGroupingTests: XCTestCase {
         timed(text.filter { !$0.isWhitespace }.map(String.init))
     }
 
-    // MARK: Mosaic's letter-by-letter setting
-
     // MARK: Stage runs cut only between words
 
     private func stageRuns(_ text: String) -> [String] {
@@ -117,7 +115,7 @@ final class NativeGroupingTests: XCTestCase {
         XCTAssertEqual(phrasing.phrases.first?.focal, 1)
     }
 
-    // MARK: Scattered and Echo part a long run
+    // MARK: Scattered parts a long run
 
     func testOnlyALongUnspacedRunIsParted() {
         let short = characters("君の名は")
@@ -130,10 +128,9 @@ final class NativeGroupingTests: XCTestCase {
         XCTAssertEqual(LyricRuns.labels(long, glue: parted), ["窓辺に", "座って", "海を", "見ていた"])
     }
 
-    func testScatteredAndEchoPartLongRunsOnly() {
+    func testOnlyScatteredPartsLongRuns() {
         XCTAssertEqual(LyricLayer.GlueParting(.scattered), .longRuns)
-        XCTAssertEqual(LyricLayer.GlueParting(.echo), .longRuns)
-        for composition in [LyricComposition.spoken, .cutout, .hinge, .portal, .mosaic, .torque, .fable] {
+        for composition in [LyricComposition.spoken, .cutout, .hinge, .torque, .road, .carousel] {
             XCTAssertEqual(LyricLayer.GlueParting(composition), LyricLayer.GlueParting.none, composition.rawValue)
         }
     }

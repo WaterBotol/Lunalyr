@@ -129,6 +129,33 @@ final class MenuBarCoverTests: XCTestCase {
         XCTAssertEqual(shade([lyrics], own: [74]), [122, 94], "the player's panel, mostly empty")
     }
 
+    /// The wallpaper may go over macOS's shade only where nothing of the
+    /// user's lies on the desktop.
+    func testTheWallpaperIsLiftedOnlyOverAnEmptyDesktop() throws {
+        let over = levels.icons + 1
+        func clear(_ more: [DesktopWindowRecord], covers: Bool = true) throws -> [Bool] {
+            let read = MenuBarCover.readings([main, notched], windows: desktop + more, ownWindows: [11, 12], coversShade: covers)
+            return [try XCTUnwrap(read[1]).clear, try XCTUnwrap(read[2]).clear]
+        }
+        let shade = window(70, over, CGRect(x: main.frame.minX, y: main.frame.minY, width: main.frame.width, height: 122))
+        XCTAssertEqual(try clear([shade]), [true, true], "the shade itself doesn't stand in the way")
+        XCTAssertEqual(try clear([shade], covers: false), [false, false], "the desktop's icons are showing")
+        XCTAssertEqual(try clear([window(72, over, CGRect(x: 0, y: 0, width: 28, height: 28))]), [true, true], "a rounded corner")
+        XCTAssertEqual(try clear([window(73, over, CGRect(x: 40, y: 900, width: 170, height: 170))]), [false, true], "a widget, wherever it is")
+        XCTAssertEqual(try clear([window(74, over, main.frame)]), [false, true], "a sheet that may hold widgets")
+        XCTAssertEqual(try clear([window(75, levels.normal, CGRect(x: 2550, y: 200, width: 900, height: 700))]), [false, false], "Show Desktop has pushed it to the edge")
+        XCTAssertEqual(try clear([window(75, levels.normal, CGRect(x: 9000, y: 200, width: 900, height: 700))]), [true, true], "kept far away by its app")
+        let empty = MenuBarCover.Reading(bare: true, barHeight: 30, clear: true), icons = MenuBarCover.Reading(bare: true, barHeight: 30)
+        XCTAssertTrue(MenuBarCover.lifts(empty, finderInFront: false, iconsOff: false))
+        XCTAssertFalse(MenuBarCover.lifts(empty, finderInFront: true, iconsOff: false), "a click on the desktop has brought the icons back")
+        XCTAssertTrue(MenuBarCover.lifts(empty, finderInFront: true, iconsOff: true), "there are none to bring back")
+        XCTAssertFalse(MenuBarCover.lifts(icons, finderInFront: false, iconsOff: false))
+        XCTAssertGreaterThan(DesktopWallpaperController.liftedLevel.rawValue, over)
+        XCTAssertGreaterThan(DesktopWallpaperController.controlsLevel.rawValue, DesktopWallpaperController.liftedLevel.rawValue)
+        XCTAssertLessThan(DesktopWallpaperController.controlsLevel.rawValue, levels.normal)
+        XCTAssertLessThan(DesktopWallpaperController.wallpaperLevel.rawValue, levels.icons)
+    }
+
     func testTheStripsFrame() {
         let screen = CGRect(x: -1728, y: -448, width: 1728, height: 1117)
         let strip = MenuBarCover.frame(on: screen, barHeight: 33, tail: 28)
@@ -293,6 +320,42 @@ final class MenuBarCoverTests: XCTestCase {
         XCTAssertFalse(state.dropsShade(on: 2))
     }
 
+    /// What lies over that shade hides whatever is drawn so high: no layout
+    /// but those that say so draws there, at its largest, on either screen.
+    @MainActor
+    func testOnlyLayoutsThatSaySoDrawBesideTheMenuBar() throws {
+        let line = "and every little window on the river road is burning slowly like a paper lantern".split(separator: " ")
+        let step = 4.4 / Double(line.count)
+        let words = line.enumerated().map { LyricsFetcher.Word(text: String($1), start: 1 + Double($0) * step, end: 1 + Double($0) * step + step * 0.9) }
+        for (screen, shade) in [(CGSize(width: 1728, height: 1117), 94), (CGSize(width: 2560, height: 1440), 122)] {
+            // (Spill's words fall in from above the picture, and so from behind the strip.)
+            for layout in LyricComposition.allCases + LyricComposition.welded.sorted(by: { $0.rawValue < $1.rawValue }) where !layout.reachesTop && ![.book, .spill].contains(layout) {
+                for time in [1.1, 2.4, 5.2] {
+                    // (The stage and the sizes `LyricLayer` gives them, the size slider at its top.)
+                    let metrics = LyricViewportMetrics(size: screen)
+                    let view = LyricLineView(words: words, time: time, stageSize: metrics.stageSize, baseSize: metrics.baseSize * (layout.fillsStage ? 1.2 : 1),
+                                             mood: .neutral, composition: layout, seed: 8, lineEnd: 5.6, exitStart: 5.8,
+                                             glue: [Bool](repeating: false, count: words.count))
+                        .modifier(FittedLyricStage(available: metrics.stageSize, userScale: layout.fillsStage ? 1 : 1.5, neutral: layout.fillsStage ? 1 : 0.75))
+                        .frame(width: screen.width, height: screen.height).clipped()
+                        .environment(\.colorScheme, .dark).environment(\.lyricInk, LyricInk())
+                        // (How far the picture goes on past the stage, as `LyricLayer` tells it. A painted ground is meant to be up there.)
+                        .environment(\.lyricStageReach, layout.paintsGround ? .zero : CGSize(width: (screen.width - metrics.stageSize.width) / 2, height: (screen.height - metrics.stageSize.height) / 2))
+                    let renderer = ImageRenderer(content: view)
+                    renderer.scale = 0.25
+                    let image = try XCTUnwrap(renderer.cgImage), rows = shade / 4
+                    let top = try XCTUnwrap(CGContext(data: nil, width: image.width, height: rows, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                                                      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                    top.draw(image, in: CGRect(x: 0, y: rows - image.height, width: image.width, height: image.height))
+                    let bytes = try XCTUnwrap(top.data).bindMemory(to: UInt8.self, capacity: image.width * 4 * rows)
+                    let strongest = (0..<(image.width * rows)).map { bytes[$0 * 4 + 3] }.max() ?? 0
+                    XCTAssertLessThan(strongest, 26, "\(layout) at \(time) on \(Int(screen.width))")
+                }
+            }
+        }
+        XCTAssertEqual(LyricComposition.allCases.filter(\.reachesTop), [.textMessages])
+    }
+
     /// Whatever the tail, the strip's window is the same: solid over the
     /// menu bar, gone by the tail's end, and with no step a screen shows.
     @MainActor
@@ -307,14 +370,19 @@ final class MenuBarCoverTests: XCTestCase {
             let mask = try XCTUnwrap(view.layer?.mask as? CAGradientLayer)
             XCTAssertEqual(mask.frame.maxY, height, accuracy: 0.001, "at the top of the screen")
             XCTAssertEqual(mask.frame.height, bar + tail, accuracy: 0.001)
-            // As deep as the system's shade with a Book page on it; other
-            // wallpapers' lyrics can be up there, and black is no picture.
+            // As deep as the system's shade with a Book page on it, not
+            // where lyrics can be up there, and black is no picture.
             view.shade = 94
             view.layoutSubtreeIfNeeded()
             XCTAssertEqual(mask.frame.height, bar + tail, accuracy: 0.001)
             view.showPage(AnyView(Color.white))
             XCTAssertEqual(mask.frame.height, tail == MenuBarCoverMotion.tail ? 94 + tail : bar + tail, accuracy: 0.001)
             view.showPage(nil)
+            XCTAssertEqual(mask.frame.height, bar + tail, accuracy: 0.001)
+            // And with nothing else drawn so high; never the black.
+            view.show(AnyView(Color.black), tail: tail, deep: true)
+            XCTAssertEqual(mask.frame.height, tail == MenuBarCoverMotion.tail ? 94 + tail : bar + tail, accuracy: 0.001)
+            view.show(AnyView(Color.black), tail: tail, deep: false)
             XCTAssertEqual(mask.frame.height, bar + tail, accuracy: 0.001)
             view.shade = 0
             view.layoutSubtreeIfNeeded()
@@ -453,6 +521,10 @@ final class MenuBarCoverTests: XCTestCase {
         // A picture is handed to the strip in a task.
         let settled = Date().addingTimeInterval(0.3)
         while Date() < settled { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        // As it is now: the wallpaper has moved on meanwhile.
+        let hosting = try XCTUnwrap(cover.contentView as? NSHostingView<AnyView>)
+        hosting.rootView = try XCTUnwrap(strip).content
+        hosting.layoutSubtreeIfNeeded()
         let whole = try picture(wallpaper), top = try picture(cover)
         XCTAssertEqual(whole.pixelsWide, top.pixelsWide)
         let scale = whole.pixelsHigh / 400
@@ -578,7 +650,7 @@ final class MenuBarCoverTests: XCTestCase {
         XCTAssertLessThan(Double(off) / Double(seen), 0.03, "\(off) of \(seen) points differ")
         XCTAssertLessThan(darkest, 0.6, "with its type")
         // Another layout: the page goes, and the strip with it.
-        settings.lyricComposition = .echo
+        settings.lyricComposition = .scattered
         settle(1.5)
         XCTAssertNil(page)
     }
@@ -607,19 +679,19 @@ final class MenuBarCoverTests: XCTestCase {
     }
 
     @MainActor
-    func testTheSwitchIsOffByDefaultAndTheAppsOwn() throws {
+    func testTheSwitchIsOnByDefaultAndTheAppsOwn() throws {
         let name = "LunalyrTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         let options = DesktopOptions(defaults: defaults)
-        XCTAssertFalse(options.hidesMenuBar)
-        options.hidesMenuBar = true
-        XCTAssertTrue(DesktopOptions(defaults: defaults).hidesMenuBar)
+        XCTAssertTrue(options.hidesMenuBar)
+        options.hidesMenuBar = false
+        XCTAssertFalse(DesktopOptions(defaults: defaults).hidesMenuBar)
         XCTAssertFalse(DesktopOptions.lookKeys.contains(DesktopOptions.Keys.hidesMenuBar), "no monitor keeps it for itself")
         let otherName = name + ".other"
         let other = DesktopOptions(defaults: try XCTUnwrap(UserDefaults(suiteName: otherName)))
         defer { UserDefaults().removePersistentDomain(forName: otherName) }
         other.follow(appOptionsOf: options)
-        XCTAssertTrue(other.hidesMenuBar)
+        XCTAssertFalse(other.hidesMenuBar)
     }
 }

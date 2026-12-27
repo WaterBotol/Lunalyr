@@ -1,7 +1,7 @@
 import XCTest
 @testable import VersoCustom
 
-/// Layouts merged into another (`RetiredLayouts`): a preferences domain
+/// Layouts merged into another or taken out (`RetiredLayouts`): a preferences domain
 /// from before the cut, naming the cut layout everywhere it can be stored,
 /// lands on the layout it became, with nothing else changed on screen.
 @MainActor
@@ -26,6 +26,13 @@ final class LayoutCutMigrationTests: XCTestCase {
         XCTAssertEqual(LyricComposition.saved("cascade"), .spoken)
         XCTAssertEqual(LyricComposition.saved("constellation"), .scattered)
         XCTAssertEqual(LyricComposition.saved("constellationEditorial"), .scattered)
+        XCTAssertEqual(LyricComposition.saved("echo"), .scattered)
+        XCTAssertEqual(LyricComposition.saved("portal"), .carousel)
+        XCTAssertEqual(LyricComposition.saved("mosaic"), .cutout)
+        XCTAssertEqual(LyricComposition.saved("fable"), .spoken)
+        XCTAssertEqual(LyricComposition.saved("hold"), .swell)
+        XCTAssertEqual(LyricComposition.saved("pleat"), .shear)
+        XCTAssertEqual(LyricComposition.saved("vantage"), .dive)
     }
 
     func testNoPickerOrBuiltInNamesACutLayout() {
@@ -36,10 +43,12 @@ final class LayoutCutMigrationTests: XCTestCase {
         for cut in RetiredLayouts.merged {
             XCTAssertNil(ShippedDefaults.rotateLayoutCounts[cut.name], cut.name)
             XCTAssertNil(ShippedDefaults.wordArrivalByStyle[cut.name], cut.name)
+            XCTAssertNil(ShippedDefaults.wordRevealByStyle[cut.name], cut.name)
+            XCTAssertNil(ShippedDefaults.nextWordPreviewByStyle[cut.name], cut.name)
         }
         XCTAssertEqual(Look.builtIns.first { $0.id == "builtin.nightDrive" }?.layout, .spoken)
         XCTAssertEqual(Look.builtIns.first { $0.id == "builtin.starChart" }?.layout, .scattered)
-        XCTAssertTrue(LayoutChoices.featured.allSatisfy { LyricComposition.allCases.contains($0) })
+        XCTAssertEqual(Look.builtIns.first { $0.id == "builtin.collage" }?.layout, .cutout)
     }
 
     // MARK: Every place at once
@@ -136,7 +145,7 @@ final class LayoutCutMigrationTests: XCTestCase {
         // Constellation's.
         XCTAssertEqual(ShippedDefaults.rotateLayoutCounts["spoken"], 3)
         XCTAssertEqual(ShippedDefaults.rotateLayoutCounts["scattered"], 2)
-        XCTAssertEqual(ShippedDefaults.rotateLayoutCounts.values.reduce(0, +), 11, "as many songs per round as before")
+        XCTAssertEqual(ShippedDefaults.rotateLayoutCounts.values.reduce(0, +), 9, "Fable's two went with it")
     }
 
     /// Both cuts at once, as an install from before them gets them.
@@ -146,12 +155,12 @@ final class LayoutCutMigrationTests: XCTestCase {
         LayoutCutMigration.run(d)
         XCTAssertEqual(d.dictionary(forKey: LyricLayoutRotation.countsKey) as? [String: Int], ["spoken": 2, "scattered": 2])
         let rotation = LyricLayoutRotation(defaults: d)
-        XCTAssertEqual(rotation.sequence.count, 11, "eleven songs a round, as before")
+        XCTAssertEqual(rotation.sequence.count, 7, "the four taken out since take their songs with them")
         let e = defaults("BothCountsExplicit")
         e.set(["cascade": 1, "spoken": 2, "constellation": 2, "scattered": 0, "echo": 0], forKey: LyricLayoutRotation.countsKey)
         LayoutCutMigration.run(e)
         XCTAssertEqual(e.dictionary(forKey: LyricLayoutRotation.countsKey) as? [String: Int],
-                       ["spoken": 3, "scattered": 2, "echo": 0])
+                       ["spoken": 3, "scattered": 2])
     }
 
     /// An old domain that names Constellation everywhere, with its own
@@ -175,7 +184,7 @@ final class LayoutCutMigrationTests: XCTestCase {
         let looks = [#"{"id":"s","name":"Stars","wallpaper":"pattern","layout":"constellation","typeface":"serif","entrance":"automatic","highlight":"album"}"#]
         d.set(Data(("[" + looks.joined(separator: ",") + "]").utf8), forKey: LookStore.Keys.saved)
 
-        XCTAssertEqual(LayoutCutMigration.run(d), ["cascade", "constellation"])
+        XCTAssertEqual(LayoutCutMigration.run(d), ["cascade", "constellation", "echo", "portal", "mosaic", "fable", "hold", "pleat", "vantage"])
 
         XCTAssertEqual(d.string(forKey: "lyricComposition"), "scattered")
         XCTAssertEqual(d.string(forKey: BackingVocals.styleKey), "scattered")
@@ -207,6 +216,109 @@ final class LayoutCutMigrationTests: XCTestCase {
         let saved = try JSONDecoder().decode([StoredLook].self, from: try XCTUnwrap(d.data(forKey: LookStore.Keys.saved)))
         XCTAssertEqual(saved.first?.layout, "scattered")
         XCTAssertEqual(saved.first?.entrance, "orbit")
+    }
+
+    // MARK: The four taken out (26 Dec 2026)
+
+    /// 2.5.0's preferences, each of the four chosen somewhere, on an install
+    /// that has had the earlier cuts.
+    func testAnOldDomainWithTheFourEverywhereLandsOnTheirHeirs() throws {
+        let d = defaults("Four")
+        d.set(["cascade", "constellation"], forKey: LayoutCutMigration.doneKey)
+        d.set("echo", forKey: "lyricComposition")
+        d.set("portal", forKey: BackingVocals.styleKey)
+        d.set(0.4, forKey: "echoStrength")
+        d.set(["echo": "automatic", "scattered": "mix", "mosaic": "cutoutHighlight"], forKey: "custom.wordArrivalByStyle")
+        d.set(["echo": false, "scattered": true], forKey: "custom.wordRevealByStyle")
+        d.set(["echo": false, "scattered": true, "portal": true], forKey: "custom.nextWordPreviewByStyle")
+        d.set(["lyricComposition": "portal", "lyricScale": 1.0, "echoStrength": 1.2, "custom.wordArrivalByStyle": ["portal": "pop", "carousel": "fade"]],
+              forKey: LyricStyleProfiles.storeKey(.floating))
+        // Nothing but the layout: it read the shipped choices.
+        d.set(["lyricComposition": "mosaic"], forKey: LyricStyleProfiles.storeKey(.desktop))
+        d.set(["lyricComposition": "fable", "custom.wordArrivalByStyle": ["torque": "mix"]], forKey: "custom.look.\(Self.display).desktop")
+        d.set(["lyricComposition": "portal", "custom.wordArrivalByStyle": ["torque": "mix"]], forKey: "custom.look.\(Self.display).floating")
+        d.set(["cutout": 1, "spoken": 3, "torque": 0, "portal": 5, "hinge": 1, "scattered": 2, "fable": 2, "echo": 1, "road": 0, "carousel": 0],
+              forKey: LyricLayoutRotation.countsKey)
+        d.set("fable", forKey: LunalyrExtras.Keys.lyricCardComposition)
+        let names = [("echo", "automatic"), ("portal", "automatic"), ("mosaic", "domino"), ("fable", "automatic"), ("hinge", "automatic")]
+        let looks = names.map { #"{"id":"\#($0.0)","name":"\#($0.0)","wallpaper":"auto","layout":"\#($0.0)","typeface":"manrope","entrance":"\#($0.1)","highlight":"album"}"# }
+        d.set(Data(("[" + looks.joined(separator: ",") + "]").utf8), forKey: LookStore.Keys.saved)
+        let memory = StyleMemory(defaults: d), song = NowPlayingMonitor.Track(title: "Paper Boats", artist: "The Wrens", duration: 200, genre: nil, album: nil)
+        memory.remember(.init(composition: "fable", colour: nil), for: song, scope: .song)
+
+        XCTAssertEqual(LayoutCutMigration.run(d), ["echo", "portal", "mosaic", "fable", "hold", "pleat", "vantage"])
+
+        // The style being edited: Echo's Match the style (Float up), its
+        // reveal and its preview are Scattered's now.
+        XCTAssertEqual(d.string(forKey: "lyricComposition"), "scattered")
+        XCTAssertEqual(d.string(forKey: BackingVocals.styleKey), "carousel")
+        XCTAssertNil(d.object(forKey: "echoStrength"))
+        XCTAssertEqual(d.dictionary(forKey: "custom.wordArrivalByStyle") as? [String: String], ["scattered": "lift"])
+        XCTAssertEqual(d.dictionary(forKey: "custom.wordRevealByStyle") as? [String: Bool], ["scattered": false])
+        XCTAssertEqual(d.dictionary(forKey: "custom.nextWordPreviewByStyle") as? [String: Bool], ["scattered": false])
+        XCTAssertEqual(Settings(defaults: d, notifications: NotificationCenter()).lyricComposition, .scattered)
+
+        // The kept styles, each with the entrance it showed.
+        let floating = try XCTUnwrap(d.dictionary(forKey: LyricStyleProfiles.storeKey(.floating)))
+        XCTAssertEqual(floating["lyricComposition"] as? String, "carousel")
+        XCTAssertEqual(floating["custom.wordArrivalByStyle"] as? [String: String], ["carousel": "pop"])
+        XCTAssertNil(floating["echoStrength"]); XCTAssertEqual(floating["lyricScale"] as? Double, 1.0)
+        let desktop = try XCTUnwrap(d.dictionary(forKey: LyricStyleProfiles.storeKey(.desktop)))
+        XCTAssertEqual(desktop["lyricComposition"] as? String, "cutout")
+        XCTAssertEqual((desktop["custom.wordArrivalByStyle"] as? [String: String])?["cutout"], "cutoutHighlight", "every word on a tile, as it was")
+        let monitor = try XCTUnwrap(d.dictionary(forKey: "custom.look.\(Self.display).desktop"))
+        XCTAssertEqual(monitor["lyricComposition"] as? String, "spoken")
+        XCTAssertEqual(monitor["custom.wordArrivalByStyle"] as? [String: String], ["spoken": "fade", "torque": "mix"])
+        let monitorFloating = try XCTUnwrap(d.dictionary(forKey: "custom.look.\(Self.display).floating"))
+        XCTAssertEqual(monitorFloating["lyricComposition"] as? String, "carousel")
+        XCTAssertEqual(monitorFloating["custom.wordArrivalByStyle"] as? [String: String], ["carousel": "automatic", "torque": "mix"],
+                       "Portal moved its words its own way, and so does Carousel")
+
+        // The rotation: dropped, and nobody's songs go to a layout left out of it.
+        XCTAssertEqual(d.dictionary(forKey: LyricLayoutRotation.countsKey) as? [String: Int],
+                       ["cutout": 1, "spoken": 3, "torque": 0, "hinge": 1, "scattered": 2, "road": 0, "carousel": 0])
+
+        // Looks, the lyric card and a song's own layout.
+        let saved = try JSONDecoder().decode([StoredLook].self, from: try XCTUnwrap(d.data(forKey: LookStore.Keys.saved)))
+        XCTAssertEqual(saved.map(\.layout), ["scattered", "carousel", "cutout", "spoken", "hinge"])
+        XCTAssertEqual(saved.map(\.entrance), ["lift", "automatic", "domino", "fade", "automatic"])
+        XCTAssertEqual(saved.compactMap(\.look).count, 5, "no Look is lost")
+        XCTAssertEqual(LunalyrExtras(defaults: d).lyricCardComposition, .scattered, "a card ends with its whole line on it")
+        XCTAssertEqual(StyleMemory(defaults: d).remembered(for: song)?.style.layout, .spoken)
+
+        // Once only.
+        XCTAssertEqual(LayoutCutMigration.run(d), [])
+        XCTAssertEqual(d.stringArray(forKey: LayoutCutMigration.doneKey), RetiredLayouts.merged.map(\.name))
+    }
+
+    /// A rotation of nothing but the four goes back to the shipped one; one
+    /// with anything left, or switched off altogether, stays as it is.
+    func testARotationOfOnlyTheFourGoesBackToTheShippedOne() {
+        func rotation(_ on: [String: Int]) -> (stored: Bool, sequence: [LyricComposition]) {
+            let d = defaults("OnlyTheFour")
+            d.set(["cascade", "constellation"], forKey: LayoutCutMigration.doneKey)
+            let off = Dictionary(uniqueKeysWithValues: (LyricComposition.allCases.map(\.rawValue) + ["echo", "portal", "mosaic", "fable", "hold"]).map { ($0, 0) })
+            d.set(off.merging(on) { $1 }, forKey: LyricLayoutRotation.countsKey)
+            LayoutCutMigration.run(d)
+            return (d.object(forKey: LyricLayoutRotation.countsKey) != nil, LyricLayoutRotation(defaults: d).sequence)
+        }
+        let shipped = LyricLayoutRotation(defaults: defaults("Shipped")).sequence
+        XCTAssertFalse(shipped.isEmpty)
+        for on in [["echo": 1], ["portal": 2, "fable": 1], ["echo": 1, "portal": 1, "mosaic": 1, "fable": 1], ["pleat": 1, "vantage": 2]] {
+            let left = rotation(on)
+            XCTAssertFalse(left.stored); XCTAssertEqual(left.sequence, shipped, "\(on)")
+        }
+        XCTAssertEqual(rotation(["mosaic": 3, "hinge": 2]).sequence, [.hinge, .hinge])
+        let off = rotation([:])
+        XCTAssertTrue(off.stored); XCTAssertEqual(off.sequence, [], "every layout was switched off")
+    }
+
+    /// A Look sent by someone with an older version.
+    func testASharedLookNamingOneOfTheFourComesInAsItsHeir() throws {
+        for (name, heir) in [("echo", LyricComposition.scattered), ("portal", .carousel), ("mosaic", .cutout), ("fable", .spoken)] {
+            let entry = try XCTUnwrap(LookShare.entry(from: ["name": "Theirs", "wallpaper": "shader", "layout": name, "typeface": "manrope", "entrance": "pop", "highlight": "album"]))
+            XCTAssertEqual(entry.values.layout, heir, name); XCTAssertEqual(entry.values.entrance, .pop)
+        }
     }
 
     /// An install from before the 2026 defaults, migrated in the app's

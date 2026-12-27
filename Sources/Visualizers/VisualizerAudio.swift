@@ -379,10 +379,11 @@ struct VisualizerSmoother {
     /// passage than in a chorus.
     private(set) var fullness = SceneSound.Fullness()
 
-    mutating func frame(_ target: AudioSnapshot, at time: Double) -> AudioSnapshot {
+    /// `resting`: nothing plays, and `target` is the scene's own slow swell.
+    mutating func frame(_ target: AudioSnapshot, at time: Double, resting: Bool = false) -> AudioSnapshot {
         let dt = min(0.1, max(0, time - (lastTime ?? time)))
         lastTime = time
-        if target.level > 0.02 { fullness.hear(Float(dt)) { target.bands[$0].isFinite ? max(0, target.bands[$0]) : 0 } } else { fullness.rest(Float(dt)) }
+        if !resting, target.level > 0.02 { fullness.hear(Float(dt)) { target.bands[$0].isFinite ? max(0, target.bands[$0]) : 0 } } else { fullness.rest(Float(dt)) }
         for i in output.bands.indices {
             // Low notes are heavy and high ones light.
             Self.follow(target.bands[i], first: &first.bands[i], output: &output.bands[i], dt: dt, slower: 1.4 - 0.4 * Float(i) / Float(output.bands.count - 1))

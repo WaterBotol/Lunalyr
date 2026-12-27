@@ -48,6 +48,8 @@ final class LunalyrNavigation: ObservableObject {
     /// Opens the guide, at a page when one is given. Only ever because the
     /// person asked: the guide never opens by itself.
     var presentGuide: @MainActor (GuideTopic?) -> Void
+    /// Opens the window that sets up the listen-along relay.
+    var presentRelaySetup: @MainActor () -> Void
 
     // ONBOARDING BUILDER: the three onboarding defaults below are the
     // onboarding window's (Sources/UI/Onboarding/OnboardingWindow.swift).
@@ -56,13 +58,15 @@ final class LunalyrNavigation: ObservableObject {
          onboardingIsVisible: @escaping @MainActor () -> Bool = { OnboardingWindowController.shared.isVisible },
          bringOnboardingForward: @escaping @MainActor () -> Void = { OnboardingWindowController.shared.bringToFront() },
          openURL: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) },
-         presentGuide: @escaping @MainActor (GuideTopic?) -> Void = { GuideWindowController.shared.show($0) }) {
+         presentGuide: @escaping @MainActor (GuideTopic?) -> Void = { GuideWindowController.shared.show($0) },
+         presentRelaySetup: @escaping @MainActor () -> Void = { RelaySetupWindowController.shared.show() }) {
         self.presentSettings = presentSettings
         self.presentOnboarding = presentOnboarding
         self.onboardingIsVisible = onboardingIsVisible
         self.bringOnboardingForward = bringOnboardingForward
         self.openURL = openURL
         self.presentGuide = presentGuide
+        self.presentRelaySetup = presentRelaySetup
     }
 
     /// Opens Settings, at `destination` when one is given.
@@ -75,13 +79,9 @@ final class LunalyrNavigation: ObservableObject {
         presentSettings()
     }
 
-    /// Closes the menu-bar panel (a MenuBarExtra window) so it doesn't sit
-    /// over Settings. Does nothing when no panel is open.
-    static func dismissMenuBarPanel() {
-        for window in NSApp?.windows ?? [] where window.isVisible && String(describing: type(of: window)).contains("MenuBarExtra") {
-            window.close()
-        }
-    }
+    /// Closes the menu-bar panel so it doesn't sit over Settings. Does
+    /// nothing when it isn't open.
+    static func dismissMenuBarPanel() { MenuBarItem.shared.close() }
 
     /// The page asked for, once: the Settings window calls this when it
     /// shows a request.
@@ -91,11 +91,18 @@ final class LunalyrNavigation: ObservableObject {
         return settingsRequest?.destination
     }
 
-    /// Opens the guide (Lunalyr Guide in the menu-bar panel, Help, Settings
-    /// › General, the welcome's last step), at `topic` when one is given.
+    /// Opens the guide (Guide in the menu-bar panel, Help, Settings › App),
+    /// at `topic` when one is given.
     func openGuide(_ topic: GuideTopic? = nil) {
         Self.dismissMenuBarPanel()
         presentGuide(topic)
+    }
+
+    /// "Set up…" for listen along, wherever it stands (Settings, the welcome,
+    /// the guide): the relay's window.
+    func openRelaySetup() {
+        Self.dismissMenuBarPanel()
+        presentRelaySetup()
     }
 
     func openOnboarding() {
@@ -136,6 +143,8 @@ enum SettingsDestination: String, CaseIterable, Identifiable {
     case players
     /// General › App, where About Lunalyr opens.
     case about
+    /// Discord, listening along and lyric cards.
+    case sharing
 
     var id: String { rawValue }
 
@@ -149,6 +158,7 @@ enum SettingsDestination: String, CaseIterable, Identifiable {
         case .timing: return "lyrics"
         case .readings: return "readings"
         case .performance: return "performance"
+        case .sharing: return "share"
         case .general, .players, .menuBarAndShortcuts, .about: return "general"
         }
     }

@@ -73,7 +73,7 @@ enum LookAheadPlanner {
 /// Looks the next songs in Apple Music's Up Next up before they play, so
 /// their lyrics, video and cover are in the usual caches when they start:
 /// the same lookups the playing song makes (`LyricsFetcher.lookup`,
-/// `MusicVideoController.lookAhead`, `ArtworkProvider`), one song at a time
+/// `MusicVideoController.lookAhead`, `SongCovers.ahead`), one song at a time
 /// at background priority, after the playing song's own lookups have had
 /// `settleDelay` to go first. A change of queue plans again: work for songs
 /// no longer planned is cancelled. What was done is not looked up again; a
@@ -97,9 +97,7 @@ final class QueueLookAhead {
             Work(lyrics: { track in _ = await LyricsFetcher.shared.lookup(track.query) },
                  video: { track in await MusicVideoController.shared.lookAhead(track.videoSong) },
                  cover: { track in
-                     _ = await ArtworkProvider.shared.artworkData(title: track.title, artist: track.artist,
-                                                                  album: track.album.isEmpty ? nil : track.album,
-                                                                  duration: track.duration)
+                     _ = await SongCovers.shared.ahead(of: .init(title: track.title, artist: track.artist, duration: track.duration, genre: nil, album: track.album))
                  })
         }
     }

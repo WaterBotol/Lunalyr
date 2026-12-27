@@ -13,6 +13,7 @@ final class DesktopOptions: ObservableObject {
         static let textBacking = "custom.textBacking"
         static let menuBarShade = "custom.menuBarShade"
         static let hidesMenuBar = "custom.menuBarHiddenOnBareDesktop"
+        static let lightsEdges = "custom.edgeLight"
     }
 
     /// Reveal the transport controls when the pointer rests in the middle of
@@ -22,7 +23,8 @@ final class DesktopOptions: ObservableObject {
     }
     /// The desktop player's style. Nil goes by the layout under it (`PlayerStyle.shown`).
     @Published var playerStyle: PlayerStyle? {
-        didSet { defaults.set(playerStyle?.rawValue, forKey: Keys.playerStyle) }
+        // (Written down as empty: nothing stored is the style Lunalyr comes with.)
+        didSet { defaults.set(playerStyle?.rawValue ?? "", forKey: Keys.playerStyle) }
     }
     /// Let the backdrop's own brightness decide how much to darken behind
     /// the lyrics.
@@ -48,13 +50,20 @@ final class DesktopOptions: ObservableObject {
         didSet { defaults.set(hidesMenuBar, forKey: Keys.hidesMenuBar) }
     }
 
+    /// A thin light round every screen, over the windows, while a song plays (`EdgeLight`). Off until it is asked for; the
+    /// app's, not a monitor look's.
+    @Published var lightsEdges: Bool {
+        didSet { defaults.set(lightsEdges, forKey: Keys.lightsEdges) }
+    }
+
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
         showsControlsOnHover = defaults.object(forKey: Keys.controlsOnHover) as? Bool ?? true
-        playerStyle = PlayerStyle(rawValue: defaults.string(forKey: Keys.playerStyle) ?? "")
-        hidesMenuBar = defaults.object(forKey: Keys.hidesMenuBar) as? Bool ?? false
+        playerStyle = PlayerStyle(rawValue: defaults.string(forKey: Keys.playerStyle) ?? ShippedDefaults.playerStyle.rawValue)
+        hidesMenuBar = defaults.object(forKey: Keys.hidesMenuBar) as? Bool ?? ShippedDefaults.hidesMenuBar
+        lightsEdges = defaults.object(forKey: Keys.lightsEdges) as? Bool ?? false
         shadesMenuBar = Self.storedShadesMenuBar(defaults)
         automaticTextBacking = Self.storedAutomaticTextBacking(defaults)
         textBacking = Self.storedTextBacking(defaults)
@@ -96,6 +105,7 @@ final class DesktopOptions: ObservableObject {
         if showsControlsOnHover != source.showsControlsOnHover { showsControlsOnHover = source.showsControlsOnHover }
         if playerStyle != source.playerStyle { playerStyle = source.playerStyle }
         if hidesMenuBar != source.hidesMenuBar { hidesMenuBar = source.hidesMenuBar }
+        if lightsEdges != source.lightsEdges { lightsEdges = source.lightsEdges }
     }
 
     /// The manual setting, or nil when the backdrop decides.
@@ -107,6 +117,7 @@ final class DesktopOptions: ObservableObject {
 struct DesktopInteractionRows: View {
     nonisolated static let playerStyleTitle = "Player style"
     nonisolated static let hideMenuBarTitle = "Hide the menu bar when no windows are open"
+    nonisolated static let edgeLightTitle = "Light around the screen"
     nonisolated static let hideMenuBarMore = "On each display with no app windows open, the wallpaper runs to the top of the screen. The menu bar comes back while the pointer or an open menu is there, and as soon as an app window opens. The microphone, camera and screen recording dots are hidden with it. Over music videos and Karaoke\u{2019}s own backgrounds the top is black, fading into the picture. Your wallpaper keeps the menu bar."
     @Model(\.desktop) private var options
 
@@ -125,6 +136,8 @@ struct DesktopInteractionRows: View {
         }
         Toggle(Self.hideMenuBarTitle, isOn: $options.hidesMenuBar)
         InspectorCaption("Move the pointer to the top edge to bring it back.", more: Self.hideMenuBarMore)
+        Toggle(Self.edgeLightTitle, isOn: $options.lightsEdges)
+        InspectorCaption("A thin line in the song's colours along the edges, over your windows, while music plays.")
     }
 }
 

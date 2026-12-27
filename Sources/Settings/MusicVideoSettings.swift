@@ -158,7 +158,20 @@ struct VideoTimingNudge: View {
     let reset: () -> Void
 
     var body: some View {
-        HStack(spacing: 4) {
+        // Closer together where a scroll bar takes some of the inspector.
+        ViewThatFits(in: .horizontal) {
+            row(spacing: 4, value: 56)
+            row(spacing: 2, value: 52)
+        }
+        .controlSize(.small)
+        .disabled(!enabled)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Video timing for this song")
+        .accessibilityValue(MusicVideoTiming.format(offset))
+    }
+
+    private func row(spacing: CGFloat, value: CGFloat) -> some View {
+        HStack(spacing: spacing) {
             // A positive step brings the video's moments sooner, as the
             // menu bar's Video earlier does (`MusicVideoController.videoEarlier`).
             Button("−5") { nudge(-5) }.help("Video 5 seconds later: for a video that runs ahead of the music")
@@ -168,7 +181,7 @@ struct VideoTimingNudge: View {
             Text(MusicVideoTiming.format(offset))
                 .lunalyrText(.value)
                 .foregroundStyle(offset == 0 ? .secondary : .primary)
-                .frame(minWidth: 56)
+                .frame(minWidth: value)
                 .accessibilityHidden(true)
             Button("+0.5") { nudge(0.5) }.help("Video half a second earlier: skips more of its intro, for a video that lags the music")
                 .accessibilityLabel("Video half a second earlier")
@@ -179,11 +192,6 @@ struct VideoTimingNudge: View {
                 .accessibilityLabel("Reset video timing")
                 .disabled(!manual)
         }
-        .controlSize(.small)
-        .disabled(!enabled)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Video timing for this song")
-        .accessibilityValue(MusicVideoTiming.format(offset))
     }
 }
 

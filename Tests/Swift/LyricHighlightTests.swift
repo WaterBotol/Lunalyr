@@ -67,12 +67,12 @@ final class LyricHighlightTests: XCTestCase {
                       Int((rgb.z * 255).rounded()), colour.l, colour.chroma, LyricHighlight.degrees(colour.hue))
     }
 
-    private func assertClean(_ tile: OKLab, backdrop: Double, ratio: Double = LyricHighlight.textContrast,
+    private func assertClean(_ tile: OKLab, backdrop: Double, ratio: Double = LyricHighlight.textContrast, least: Double = 0.06,
                              _ context: @autoclosure () -> String, file: StaticString = #filePath, line: UInt = #line) {
         let hue = LyricHighlight.degrees(tile.hue)
         // Not greyish, and no yellow-green, gold or orange darker than a
         // clear yellow or orange: olive, khaki, mustard and brown.
-        XCTAssertGreaterThanOrEqual(tile.chroma, 0.06, "greyish tile \(context())", file: file, line: line)
+        XCTAssertGreaterThanOrEqual(tile.chroma, least, "greyish tile \(context())", file: file, line: line)
         if (70...125).contains(hue) {
             XCTAssertGreaterThanOrEqual(tile.l, 0.74, "olive or mustard tile \(context())", file: file, line: line)
         }
@@ -304,6 +304,8 @@ final class LyricHighlightTests: XCTestCase {
         let custom = LyricColourOptions.defaultCustom.compactMap(LyricColourOptions.oklab(hex:))
         let covers = Self.covers.filter { ["olive and khaki", "brown leather", "monochrome blue", "saturated",
                                            "black and white"].contains($0.name) }.map(\.stops)
+        // (A cover without colour gets far less of it: the owner, 28 Dec 2026, "a good chunk less but still noticeable".)
+        let colourless = Self.covers.first { $0.name == "black and white" }?.stops
         for mode in LyricColourMode.allCases {
             for cover in covers {
                 for backdrop in [0.02, 0.3] {
@@ -315,7 +317,7 @@ final class LyricHighlightTests: XCTestCase {
                                                          increaseContrast: increased), wall: Double(frame) / 20)
                             guard let tone = ink.highlight else { return XCTFail("\(mode): no highlight") }
                             // Where the tile is heading is always clean and readable.
-                            assertClean(director.goalTile, backdrop: ink.backdrop, ratio: ratio, "\(mode) over \(backdrop)")
+                            assertClean(director.goalTile, backdrop: ink.backdrop, ratio: ratio, least: cover == colourless ? 0.045 : 0.06, "\(mode) over \(backdrop)")
                             // The tile drawn eases there; whatever it is on the
                             // way, the text on it reaches AA.
                             XCTAssertGreaterThanOrEqual(Perceptual.contrast(Perceptual.luminance(tone.text),
@@ -537,12 +539,13 @@ final class LyricHighlightTests: XCTestCase {
             try tilePixels(LyricLineView(words: words, time: 2.0, stageSize: CGSize(width: 700, height: 360), baseSize: 44,
                                          composition: composition, seed: 1)
                 .environment(\.lyricInk, ink)
+                // (On a painted ground the word is already set apart: no tile there.)
+                .environment(\.lyricGround, .none)
                 .frame(width: 760, height: 420)
                 .background(.black), colour: tile)
         }
-        // Book's own highlighter marks the sung word (BookLayoutTests), and
-        // every word of Mosaic is on a tile that fills with the colour.
-        for composition in LyricComposition.allCases where ![.book, .mosaic].contains(composition) {
+        // Book's own highlighter marks the sung word (BookLayoutTests).
+        for composition in LyricComposition.allCases where composition != .book {
             let plain = try withEntrance(nil) { try pixels(composition) }
             let highlighted = try withEntrance(.cutoutHighlight) { try pixels(composition) }
             XCTAssertGreaterThan(highlighted, plain + 60, "\(composition.title): no tile behind the sung word")
@@ -629,5 +632,25 @@ final class LyricHighlightTests: XCTestCase {
             composition: .scattered, fontIdentity: LyricFontIdentity(settings: .shared), glue: [false, true, true]),
             settings: .shared)
         XCTAssertEqual(spelled.runs.map(\.segments.count), [1])
+    }
+
+    /// In a mix of entrances the tile goes to words that mean something;
+    /// chosen alone, every word has it.
+    @MainActor
+    func testTheMixNeverTilesASmallWord() throws {
+        let name = "MixTiles-\(UUID().uuidString)", defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let settings = VersoCustom.Settings(defaults: defaults, notifications: NotificationCenter())
+        settings.lyricComposition = .scattered
+        settings.wordArrivalByStyle = [LyricComposition.scattered.rawValue: WordArrival.mix.rawValue]
+        settings.wordEntranceMix = WordArrival.mixChoices.map(\.rawValue)
+        func tiles(_ text: String) -> Int {
+            (0..<300).filter { settings.arrival(in: .scattered, for: LyricsFetcher.Word(text: text, start: Double($0) * 1.37, end: Double($0) * 1.37 + 0.3)) == .cutoutHighlight }.count
+        }
+        XCTAssertEqual(tiles("the"), 0)
+        XCTAssertEqual(tiles("That"), 0)
+        XCTAssertGreaterThan(tiles("harbour"), 0)
+        settings.wordEntranceMix = [WordArrival.cutoutHighlight.rawValue]
+        XCTAssertEqual(tiles("the"), 300)
     }
 }

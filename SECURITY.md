@@ -44,7 +44,7 @@ Out of scope:
 
 - Update archives are signed with an EdDSA (Ed25519) key. Sparkle checks the signature against the public key embedded in the app before installing. The private key is never stored in this repository.
 - Updates and lyric requests use HTTPS. Lunalyr checks its update feed once a day (this can be turned off in Settings › General); updates are verified with the publisher's EdDSA key and never install without the user choosing to.
-- Audio for the visualisers is analysed in memory. Nothing is recorded or uploaded, and the microphone is never used.
+- Audio for the visualisers is analysed in memory, and they never use the microphone; only Karaoke does, when you turn it on. The one recording Lunalyr makes is of the song playing, for a lyric card with sound, in a temporary file on this Mac. No sound is uploaded.
 - The TTML parser refuses external entities and DTD declarations, and limits input size and nesting depth.
 
 More detail on privacy is in [PRIVACY.md](PRIVACY.md).

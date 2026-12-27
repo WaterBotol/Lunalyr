@@ -58,6 +58,8 @@ struct LyricSceneKey: Equatable {
 /// scene can finish fading after the model has moved on.
 struct LyricSceneContent {
     var lines: [LyricsFetcher.Line] = []
+    /// Where they were before the song's breaks were put in as lines (`LyricRests.Song.rows`).
+    var rows: [Int]? = nil
     var romanized: [Int: [LyricsFetcher.Word]] = [:]
     /// Lines translated on this Mac, for lines the source left untranslated.
     var machineTranslations: [Int: String] = [:]
@@ -91,6 +93,12 @@ struct LyricSceneContent {
     /// cross-fades from the old one (`LyricSceneMemory.Fade.restyle`).
     var layout: LyricComposition?
     var mood: TrackMood?
+    /// The mix the song is dealt out by, where one plays: a layout for each line.
+    var mix: LyricMixPlan?
+    /// How fast the layout's moves play (`LyricTempo`).
+    var tempo = 1.0
+    /// What the song's time is multiplied by for it. Book's page is set by the song's own: it has its speed told to its camera.
+    var clock: Double { layout == .book ? 1 : tempo }
 }
 
 /// Holds the scenes being replaced while they fade. Never publishes: it is
@@ -443,7 +451,7 @@ final class LyricSceneMemory: ObservableObject {
                 }
             }
         } else if let last, key.kind == .synced, let before = last.content.layout, let now = content().layout,
-                  before != now {
+                  before != now || last.content.mix?.mix != content().mix?.mix {
             // The layout changed under the same lyrics: the scene on screen
             // leaves in its old layout while the new one comes in, as one
             // short cross-fade rather than a cut.
@@ -604,12 +612,9 @@ enum OrganicMotion {
         return min(1, max(0, (onsets - 0.8) / 3.2) * 0.7 + held * 0.45)
     }
 
-    /// The slow float settled words keep, so a held line is never frozen.
-    static func idleAmplitude(composition: LyricComposition, mood: TrackMood, reduceMotion: Bool) -> Double {
-        guard !reduceMotion else { return 0 }
-        let base = composition == .echo ? 0.8 : 0.6
-        return base * (0.55 + 0.45 * mood.intensity)
-    }
+    /// The float settled words used to keep: none, they hold still while they
+    /// are read (the owner, 25 Dec 2026).
+    static func idleAmplitude(composition: LyricComposition, mood: TrackMood, reduceMotion: Bool) -> Double { 0 }
 }
 
 /// The parts of a word's motion that change every frame -- the idle float
@@ -625,9 +630,11 @@ struct WordFloat: ViewModifier, Equatable {
     /// Word presence (`WordPresence.exit`): the exit's rise, shrink, tilt
     /// and blur grow by its factor. 1 is the exit as it was.
     var presence = 1.0
+    /// Where it is thrown as it leaves, in sizes, and how far it turns on the way, in degrees.
+    var thrown = CGSize.zero, turned = 0.0
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.drift.x == rhs.drift.x && lhs.drift.y == rhs.drift.y && lhs.drift.angle == rhs.drift.angle
+        lhs.thrown == rhs.thrown && lhs.turned == rhs.turned && lhs.drift.x == rhs.drift.x && lhs.drift.y == rhs.drift.y && lhs.drift.angle == rhs.drift.angle
             && lhs.drift.scale == rhs.drift.scale && lhs.leave == rhs.leave && lhs.size == rhs.size
             && lhs.reduceMotion == rhs.reduceMotion && lhs.presence == rhs.presence
     }
@@ -639,9 +646,9 @@ struct WordFloat: ViewModifier, Equatable {
         let k = reduceMotion ? 1 : WordPresence.exit(presence)
         content
             .scaleEffect(drift.scale * (1 - 0.04 * k * travel))
-            .rotationEffect(.degrees(drift.angle + vc_jitter(seed, 13) * 3 * k * travel))
-            .offset(x: (CGFloat(drift.x) + CGFloat(lateral * travel)) * size,
-                    y: (CGFloat(drift.y) - 0.26 * CGFloat(k) * CGFloat(travel)) * size)
+            .rotationEffect(.degrees(drift.angle + (vc_jitter(seed, 13) * 3 * k + turned) * travel))
+            .offset(x: (CGFloat(drift.x) + CGFloat(lateral * travel) + thrown.width * CGFloat(travel)) * size,
+                    y: (CGFloat(drift.y) + (thrown.height - 0.26 * CGFloat(k)) * CGFloat(travel)) * size)
             .blur(radius: 2.4 * k * travel)
             .opacity(1 - leave)
     }

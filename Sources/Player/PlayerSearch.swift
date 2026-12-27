@@ -27,6 +27,10 @@ struct PlayerQueueItem: Identifiable, Equatable, Sendable {
     let id: String
     var title: String
     var artist: String
+    /// Its album and length, where the list says them: a title and an artist
+    /// alone may be another release's, with another cover.
+    var album: String?
+    var duration = 0.0
     /// Position in the current playlist, one-based.
     var index: Int
     /// The song that is playing now.
@@ -1291,11 +1295,15 @@ struct AppleMusicSearch: PlayerSearching {
         """)
     }
 
-    func queue() async throws -> PlayerQueueSnapshot {
-        let source = PlayerScriptSource.query(Self.bundleID, """
+    /// The playlist around the song playing. The albums and lengths come last
+    /// and in one go each: two events, not two for every row, and the list
+    /// does without them where Music won't say.
+    static let queueBody = """
         if player state is stopped then return {"ok", {}, false}
         set rows to {}
         set shuffling to false
+        set albumNames to {}
+        set songLengths to {}
         try
         set shuffling to shuffle enabled
         end try
@@ -1314,10 +1322,16 @@ struct AppleMusicSearch: PlayerSearching {
         on error number errorNumber
         if errorNumber is not in \(PlayerScriptSource.tolerated) then error number errorNumber
         end try
-        return {"ok", rows, shuffling}
-        """)
+        try
+        set albumNames to (album of tracks fromHere thru upTo of listing) as list
+        set songLengths to (duration of tracks fromHere thru upTo of listing) as list
+        end try
+        return {"ok", rows, shuffling, albumNames, songLengths}
+        """
+
+    func queue() async throws -> PlayerQueueSnapshot {
         let reply = try await ScriptDesk.shared.run(
-            PlayerScript(name: "desktop-player.queue", source: source, cacheable: false), for: .appleMusic,
+            PlayerScript(name: "desktop-player.queue", source: PlayerScriptSource.query(Self.bundleID, Self.queueBody), cacheable: false), for: .appleMusic,
             priority: .read, polling: true)
         let items = reply.scriptItems
         let shuffle = items.count >= 3 && items[2].booleanValue
@@ -1327,13 +1341,20 @@ struct AppleMusicSearch: PlayerSearching {
     static func parseQueue(_ reply: NSAppleEventDescriptor) -> [PlayerQueueItem] {
         let items = reply.scriptItems
         guard items.first?.scriptText == "ok", items.count >= 2 else { return [] }
-        return items[1].scriptItems.compactMap { row -> PlayerQueueItem? in
+        let rows = items[1].scriptItems
+        // Of use only with one for every row.
+        func column(_ at: Int) -> [NSAppleEventDescriptor]? {
+            guard items.count > at, case let all = items[at].scriptItems, all.count == rows.count else { return nil }
+            return all
+        }
+        let albums = column(3), lengths = column(4)
+        return rows.enumerated().compactMap { place, row -> PlayerQueueItem? in
             let fields = row.scriptItems
             guard fields.count >= 4, let id = fields[0].scriptText, let title = fields[1].scriptText,
                   let index = Int(scriptValue: fields[3].scriptNumber) else { return nil }
             let here = fields.count >= 5 ? Int(scriptValue: fields[4].scriptNumber) : nil
             return PlayerQueueItem(id: "q-\(id)-\(index)", title: title, artist: fields[2].scriptText ?? "",
-                                   index: index, isCurrent: here == index, persistentID: id)
+                                   album: albums?[place].scriptText, duration: lengths?[place].scriptNumber ?? 0, index: index, isCurrent: here == index, persistentID: id)
         }
     }
 

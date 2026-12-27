@@ -48,6 +48,23 @@ extension UISnapshotCatalogue {
                                     player: .playing,
                                     prepare: { $0.defaults.set(true, forKey: OpeningTitle.alwaysKey) },
                                     view: { _ in SettingsInspectorProbe(page: .typography) }))
+        cases += [("look", "Wallpaper only: the backgrounds and their colours"), ("app", "Wallpaper only: what is left to set")].map { place, note in
+            UISnapshotCase("settings/wallpaper-only-\(place)", note: note, chrome: .settingsWindow, size: .settingsWindow, player: .notRunning,
+                           prepare: { scene in
+                               WallpaperOnly.shared.isOn = true; scene.extras.setWallpaperOnly(true)
+                               scene.settings.scene = .album(.flock)
+                               scene.defaults.set(place, forKey: SettingsPlace.key)
+                           }, view: settingsWindow)
+        }
+        // The places most people see: Look's four tabs, This song, App, and Advanced's list.
+        cases += LookTab.allCases.map { tab in
+            UISnapshotCase("settings/place-look-\(tab.rawValue)", note: "Look, \(tab.title)", chrome: .settingsWindow, size: .settingsWindow, player: .playing,
+                           prepare: { $0.showSettingsPage("look"); $0.defaults.set(tab.rawValue, forKey: LookTab.key) }, view: settingsWindow)
+        }
+        cases += ["song", "app", "advanced"].map { place in
+            UISnapshotCase("settings/place-\(place)", note: SettingsPlace(stored: place).title, chrome: .settingsWindow, size: .settingsWindow, player: .playing,
+                           prepare: { $0.showSettingsPage(place) }, view: settingsWindow)
+        }
         cases += moreOptionsStates
         cases += wallpaperStates + otherPageStates + colourStates + lookStates
         return cases
@@ -232,7 +249,7 @@ extension UISnapshotCatalogue {
                            chrome: .plain, size: .fitting(width: LunalyrDesign.Layout.inspectorWidth), player: .playing,
                            prepare: { scene in
                                if let track = scene.models.nowPlaying.current {
-                                   scene.styleMemory.remember(.init(composition: "echo", colour: "albumDrift"),
+                                   scene.styleMemory.remember(.init(composition: "hinge", colour: "albumDrift"),
                                                               for: track, scope: .song)
                                }
                                scene.colours.mode = .customGradient

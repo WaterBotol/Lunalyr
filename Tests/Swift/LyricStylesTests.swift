@@ -43,19 +43,19 @@ final class LyricStylesTests: XCTestCase {
 
     func testTheFloatingStyleStartsFromTheDesktopsLessItsSize() {
         let s = stores { defaults in
-            defaults.set("echo", forKey: "lyricComposition")
+            defaults.set("cutout", forKey: "lyricComposition")
             defaults.set(1.4, forKey: "lyricScale")
         }
         let floating = s.styles.style(for: .floating)
         XCTAssertFalse(floating === s.styles.style(for: .desktop))
         XCTAssertTrue(s.styles.style(for: .desktop).settings === s.settings, "the desktop draws with the app's stores")
-        XCTAssertEqual(floating.settings.lyricComposition, .echo)
+        XCTAssertEqual(floating.settings.lyricComposition, .cutout)
         XCTAssertEqual(floating.settings.lyricScale, 1)
         XCTAssertNil(keptFloating(s), "not kept until floating lyrics are used")
     }
 
     func testTheFloatingStyleIsKeptWhenFloatingLyricsAreFirstUsed() {
-        let s = stores { $0.set("echo", forKey: "lyricComposition") }
+        let s = stores { $0.set("cutout", forKey: "lyricComposition") }
         // Months later, the desktop has moved on before anything floats.
         s.settings.lyricComposition = .torque
         s.styles.keepFloatingStyle()
@@ -70,7 +70,7 @@ final class LyricStylesTests: XCTestCase {
 
     func testBothSurfacesReadTheirOwnStyleAtOnce() {
         let s = stores()
-        s.settings.lyricComposition = .portal
+        s.settings.lyricComposition = .carousel
         s.settings.fontChoice = .slab
         s.colours.mode = .albumDrift
         s.options.surface = .floating
@@ -81,7 +81,7 @@ final class LyricStylesTests: XCTestCase {
 
         // Editing Floating: the floating lyrics read the live stores, the desktop the kept ones.
         let desktop = s.styles.style(for: .desktop), floating = s.styles.style(for: .floating)
-        XCTAssertEqual(desktop.settings.lyricComposition, .portal)
+        XCTAssertEqual(desktop.settings.lyricComposition, .carousel)
         XCTAssertEqual(desktop.settings.fontChoice, .slab)
         XCTAssertEqual(desktop.colours.mode, .albumDrift)
         XCTAssertTrue(desktop.backingVocals)
@@ -92,7 +92,7 @@ final class LyricStylesTests: XCTestCase {
 
         // Back to editing the desktop: the same two looks, the stores swapped.
         s.options.surface = .desktop
-        XCTAssertEqual(s.styles.style(for: .desktop).settings.lyricComposition, .portal)
+        XCTAssertEqual(s.styles.style(for: .desktop).settings.lyricComposition, .carousel)
         XCTAssertEqual(s.styles.style(for: .desktop).settings.fontChoice, .slab)
         XCTAssertEqual(s.styles.style(for: .floating).settings.lyricComposition, .torque)
         XCTAssertEqual(s.styles.style(for: .floating).settings.fontChoice, .serif)
@@ -107,21 +107,21 @@ final class LyricStylesTests: XCTestCase {
         s.settings.lyricComposition = .torque
         s.options.surface = .desktop
         s.settings.lyricComposition = .hinge
-        s.settings.echoStrength = 0.3
+        s.settings.nextWordPreviewLead = 0.3
         let floating = s.styles.style(for: .floating).settings
         XCTAssertEqual(floating.lyricComposition, .torque)
-        XCTAssertEqual(floating.echoStrength, ShippedDefaults.echoStrength)
+        XCTAssertEqual(floating.nextWordPreviewLead, 0.25)
         XCTAssertEqual(s.styles.style(for: .desktop).settings.lyricComposition, .hinge)
     }
 
     func testTheKeptStyleNeverWritesThePreferences() {
         let s = stores()
         let parked = s.styles.parked
-        parked.settings.lyricComposition = .mosaic
+        parked.settings.lyricComposition = .road
         parked.settings.lyricOffset = 3
         XCTAssertNil(s.defaults.object(forKey: "custom.lyricOffset"), "settings outside the style are not written")
         XCTAssertNotEqual(keptFloating(s)?["lyricComposition"] as? String,
-                          "mosaic", "nor is the kept style")
+                          "road", "nor is the kept style")
         XCTAssertNil(s.defaults.object(forKey: "lyricComposition"))
     }
 

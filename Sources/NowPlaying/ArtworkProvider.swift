@@ -67,7 +67,9 @@ actor ArtworkProvider {
             URLQueryItem(name: "term", value: term),
             URLQueryItem(name: "entity", value: "song"),
             URLQueryItem(name: "country", value: country),
-            URLQueryItem(name: "limit", value: "12"),
+            // Enough for the song's own album to be among them: a well-known
+            // song is on a dozen releases.
+            URLQueryItem(name: "limit", value: "50"),
         ]
         guard let url = components?.url,
               let (data, response) = try? await session.data(for: URLRequest(url: url, timeoutInterval: Self.timeout)),
@@ -84,6 +86,18 @@ actor ArtworkProvider {
         return await download(imageURL)
     }
 
+    /// What the song search answers in this Mac's own storefront; nil for no answer.
+    func results(term: String) async -> [Result]? {
+        var components = URLComponents(string: "https://itunes.apple.com/search")
+        components?.queryItems = [
+            URLQueryItem(name: "term", value: term), URLQueryItem(name: "entity", value: "song"),
+            URLQueryItem(name: "country", value: Self.storefronts()[0]), URLQueryItem(name: "limit", value: "25"),
+        ]
+        guard let url = components?.url, let (data, response) = try? await session.data(for: URLRequest(url: url, timeoutInterval: Self.timeout)),
+              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return (try? JSONDecoder().decode(SearchResponse.self, from: data))?.results
+    }
+
     private func download(_ url: URL) async -> Data? {
         guard let (data, response) = try? await session.data(for: URLRequest(url: url, timeoutInterval: Self.timeout)),
               (response as? HTTPURLResponse)?.statusCode == 200,
@@ -96,38 +110,34 @@ actor ArtworkProvider {
 
     /// Taking the first hit picks the wrong cover constantly: a catalogue
     /// carries the single, the album, remasters and deluxe reissues under the
-    /// same title, each with different art. Album name and runtime are what
-    /// actually identify the edition -- among this artist's songs only: a
-    /// same-titled song by someone else is never this track's cover.
+    /// same title, each with different art. So only this artist's song of this
+    /// name on this very album counts. (The best of the others was taken where
+    /// there was none, and shown as if it were the song's.) A song that names
+    /// no album is known by its length too, and only while one release has it.
     static func bestMatch(
         in results: [Result], title: String, artist: String, album: String?, duration: Double
     ) -> Result? {
-        let wantedTitle = normalize(title)
-        let wantedAlbum = album.map(normalize) ?? ""
-
-        var best: (result: Result, score: Int, delta: Double)?
-        for candidate in results {
-            guard matches(normalize(candidate.trackName ?? ""), wantedTitle),
-                  artistMatches(candidate.artistName, wanted: artist) else { continue }
-
-            var score = 0
-            if !wantedAlbum.isEmpty, matches(normalize(candidate.collectionName ?? ""), wantedAlbum) {
-                score += 4
-            }
-            let delta = duration > 0 && (candidate.trackTimeMillis ?? 0) > 0
-                ? abs(Double(candidate.trackTimeMillis ?? 0) / 1000 - duration)
-                : Double.greatestFiniteMagnitude
-            if delta < 2 { score += 4 } else if delta < 5 { score += 2 }
-
-            if let current = best {
-                if score > current.score || (score == current.score && delta < current.delta) {
-                    best = (candidate, score, delta)
-                }
-            } else {
-                best = (candidate, score, delta)
-            }
+        let wantedTitle = normalize(title), wantedAlbum = release(album)
+        guard !wantedTitle.isEmpty else { return nil }
+        func away(_ result: Result) -> Double {
+            guard duration > 0, let milliseconds = result.trackTimeMillis, milliseconds > 0 else { return .greatestFiniteMagnitude }
+            return abs(Double(milliseconds) / 1000 - duration)
         }
-        return best?.result
+        var sure = results.filter { normalize($0.trackName ?? "") == wantedTitle && artistMatches($0.artistName, wanted: artist) }
+        if wantedAlbum.isEmpty {
+            sure = sure.filter { away($0) < 2 }
+            guard Set(sure.map { release($0.collectionName) }).count == 1 else { return nil }
+        } else {
+            sure = sure.filter { release($0.collectionName) == wantedAlbum }
+        }
+        return sure.min { away($0) < away($1) }
+    }
+
+    /// An album's name for comparing, its edition with it ("(Super Deluxe)" is
+    /// another release, and mostly another cover); empty for none.
+    static func release(_ album: String?) -> String {
+        let name = CoverLookup.normal(album ?? "")
+        return name.isEmpty ? (album ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased() : name
     }
 
     /// A shared credit ("A" for "A & B", "A, B & C" for "A"), compared as
@@ -160,11 +170,6 @@ actor ArtworkProvider {
         return first.isEmpty ? artist : first
     }
 
-    private static func matches(_ a: String, _ b: String) -> Bool {
-        guard !a.isEmpty, !b.isEmpty else { return false }
-        return a == b || a.contains(b) || b.contains(a)
-    }
-
     static func normalize(_ value: String) -> String {
         var text = value.lowercased()
         for pattern in [#"\([^)]*\)"#, #"\[[^\]]*\]"#, #"feat\..*"#, #"ft\..*"#] {
@@ -178,7 +183,7 @@ actor ArtworkProvider {
         return storefront == "us" ? ["us"] : [storefront, "us"]
     }
 
-    private struct SearchResponse: Decodable {
+    struct SearchResponse: Decodable {
         var results: [Result]
     }
 
@@ -188,5 +193,6 @@ actor ArtworkProvider {
         var artistName: String?
         var collectionName: String?
         var trackTimeMillis: Int?
+        var primaryGenreName: String?
     }
 }

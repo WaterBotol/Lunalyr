@@ -62,6 +62,17 @@ final class DesktopPlayerSearchTests: XCTestCase {
         let items = AppleMusicSearch.parseQueue(queue)
         XCTAssertEqual(items.first?.index, 5)
         XCTAssertEqual(items.first?.title, "Next")
+        XCTAssertNil(items.first?.album)
+
+        // The albums and lengths come as lists of their own, of use only whole.
+        let songs = NSAppleEventDescriptor.scriptList([row([text("CD34"), text("Next"), text("Artist"), NSAppleEventDescriptor(int32: 5)]),
+                                                       row([text("EF56"), text("Then"), text("Artist"), NSAppleEventDescriptor(int32: 6)])])
+        func listed(_ albums: [String]) -> [String?] {
+            AppleMusicSearch.parseQueue(.scriptList([text("ok"), songs, NSAppleEventDescriptor(boolean: false), row(albums.map(text)), row([NSAppleEventDescriptor(double: 180), NSAppleEventDescriptor(double: 201.5)])])).map(\.album)
+        }
+        XCTAssertEqual(listed(["Low Water", "Velvet Hour"]), ["Low Water", "Velvet Hour"])
+        XCTAssertEqual(listed(["Low Water"]), [nil, nil])
+        XCTAssertEqual(AppleMusicSearch.parseQueue(.scriptList([text("ok"), songs, NSAppleEventDescriptor(boolean: false), row([]), row([NSAppleEventDescriptor(double: 180), NSAppleEventDescriptor(double: 201.5)])])).map(\.duration), [180, 201.5])
     }
 
     func testScriptTextEscapesQuotesAndBackslashes() {

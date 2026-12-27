@@ -696,10 +696,13 @@ struct ScatteredLyricText: View {
     private var settings: Settings { surfaceStyle.settings }
     @StateObject private var typography = RenderMemo<ScatteredTypography.Key, ScatteredTypography.Layout>()
     @Environment(\.lyricReduceMotion) private var reduceMotion
+    /// How fast the clock is that it is all timed by (`LyricTempo`).
+    @Environment(\.lyricTempo) private var tempo
     @Environment(\.lyricInk) private var ink
     @Environment(\.lyricWordAccents) private var accents
     @Environment(\.lyricWordPresence) private var wordPresence
     @Environment(\.lyricActionStrength) private var strength
+    @Environment(\.wordsBrought) private var brought
 
     var body: some View {
         let key = ScatteredTypography.Key(words: words, baseSize: baseSize, style: style, mood: mood,
@@ -708,7 +711,6 @@ struct ScatteredLyricText: View {
             lineEnd: lineEnd, glue: glue)
         let layout = typography.value(for: key) { ScatteredTypography.layout(key, settings: settings) }
         let prepared = layout.words
-        let fullness = min(Double(layout.runs.count) / 7, 1)
         let sweepBounds = !wordTimed && ink.mode == .sungSweep && (firstRunOnly == nil || heldFirstRun)
             ? LyricRuns.boundaries(layout.runs.map(\.source)) : []
         let nextIndex = prepared.firstIndex { $0.source.start > time }
@@ -724,7 +726,8 @@ struct ScatteredLyricText: View {
         let states: [ScatteredWordState] = wordTimed ? prepared.map {
             ScatteredWordFrame.state($0, nextIndex: nextIndex, time: time, composition: composition,
                 energy: intensity, exitStart: exitStart, reduceMotion: reduceMotion, ink: ink,
-                eligibleSince: $0.index > 0 ? prepared[$0.index - 1].source.start : previewSince, settings: settings)
+                eligibleSince: $0.index > 0 ? prepared[$0.index - 1].source.start : previewSince, settings: settings, tempo: tempo)
+                .brought(brought != nil && layout.runs.first?.tokens.contains($0.index) == true)
         } : []
         let reveals = settings.revealsWords(in: composition)
         let frames = wordTimed ? layout.runs.map {
@@ -742,7 +745,7 @@ struct ScatteredLyricText: View {
         // reserving a share of its width -- proportional reservation made a
         // wide word claim a wide margin and a narrow one almost none, so the
         // spacing visibly changed from word to word.
-        let plan = FlowPlan.make(composition, style: style, wordTimed: wordTimed, fullness: fullness)
+        let plan = FlowPlan.make(wordTimed: wordTimed, reads: !readings.isEmpty)
         FlowLayout(
             spacing: baseSize * plan.spacing,
             lineSpacing: baseSize * plan.lineSpacing,
@@ -761,25 +764,34 @@ struct ScatteredLyricText: View {
                             accent: accents[prepared[run.tokens.lowerBound].source.presentationID],
                             onset: prepared[run.tokens.lowerBound].source.start)
                 } else {
-                    let colours = ink.sample(slot: run.order, seed: run.seed)
-                    VStack(spacing: run.metrics.size * 0.04) {
-                        SungText(label: run.label, font: run.font, fill: 1,
-                            tint: Self.runSweep(phraseSweep, index: run.index, boundaries: sweepBounds),
-                            rightToLeft: run.rightToLeft, ink: colours)
-                            .fixedSize()
-                            .opacity(hidesFirstRun && run.index == 0 ? 0 : 1)
-                        // Previewed, and handed over, with its word.
-                        run.reading?.tinted(colours.reading)
-                            .opacity(hidesFirstRun && run.index == 0 ? 0 : 1)
-                    }
-                    .padding(.horizontal, run.inset.width)
-                    // Line-timed text keeps the same dark shadow as sung words,
-                    // so it stays legible over a light wallpaper.
-                    .lyricShadow(0.32, radius: 8, y: 2)
-                    .opacity(firstRunOnly.map { run.index == 0 ? $0 : 0 } ?? 1)
+                    phraseRun(run, sweep: Self.runSweep(phraseSweep, index: run.index, boundaries: sweepBounds))
                 }
             }
         }
+    }
+
+    /// One run of a line sung as a phrase.
+    private func phraseRun(_ run: ScatteredTypography.Run, sweep: Double) -> some View {
+        let colours = ink.sample(slot: run.order, seed: run.seed)
+        return VStack(spacing: run.metrics.size * 0.04) {
+            SungText(label: run.label, font: run.font, fill: 1,
+                tint: sweep,
+                rightToLeft: run.rightToLeft, ink: colours)
+                .modifier(SaysWhere(first: run.source.start) {
+                    .init(text: run.label, face: settings.lyricMeasureFace(size: run.metrics.size, hero: run.metrics.isHero || run.metrics.isFocal, mood: mood, seed: run.seed, alternate: run.metrics.alternateFace, text: run.source.text),
+                          size: run.metrics.size, colour: colours.sweeps ? colours.sung : colours.rest, waiting: colours.rest)
+                })
+                .fixedSize()
+                .opacity(hidesFirstRun && run.index == 0 ? 0 : 1)
+            // Previewed, and handed over, with its word.
+            run.reading?.tinted(colours.reading)
+                .opacity(hidesFirstRun && run.index == 0 ? 0 : 1)
+        }
+        .padding(.horizontal, run.inset.width)
+        // Line-timed text keeps the same dark shadow as sung words,
+        // so it stays legible over a light wallpaper.
+        .lyricShadow(0.32, radius: 8, y: 2)
+        .opacity(firstRunOnly.map { run.index == 0 ? $0 : 0 } ?? 1)
     }
 
     /// A line-level sweep keeps reading order even when the lyric wraps.
@@ -807,24 +819,31 @@ struct ScatteredLyricText: View {
         let presence = WordPresence.effective(wordPresence, reduceMotion: reduceMotion)
         // A word symbol fades in from the onset; a preview shows none.
         let symbolOpacity = frame.presentation.preview ? 0 : WordSymbolMark.opacity(elapsed: time - onset)
+        // A line does not go off as a block: its words scatter, the first to the left and the last to the right, each with a turn of its own.
+        let place = words.count > 1 ? 2 * Double(run.tokens.lowerBound) / Double(words.count - 1) - 1 : 0
+        let scatters = composition == .scattered && !reduceMotion && leave > 0
         // Its letters' own entrance, where they make one.
         let tokens = layoutTokens(run)
         let whole = reduceMotion || tiles || accent?.action != nil || !settings.revealsWords(in: composition)
         var entrance = LetterEntrance.make(arrival, text: run.label, start: onset, end: run.source.end, at: time, size: run.metrics.size,
             seed: run.seed, whole: whole,
-            previewed: settings.previewsNextWord(in: composition), parts: tokens, boundaries: run.boundaries)
+            previewed: settings.previewsNextWord(in: composition), parts: tokens, boundaries: run.boundaries, speed: settings.entranceSpeed(in: composition))
         if run.isGlued { entrance?.strengths = frame.reveal }
+        let comes = brought != nil && run.index == 0
         // An action's room beside the word, there from the line's first
         // frame, so its neighbours never move and are never covered.
         let room = reduceMotion ? .none : LivelyRoom.beside(accent, label: run.label, hold: run.source.end - onset, strength: strength)
         // The float and the exit sit outside the equatable ink, so a settled
         // word's glyph tree is reused and only its layer moves. They also sit
         // inside the slot.
-        return ScatteredRunInk(run: run, frame: frame, arrival: arrival, tiles: tiles, settles: composition != .echo,
+        return ScatteredRunInk(run: run, frame: frame, arrival: arrival, tiles: tiles,
                                symbol: accent?.symbol, symbolOpacity: symbolOpacity,
                                symbolElapsed: frame.presentation.preview ? nil : WordSymbolMark.entering(elapsed: time - onset),
                                symbolAction: accent?.action, presence: presence,
-                               entrance: entrance, byLetters: LetterEntrance.applies(arrival, text: run.label, whole: whole))
+                               entrance: comes ? nil : entrance, byLetters: !comes && LetterEntrance.applies(arrival, text: run.label, whole: whole),
+                               lettersIn: LetterEntrance.over(arrival, text: run.label, start: onset, end: run.source.end, whole: whole || comes, parts: tokens, boundaries: run.boundaries, speed: settings.entranceSpeed(in: composition)), mood: mood,
+                               said: run.reading == nil ? 0 : min(1, max(0, (time - onset) / max(0.12, run.source.end - onset))),
+                               awaited: run.reading == nil ? 1 : max(frame.presentation.opacity, run.index == 0 || firstRunOnly != nil ? 0 : Easing.smoothstep((time - (words.first?.start ?? 0) + 0.06) / 0.3)))
             .equatable()
             // An action word's motion, over its entrance and inside its slot.
             .wordAction(accent, start: onset, end: run.source.end, time: time, size: run.metrics.size, glow: frame.ink.glow)
@@ -832,7 +851,9 @@ struct ScatteredLyricText: View {
             .environment(\.lyricActionOnCard, tiles)
             .modifier(WordFloat(drift: vc_idle_drift(run.seed, floatTime, idle), leave: leave,
                                 size: run.metrics.size, seed: run.seed, reduceMotion: reduceMotion,
-                                presence: presence))
+                                presence: presence,
+                                thrown: scatters ? CGSize(width: 1.5 * place + 0.5 * vc_jitter(run.seed, 21), height: 1.1 * vc_jitter(run.seed, 22) - 0.25) : .zero,
+                                turned: scatters ? 20 * vc_jitter(run.seed, 23) : 0))
             .offset(y: run.metrics.waveOffset)
             .padding(.leading, room.before * run.metrics.size)
             .padding(.trailing, room.after * run.metrics.size)
@@ -858,32 +879,35 @@ struct FlowPlan: Equatable {
     var rowShifts: [CGFloat] = []
     var field: CGFloat?
 
-    static func make(_ composition: LyricComposition, style: LyricLineStyle, wordTimed: Bool,
-                     fullness: Double) -> FlowPlan {
+    static func make(wordTimed: Bool, reads: Bool = false) -> FlowPlan {
         // A line sung as one phrase is set as one level sentence.
         guard wordTimed else { return FlowPlan(spacing: 0.02) }
-        switch composition {
-        case .echo:
-            return FlowPlan(spacing: 0.02, lineSpacing: 0, measure: 13, balanced: true)
-        default:
-            // Scattered: a centred block of one or two level rows (owner,
-            // 29 Nov: "more linear"; it was a 9-em block whose rows stepped
-            // left and right of each other).
-            return FlowPlan(spacing: 0.02, lineSpacing: 0, measure: 16, balanced: true)
-        }
+        // A centred block of one or two level rows (owner, 29 Nov: "more
+        // linear"; it was a 9-em block whose rows stepped left and right of
+        // each other).
+        // (With readings on it, the line is as long again: it goes over sooner, and is as large.)
+        return FlowPlan(spacing: reads ? 0.12 : 0.02, lineSpacing: reads ? 0.10 : 0, measure: reads ? 11.5 : 16, balanced: true)
     }
 }
 
 /// A word's equatable frame plus the share of the line exit it has made.
 struct ScatteredWordState {
-    let frame: ScatteredWordFrame
+    var frame: ScatteredWordFrame
     let leave: Double
+
+    /// The same word there already: the break before the line brought it on.
+    func brought(_ is: Bool) -> Self {
+        guard `is` else { return self }
+        var state = self
+        state.frame.presentation = WordPresentation(progress: 1, arrival: 1, opacity: 1, preview: false)
+        return state
+    }
 }
 
 /// One token's frame. Tokens are lit and timed individually; `ScatteredRunFrame`
 /// gathers them into what their run shows.
 struct ScatteredWordFrame: Equatable {
-    let presentation: WordPresentation
+    var presentation: WordPresentation
     let heat: Double
     /// Karaoke fill: how much of the word is lit.
     let fill: Double
@@ -902,8 +926,8 @@ struct ScatteredWordFrame: Equatable {
         state(token, nextIndex: nextIndex, time: time, composition: composition, energy: energy, settings: settings).frame
     }
 
-    /// The calm flow layouts (all but Echo, `ScatteredRunInk.settles`) land
-    /// without passing their rest: the word's own spring, critically damped.
+    /// Words land without passing their rest: the word's own spring,
+    /// critically damped.
     /// Clipping the bouncing spring at 1 instead stopped a word's pop and
     /// orbit dead as it landed, from up to 2 sizes and 110 degrees a second,
     /// on every word of a busy line (27 Nov audit, finding 5).
@@ -924,15 +948,15 @@ struct ScatteredWordFrame: Equatable {
     static func state(_ token: ScatteredTypography.Word, nextIndex: Int?, time: Double,
                       composition: LyricComposition, energy: Double = 0, exitStart: Double = .infinity,
                       reduceMotion: Bool = false, ink: LyricInk = .white,
-                      eligibleSince: Double = -.infinity, settings: Settings = .shared) -> ScatteredWordState {
-        let word = token.source
+                      eligibleSince: Double = -.infinity, settings: Settings = .shared, tempo: Double = 1) -> ScatteredWordState {
+        let word = token.source, entering = WordPresentation.entering(word, at: time, composition: composition, settings: settings)
         let motion = vc_word_motion(time, word.start, word.end, token.cadence, exitStart, token.order,
                                     token.seed, energy, reduceMotion ? 1 : 0)
         var presentation = WordPresentation.make(word: word, index: token.index, nextIndex: nextIndex,
-                                                  time: time, composition: composition, motion: motion,
-                                                  eligibleSince: eligibleSince, settings: settings)
-        if composition != .echo && !reduceMotion && settings.revealsWords(in: composition) {
-            presentation.arrival = settlingArrival(token, time: time, energy: energy)
+                                                  time: time, composition: composition, motion: entering == time ? motion : vc_word_motion(entering, word.start, word.end, token.cadence, .infinity, token.order, token.seed, energy, reduceMotion ? 1 : 0),
+                                                  eligibleSince: eligibleSince, settings: settings, tempo: tempo)
+        if !reduceMotion && settings.revealsWords(in: composition) {
+            presentation.arrival = settlingArrival(token, time: entering, energy: energy)
         }
         let progress = min(max((time - word.start) / max(word.end - word.start, 0.001), 0), 1)
         let fill = settings.revealsWords(in: composition) ? 1 : progress
@@ -1073,10 +1097,6 @@ struct ScatteredRunInk: View, Equatable {
     /// so they fade as one object (the tile never shows through the word,
     /// nor the word through a half-faded tile).
     var tiles = false
-    /// The calm layouts land without overshoot: their spring is critically
-    /// damped (`ScatteredWordFrame.settlingArrival`), and the `min` here
-    /// only guards it. Echo keeps its small overshoot.
-    var settles = true
     /// The word's symbol (`WordAccentPlan`), set beside it from the first
     /// frame so the slot measures it, and shown at `symbolOpacity`.
     var symbol: String? = nil
@@ -1090,24 +1110,32 @@ struct ScatteredRunInk: View, Equatable {
     /// The entrance its letters are making; nil once they are in.
     var entrance: LetterEntrance? = nil
     var byLetters = false
+    /// When they are, if it makes one.
+    var lettersIn: Double? = nil
+    var mood = TrackMood.neutral
+    /// How far its reading is sung, and how far it is there: it waits on the line for its word.
+    var said = 0.0, awaited = 1.0
+    @SurfaceStyle private var style
+    @Environment(\.wordsResting) private var resting
     @Environment(\.lyricReduceMotion) private var reduceMotion
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.run == rhs.run && lhs.frame == rhs.frame && lhs.arrival == rhs.arrival && lhs.tiles == rhs.tiles
-            && lhs.settles == rhs.settles
             && lhs.symbol == rhs.symbol && lhs.symbolOpacity == rhs.symbolOpacity && lhs.presence == rhs.presence
-            && lhs.symbolElapsed == rhs.symbolElapsed && lhs.symbolAction == rhs.symbolAction && lhs.entrance == rhs.entrance && lhs.byLetters == rhs.byLetters
+            && lhs.symbolElapsed == rhs.symbolElapsed && lhs.symbolAction == rhs.symbolAction && lhs.entrance == rhs.entrance && lhs.byLetters == rhs.byLetters && lhs.lettersIn == rhs.lettersIn && lhs.said == rhs.said && lhs.awaited == rhs.awaited
     }
     var body: some View {
         let size = run.metrics.size
         let tiled = frame.highlight?.strength ?? 0
         WordSlotLayout(degrees: run.metrics.rotation, inset: run.inset) {
-            VStack(spacing: size * 0.04) {
+            HStack(alignment: .firstTextBaseline, spacing: size * 0.16) {
+              Group {
                 HStack(spacing: size * WordSymbolMark.gap) {
                     word(tiled: tiled).highlightLayer(tiles)
                     if let symbol {
                         WordSymbolView(symbol: symbol, size: size, rest: frame.ink.rest, sung: frame.ink.sung,
                                        tint: frame.ink.sweeps ? frame.tint : 0, opacity: symbolOpacity,
                                        elapsed: symbolElapsed, action: symbolAction)
+                            .opacity(resting?.aside ?? 1)
                     }
                 }
                 // Word and symbol at their own size: a slot proposed only
@@ -1116,11 +1144,14 @@ struct ScatteredRunInk: View, Equatable {
                 // measured one (lef|t). A line of Japanese or Chinese is one
                 // run and may wrap.
                 .fixedSize(horizontal: symbol != nil || Self.isOneWord(run.label), vertical: false)
-                run.reading?.revealing(frame.readingReveal).tinted(frame.ink.reading).opacity(frame.readingOpacity)
+              }
+              .environment(\.lyricEntrance, entrance)
+              .modifier(Self.Motion(run: run, frame: frame, arrival: arrival, reduceMotion: reduceMotion,
+                                    presence: presence, byLetters: byLetters))
+              if let reading = run.reading, let face = run.readingFace {
+                  ScatteredReading(text: reading.text, face: face, ink: frame.ink, start: run.source.start, said: said, awaited: awaited, still: reduceMotion)
+              }
             }
-            .environment(\.lyricEntrance, entrance)
-            .modifier(Self.Motion(run: run, frame: frame, arrival: arrival, settles: settles, reduceMotion: reduceMotion,
-                                  presence: presence, byLetters: byLetters))
         }
     }
 
@@ -1151,10 +1182,15 @@ struct ScatteredRunInk: View, Equatable {
                 }
             }
             .modifier(TokenReveal(boundaries: run.boundaries, opacities: entrance == nil ? frame.reveal : nil, rightToLeft: run.rightToLeft))
+            .modifier(SaysWhere(acts: laterOf(symbolAction.map { run.source.start + LivelyAction.duration($0, hold: run.source.end - run.source.start) }, lettersIn), first: run.source.start, last: run.source.end) {
+                .init(text: run.label, face: style.settings.lyricMeasureFace(size: size, hero: run.metrics.isHero || run.metrics.isFocal, mood: mood, seed: run.seed, alternate: run.metrics.alternateFace, text: run.source.text),
+                      size: size, colour: frame.ink.sweeps ? frame.ink.sung : frame.ink.rest, waiting: frame.fill < 1 && !frame.ink.sweeps ? frame.ink.rest.opacity(frame.ink.dim) : frame.ink.rest)
+            })
             .background {
                 if let highlight = frame.highlight {
                     LyricHighlightTiles(marks: highlight.marks, colour: highlight.tile, pointSize: size,
                                         rightToLeft: run.rightToLeft, ink: run.inkReach)
+                        .opacity(resting?.aside ?? 1)
                 }
             }
     }
@@ -1164,7 +1200,6 @@ struct ScatteredRunInk: View, Equatable {
         let run: ScatteredTypography.Run
         let frame: ScatteredRunFrame
         let arrival: WordArrival
-        let settles: Bool
         let reduceMotion: Bool
         /// Word presence (`WordPresence`): a stronger entrance, hold and glow.
         var presence = 1.0
@@ -1188,7 +1223,10 @@ struct ScatteredRunInk: View, Equatable {
                     // right, or from the left in a right-to-left line.
                     size: size, direction: run.rightToLeft ? -1 : 1,
                     visibility: frame.presentation.opacity,
-                    arrival: settles ? min(1, frame.presentation.arrival) : frame.presentation.arrival,
+                    // Words land without overshoot: their spring is critically
+                    // damped (`ScatteredWordFrame.settlingArrival`), and the
+                    // `min` only guards it.
+                    arrival: min(1, frame.presentation.arrival),
                     presence: presence, byLetters: byLetters))
                 .modifier(OptionalGlow(colour: frame.ink.glow,
                                        strength: 0.45 * frame.glow * frame.fill * (1 - tiled) * glow,

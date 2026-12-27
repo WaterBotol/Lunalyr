@@ -51,10 +51,13 @@ final class LookCanvasTests: XCTestCase {
         XCTAssertEqual(Set((BackgroundChoice.plain + BackgroundChoice.scenes + BackgroundChoice.others).map(\.title)).count, BackgroundChoice.plain.count + BackgroundChoice.scenes.count + BackgroundChoice.others.count, "no two are called the same")
     }
 
-    func testReadyMadeLooksAreAllDifferentLayouts() {
-        XCTAssertEqual(Look.ready.map(\.name), ["Bold", "Window", "Rolling", "Cover cut", "Evening", "Loud", "Carousel", "Hall"])
-        XCTAssertEqual(Set(Look.ready.map(\.layout)).count, Look.ready.count)
-        XCTAssertTrue(Look.ready.allSatisfy(\.isBuiltIn))
+    /// The mixes, first whichever suits the song; and those round one layout stay for whoever uses one.
+    func testReadyMadeLooksAreTheMixes() {
+        XCTAssertEqual(Look.ready.map(\.name), ["Matched to the song"] + LyricMix.all.map(\.name))
+        XCTAssertTrue(Look.ready.allSatisfy(\.isMix)); XCTAssertEqual(Set(Look.ready.map(\.summary)).count, Look.ready.count)
+        for look in Look.ready { XCTAssertEqual(Set(LyricMix.pictured(look.values.mix!)).count, 4, look.name) }
+        XCTAssertEqual(Look.single.map(\.name), ["Rolling", "Crossword", "Loud", "Shadow play", "Tower", "Cover cut", "Carousel", "Novel"])
+        XCTAssertTrue(Look.single.allSatisfy { $0.isBuiltIn && !$0.isMix })
     }
 
     /// Surprise me: never what shows already, and never something that needs
@@ -62,7 +65,7 @@ final class LookCanvasTests: XCTestCase {
     func testASurpriseIsAlwaysSomethingElseThatWorks() {
         struct Dice: RandomNumberGenerator { var state: UInt64; mutating func next() -> UInt64 { state = state &* 6364136223846793005 &+ 1442695040888963407; return state ^ (state >> 29) } }
         var dice = Dice(state: 7), layouts = Set<String>(), scenes = Set<String>()
-        let now = Look.ready[0].values
+        let now = Look.single[0].values
         for _ in 0..<400 {
             let made = LookStore.surprise(from: now, scene: .album(.waves), using: &dice)
             XCTAssertNotEqual(made.look.layout, now.layout); XCTAssertNotEqual(made.look.typeface, now.typeface); XCTAssertNotEqual(made.scene, .album(.waves))

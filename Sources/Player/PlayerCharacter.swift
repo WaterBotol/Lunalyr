@@ -76,7 +76,7 @@ struct PlayerGround: View {
         ZStack {
             palette.deepColor
             if let artwork, let picture = PlayerGroundColours.picture(of: artwork, palette: palette) {
-                TimelineView(.animation(minimumInterval: 1.0 / 24, paused: !moving)) { timeline in
+                FrameTimeline(interval: 1.0 / 24, paused: !moving) { timeline in
                     let time = timeline.date.timeIntervalSinceReferenceDate
                     // Larger than the card at every angle.
                     Image(decorative: picture, scale: 1).resizable().interpolation(.high)
@@ -192,10 +192,6 @@ struct PlayerGlow: View {
 struct PlayerSleeves: View {
     let items: [PlayerQueueItem]
     let covers: [String: NSImage]?
-    /// The first song's whole card, coming forward under a swipe, and how
-    /// far it has come (0...1); the others step up with it.
-    var face: PlayerFace? = nil
-    var reach: CGFloat = 0
     static let shown = 2
     /// How much of each shows over the one in front.
     static let step: CGFloat = 15
@@ -208,24 +204,26 @@ struct PlayerSleeves: View {
         return Array(queue[(now + 1)...].prefix(shown))
     }
 
+    /// The row of the song on the card. The queue is read again some time
+    /// after a song comes on; until then its mark is on the one before.
+    nonisolated static func row(of song: String, in queue: [PlayerQueueItem]) -> Int? {
+        let marked = queue.firstIndex(where: \.isCurrent)
+        func isIt(_ k: Int) -> Bool { PlayerFace.key(title: queue[k].title, artist: queue[k].artist) == song }
+        guard let marked else { return queue.indices.first(where: isIt) }
+        return (marked..<queue.count).first(where: isIt) ?? (0..<marked).last(where: isIt) ?? marked
+    }
+
     var body: some View {
         ZStack(alignment: .top) {
             ForEach(Array(items.enumerated()).reversed(), id: \.element.id) { index, item in
-                let back = CGFloat(index + 1) - reach, scale = 1 - Self.smaller * back
+                let back = CGFloat(index + 1), scale = 1 - Self.smaller * back
                 let behind = Double(back)
                 let shade: Double = behind <= 1 ? behind * Double(Self.shade) : Double(Self.shade) + 0.16 * (behind - 1)
-                Group {
-                    if index == 0, let face {
-                        PlayerFacePicture(face: face)
-                            .overlay { RoundedRectangle(cornerRadius: DesktopPlayerView.radius, style: .continuous).fill(.black.opacity(shade)) }
-                    } else {
-                        cover(item)
-                            .frame(width: DesktopPlayerView.width, height: DesktopPlayerView.width)
-                            .clipShape(RoundedRectangle(cornerRadius: DesktopPlayerView.radius, style: .continuous))
-                            .overlay { RoundedRectangle(cornerRadius: DesktopPlayerView.radius, style: .continuous).fill(.black.opacity(shade)) }
-                            .overlay(alignment: .top) { PlayerRim().opacity(0.6).frame(height: DesktopPlayerView.width) }
-                    }
-                }
+                cover(item)
+                    .frame(width: DesktopPlayerView.width, height: DesktopPlayerView.width)
+                    .clipShape(RoundedRectangle(cornerRadius: DesktopPlayerView.radius, style: .continuous))
+                    .overlay { RoundedRectangle(cornerRadius: DesktopPlayerView.radius, style: .continuous).fill(.black.opacity(shade)) }
+                    .overlay(alignment: .top) { PlayerRim().opacity(0.6).frame(height: DesktopPlayerView.width) }
                     .shadow(color: .black.opacity(0.3), radius: 10, y: 4)
                     .scaleEffect(scale, anchor: .top)
                     .offset(y: -Self.step * back)
@@ -245,7 +243,7 @@ struct PlayerSleeves: View {
         } else {
             ZStack {
                 Color(white: 0.2)
-                RemoteCover(url: nil, symbol: "music.note", lookup: (item.title, item.artist), persistentID: item.persistentID)
+                RemoteCover(url: nil, symbol: "music.note", lookup: PlayerFaces.Song(item).track, large: true, persistentID: item.persistentID)
             }
         }
     }

@@ -22,11 +22,11 @@ fragment float4 overprintFragment(FSQuadOut in [[stage_in]], constant VizUniform
     float3 energy = max(float3(u.bass, u.mid, u.treble), float3(0.0)) * u.sensitivity;
     float3 response = energy / (0.54 + energy);
 
-    float first = inkCoverage(point, float2(-0.37 + 0.056 * sin(time * 0.49), -0.24),
+    float first = inkCoverage(point, float2(-0.36 + 0.090 * sin(time * 0.49), -0.24 + 0.055 * cos(time * 0.37)),
         float2(0.58 + 0.17 * response.x, 0.38 + 0.21 * response.x), -0.50);
-    float second = inkCoverage(point, float2(0.38 - 0.30 * response.y, 0.18 + 0.08 * cos(time * 0.57)),
+    float second = inkCoverage(point, float2(0.38 + 0.050 * sin(time * 0.43) - 0.30 * response.y, 0.18 + 0.10 * cos(time * 0.57)),
         float2(0.48, 0.43), 0.45);
-    float third = inkCoverage(point, float2(0.10 + 0.055 * cos(time * 0.34), -0.55),
+    float third = inkCoverage(point, float2(0.10 + 0.11 * cos(time * 0.34), -0.55 + 0.04 * sin(time * 0.29)),
         float2(0.78, 0.40), 0.18);
 
     // Register the ink plate colours to the artwork and let overlaps darken

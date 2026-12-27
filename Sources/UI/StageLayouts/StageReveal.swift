@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Word by word in Mosaic, Portal, Hinge and Carousel. They kept every word
+// Word by word in Hinge and Carousel. They kept every word
 // that was still to come on the stage, whatever "Reveal sung words" and
 // "Faint next-word preview" said, and brought words in their own way,
 // whatever entrance was chosen (the owner, 24 Dec 2026: they "should animate
@@ -35,6 +35,9 @@ extension StageLyricView {
                           chosen: arrival != .automatic && arrival != .cutoutHighlight)
     }
 
+    /// The time a word's chosen entrance is at, at the speed set for it.
+    func entering(_ run: StageRun) -> Double { LyricTempo.entering(time, from: run.start - StageMotion.lead, speed: settings.entranceSpeed(in: composition)) }
+
     /// One word on this frame.
     struct WordShown {
         /// How strongly it is there.
@@ -58,7 +61,7 @@ extension StageLyricView {
         // The first word may wait from when the last word before it is sung.
         let since = index > 0 ? runs[index - 1].start - StageMotion.lead : carry?.incoming?.boundary.lastOnset ?? -.infinity
         let shown = WordPresentation.make(word: word, index: index, nextIndex: time >= since ? runs.firstIndex { $0.start - StageMotion.lead > time } : nil,
-                                          time: time, composition: composition, eligibleSince: since, inRuns: run.parts.count > 1, settings: settings)
+                                          time: time, composition: composition, eligibleSince: since, inRuns: run.parts.count > 1, settings: settings, tempo: tempo)
         var result = WordShown(opacity: shown.opacity, waiting: run.parts.count > 1 ? 0.5 : 1)
         guard !reduceMotion, shown.opacity > 0 else { return result }
         // With none chosen it rises a little into its place.
@@ -72,7 +75,7 @@ extension StageLyricView {
             let arrival = own ?? settings.arrival(in: composition, for: LyricsFetcher.Word(text: run.text, start: run.start, end: run.end))
             // (Its letters have made it already.)
             guard !LetterEntrance.applies(arrival, text: run.text, whole: moves(run) || tiled(run)) else { return result }
-            result.pose = Self.chosenEntrance(arrival, progress: StageMotion.arrival(run.start, at: time), size: size,
+            result.pose = Self.chosenEntrance(arrival, progress: StageMotion.arrival(run.start, at: entering(run)), size: size,
                                               side: run.id.isMultiple(of: 2) ? 1 : -1, reduceMotion: false)
             result.reading = Self.readingLands(run.start, at: time)
         }

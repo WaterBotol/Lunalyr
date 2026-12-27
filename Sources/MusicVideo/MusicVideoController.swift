@@ -147,6 +147,14 @@ final class MusicVideoController: ObservableObject {
         return source
     }
 
+    /// Whether `track` is known to have no video. Not yet, just after a song
+    /// change: `status` is still the last song's then.
+    func lacksVideo(for track: NowPlayingMonitor.Track) -> Bool {
+        guard case .missing = status else { return false }
+        guard let song else { return track.isStream || track.isAdvert }
+        return MusicVideoSong(track).key == song.key
+    }
+
     func update(track: NowPlayingMonitor.Track?, enabled: Bool, online: Bool) {
         let next = track.flatMap { $0.isStream || $0.isAdvert ? nil : MusicVideoSong($0) }
         let isAdvertOrStream = track.map { $0.isStream || $0.isAdvert } ?? false

@@ -83,12 +83,13 @@ struct StatusBanner<Actions: View>: View {
             }
             if Actions.self != EmptyView.self {
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: LunalyrDesign.Spacing.small) { actions }
+                    HStack(spacing: LunalyrDesign.Spacing.small) { actions }.padding(.leading, symbolIndent)
+                    VStack(alignment: .leading, spacing: 6) { actions }.padding(.leading, symbolIndent)
+                    // ("Stop following Low Power Mode" beside a scroll bar.)
                     VStack(alignment: .leading, spacing: 6) { actions }
                 }
                 .controlSize(.small)
                 .buttonStyle(ThemedButtonStyle())
-                .padding(.leading, symbolIndent)
             }
         }
         .padding(padding)

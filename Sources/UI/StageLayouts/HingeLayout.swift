@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Hinge: one of the six stage layouts drawn by `StageLyricView`. Shared pieces
+// Hinge: one of the stage layouts drawn by `StageLyricView`. Shared pieces
 // are in StageLyricStyles.swift and StageType.swift.
 //
 // A wheel seen from the front, as the iPhone's time picker is: each phrase
@@ -11,6 +11,7 @@ import SwiftUI
 // held word leans out of the wheel. From line to line it rolls on the same
 // way (`StageCarry`), so a verse is one long turn. (The owner, 24 Dec 2026;
 // until then it was an open book, which "looks clunky".)
+// What goes with the words, and the break, are in HingeRest.swift.
 
 /// The wheel: faces `height` tall and `step` apart, seen from `eye` away.
 struct HingeWheel: Equatable {
@@ -18,13 +19,27 @@ struct HingeWheel: Equatable {
     static let step = 44.0 * .pi / 180
     /// How far the wheel stands back from the eye while it rolls.
     var back = 0.0
-    var radius: Double { height / 2 / tan(Self.step / 2) }
+    /// How tall the narrow face is that lies under each phrase's own, joined
+    /// to it, with its reading; none where there is nothing to read.
+    var sill = 0.0
+    /// How much larger the wheel is than the least it can be: its faces lie
+    /// flatter to each other, and more of them are seen.
+    var open = 1.0
+    /// From the axis to the edges.
+    private var edge: Double { height / 2 / sin(Self.step / 2) * (sill > 0 ? 1.22 : 1) * open }
+    /// The angle a phrase's face takes, the one its reading's does, and from
+    /// one phrase to the next.
+    var face: Double { 2 * asin(min(1, height / 2 / edge)) }
+    var under: Double { sill > 0 ? 2 * asin(min(1, sill / 2 / edge)) : 0 }
+    var pitch: Double { face + under }
+    var radius: Double { edge * cos(face / 2) }
     var eye: Double { height * 8.6 }
 
     /// Where a point of a face goes: `x` from the wheel's middle, `y` from the
     /// face's own (down), `off` faces below the front, `raised` out of it.
-    func project(x: Double, y: Double, off: Double, raised: Double) -> CGPoint {
-        let angle: Double = off * Self.step, out: Double = radius + raised
+    /// `reads`: of the reading's face under it.
+    func project(x: Double, y: Double, off: Double, raised: Double, reads: Bool = false) -> CGPoint {
+        let angle: Double = off * pitch + (reads ? pitch / 2 : 0), out: Double = (reads ? edge * cos(under / 2) : radius) + raised
         let down: Double = y * cos(angle) + out * sin(angle)
         let near: Double = -y * sin(angle) + out * cos(angle) - radius - back
         let scale: Double = eye / (eye - near)
@@ -32,10 +47,10 @@ struct HingeWheel: Equatable {
     }
 
     /// The same round one letter: where it goes, and its shape there.
-    func affine(x: Double, y: Double, off: Double, raised: Double) -> (at: CGPoint, across: CGFloat, lean: CGFloat, tall: CGFloat) {
+    func affine(x: Double, y: Double, off: Double, raised: Double, reads: Bool = false) -> (at: CGPoint, across: CGFloat, lean: CGFloat, tall: CGFloat) {
         let d: Double = height * 0.1
-        let at = project(x: x, y: y, off: off, raised: raised), aside = project(x: x + d, y: y, off: off, raised: raised)
-        let over = project(x: x, y: y - d, off: off, raised: raised), under = project(x: x, y: y + d, off: off, raised: raised)
+        let at = project(x: x, y: y, off: off, raised: raised, reads: reads), aside = project(x: x + d, y: y, off: off, raised: raised, reads: reads)
+        let over = project(x: x, y: y - d, off: off, raised: raised, reads: reads), under = project(x: x, y: y + d, off: off, raised: raised, reads: reads)
         return (at, (aside.x - at.x) / d, (under.x - over.x) / (2 * d), (under.y - over.y) / (2 * d))
     }
 
@@ -44,7 +59,7 @@ struct HingeWheel: Equatable {
         var eyeward = CATransform3DIdentity
         eyeward.m34 = -1 / eye
         var m = CATransform3DMakeTranslation(0, 0, radius + raised)
-        m = CATransform3DConcat(m, CATransform3DMakeRotation(-off * Self.step, 1, 0, 0))
+        m = CATransform3DConcat(m, CATransform3DMakeRotation(-off * pitch, 1, 0, 0))
         m = CATransform3DConcat(m, CATransform3DMakeTranslation(0, 0, -radius - back))
         return CATransform3DConcat(m, eyeward)
     }
@@ -54,6 +69,8 @@ struct HingeWheel: Equatable {
         let far = abs(off)
         return max(0, 1 - 0.55 * Easing.smoothstep(far) - 0.45 * Easing.smoothstep(far - 0.95))
     }
+    /// The same on this wheel, whose faces may lie closer or further apart.
+    func seen(_ off: Double) -> Double { Self.seen(off * pitch / Self.step) }
 }
 
 /// One word on the wheel, for `StageLetterRenderer` and `HingeRollEffect`.
@@ -97,7 +114,7 @@ struct HingeRollWhole: ViewModifier {
     let baseline: CGFloat
     func body(content: Content) -> some View {
         if let roll {
-            content.modifier(HingeRollEffect(roll: roll, baseline: baseline)).opacity(HingeWheel.seen(roll.off(at: roll.x)))
+            content.modifier(HingeRollEffect(roll: roll, baseline: baseline)).opacity(roll.wheel.seen(roll.off(at: roll.x)))
         } else { content }
     }
 }
@@ -141,10 +158,6 @@ extension StageLyricView {
         hinge(runs, shown: shown)
     }
 
-    /// The shared dissolve between steps: the wheel stands at the newest
-    /// word's face, and never rolls.
-    static let hingeOwnsReduceMotion = false
-
     /// The runs on each face: one phrase each, a phrase too wide for the
     /// stage at two thirds of the size parted near its middle.
     static func hingeFaces(_ phrases: [Range<Int>], widths: [CGFloat], gap: CGFloat, room: CGFloat) -> [Range<Int>] {
@@ -158,54 +171,66 @@ extension StageLyricView {
         return phrases.filter { !$0.isEmpty }.flatMap(parted)
     }
 
-    @ViewBuilder
-    private func hinge(_ runs: [StageRun], shown: [StageRun]) -> some View {
-        let identity = LyricFontIdentity(settings: settings)
-        let boxes = runs.map { box($0, face: identity) }
+    /// The line set on the wheel, the same at every moment.
+    func hingeSetting(_ runs: [StageRun], boxes: [StageTypeBox]) -> HingeSetting {
         let phrasing = StagePhrases.phrasing(runs)
         let size: CGFloat = min(unit * 2.9, stageSize.height * 0.23), room: CGFloat = stageSize.width * 0.98
         let gap: CGFloat = 0.24
         let faces = Self.hingeFaces(phrasing.phrases.map(\.runs), widths: boxes.map { $0.advance / 100 * size }, gap: gap * size, room: room)
-        let speed = lineSpeed
-        let starts = faces.map { runs[$0.lowerBound].start }
-        let reads = runs.contains { Self.reading(of: $0, in: readings) != nil }
-        let height = Double(size) * (reads ? 1.62 : 1.16)
-        let mode = wordByWord(runs)
-        let place = { (t: Double) in StageMotion.hingePosition(starts: starts, at: t, speed: speed, carry: carry, stands: mode.stands) }
-        let still = Double(faces.lastIndex { $0.lowerBound < max(1, shown.count) } ?? 0)
-        let turning = reduceMotion ? 0 : min(5, abs(place(time + 0.01) - place(time - 0.01)) / 0.02)
-        let wheel = HingeWheel(height: height, back: height * 0.14 * turning)
-        let positions: [Double] = reduceMotion ? [still] : (0...5).map { place(time - StageMotion.hingeLag * Double($0) / 5) }
-        let near = positions.max() ?? 0, far = positions.min() ?? 0
-        let backwards = phrasing.rightToLeft
-        let words: [HingeWord] = faces.enumerated().flatMap { k, range -> [HingeWord] in
-            guard Double(k) - near < 1.9, Double(k) - far > -1.95 else { return [] }
+        let read = readingWords(runs), under = runs.contains { Self.reading(of: $0, in: readings) != nil } && read.isEmpty
+        var set = HingeSetting(size: size, room: room, faces: faces, starts: faces.map { runs[$0.lowerBound].start }, backwards: phrasing.rightToLeft,
+                               height: Double(size) * (under ? 1.62 : 1.16), foot: under ? 0.14 : 0.35)
+        let columns = hingeColumns(runs, set)
+        for (k, range) in faces.enumerated() {
+            // (Beside an answer's column the phrase makes room from the start.)
+            let kept = columns.filter { $0.beside.contains(k) }.map(\.room).max() ?? 0
             let whole: CGFloat = range.reduce(0) { $0 + boxes[$1].advance / 100 } + gap * CGFloat(range.count - 1)
-            let type = min(size, room / max(0.1, whole)), wide = whole * type
-            var x: CGFloat = -wide / 2
-            return range.map { index in
+            let type = min(size, (room - kept) / max(0.1, whole)), wide = whole * type, aside = max(0, wide / 2 + kept - room / 2)
+            var x: CGFloat = -wide / 2 - aside
+            set.words += range.map { index in
                 let advance = boxes[index].advance / 100 * type
                 defer { x += advance + gap * type }
                 let middle = x + advance / 2
-                return HingeWord(id: index, face: Double(k), size: type, x: backwards ? -middle : middle, line: wide)
+                return HingeWord(id: index, face: Double(k), size: type, x: set.backwards ? -middle : middle, line: wide, left: -wide / 2 - aside)
             }
         }
-        let gone: Double = Easing.smoothstep((time - exitStart) / 0.4)
-        let come: Double = reduceMotion || mode.stands ? 1 : carry?.incoming.map { Easing.smoothstep((time - StageMotion.hingeHandover($0)) / 0.12) }
+        set.setReadings(read)
+        set.setColumns(columns)
+        return set
+    }
+
+    @ViewBuilder
+    private func hinge(_ runs: [StageRun], shown: [StageRun]) -> some View {
+        let identity = LyricFontIdentity(settings: settings)
+        let boxes = runs.map { box($0, face: identity) }
+        let set = hingeSetting(runs, boxes: boxes), faces = set.faces, reads = set.foot < 0.3
+        let speed = lineSpeed
+        let mode = readWordByWord(runs), stands = wordByWord(runs).stands || fromRest
+        let place = { (t: Double) in StageMotion.hingePosition(starts: set.starts, at: t, speed: speed, carry: carry, stands: stands) }
+        let still = Double(faces.lastIndex { $0.lowerBound < max(1, shown.count) } ?? 0)
+        let turning = reduceMotion ? 0 : min(5, abs(place(time + 0.01) - place(time - 0.01)) / 0.02)
+        let wheel = set.wheel(back: set.height * 0.14 * turning), height = set.height
+        let positions: [Double] = reduceMotion ? [still] : (0...5).map { place(time - StageMotion.hingeLag * Double($0) / 5) }
+        let near = positions.max() ?? 0, far = positions.min() ?? 0
+        let backwards = set.backwards, axis = stageSize.height / 2 - set.rise
+        let words = set.words.filter { $0.face - near < 1.9 && $0.face - far > -1.95 }
+        // (Where a break follows, that has the stage from then on.)
+        let gone: Double = rests ? (time < exitStart ? 0 : 1) : Easing.smoothstep((time - exitStart) / 0.4)
+        let come: Double = reduceMotion || stands ? 1 : carry?.incoming.map { Easing.smoothstep((time - StageMotion.hingeHandover($0)) / 0.12) }
             ?? Easing.smoothstep((time - (runs.first?.start ?? 0) + StageMotion.lead + 0.1) / 0.16)
         StagePins(pins: words.flatMap { word -> [StagePins.Pin] in
-            let base = stageSize.height / 2 + word.size * (reads ? 0.14 : 0.35)
+            let base = axis + word.size * set.foot
             return [.init(x: stageSize.width / 2 + word.x, y: base),
                     .init(x: stageSize.width / 2 + word.x, y: base + Self.stageReadingSlot(word.size) + word.size * 0.12)]
         }) {
             ForEach(words) { word in
                 let run = runs[word.id], letters = drawsLetters(run)
-                let roll = HingeRoll(wheel: wheel, x: word.x, baseline: word.size * (reads ? 0.14 : 0.35), lift0: word.size * 0.3,
-                                     face: word.face, positions: positions, left: Double(-word.line / 2) * (backwards ? -1 : 1),
+                let roll = HingeRoll(wheel: wheel, x: word.x, baseline: word.size * set.foot, lift0: word.size * 0.3,
+                                     face: word.face, positions: positions, left: Double(word.left) * (backwards ? -1 : 1),
                                      width: Double(word.line) * (backwards ? -1 : 1),
                                      raised: reduceMotion ? 0 : height * (0.26 * StageCurve.hold(run, at: time) + 0.07 * sin(.pi * StageCurve.sung(run, at: time))))
                 let below = under(roll, size: word.size)
-                let shown = wordShown(word.id, of: runs, mode: mode, waiting: waitingShare(run), size: word.size), waiting = shown.waiting
+                let shown = shownOverReading(word.id, of: runs, mode: mode, waiting: waitingShare(run), size: word.size), waiting = shown.waiting
                 stageWord(run, of: runs.count, size: word.size, waiting: waiting, letters: letters ? .roll(roll) : nil)
                     .wordAction(accent(run), start: run.start, end: run.end, time: time, size: word.size, glow: sample(run, of: runs.count).glow)
                     .environment(\.lyricActionOnCard, tiled(run))
@@ -222,6 +247,7 @@ extension StageLyricView {
             }
         }
         .frame(width: stageSize.width, height: stageSize.height)
+        .overlay { hingeAsides(runs, set, wheel: wheel, positions: positions, axis: axis) }
         .opacity(come * (1 - gone))
     }
 
@@ -240,7 +266,7 @@ extension StageLyricView {
         let id: Int
         let face: Double
         let size: CGFloat
-        /// Its middle from the wheel's, and its phrase's width.
-        let x: CGFloat, line: CGFloat
+        /// Its middle from the wheel's, its phrase's width, and where that starts.
+        let x: CGFloat, line: CGFloat, left: CGFloat
     }
 }

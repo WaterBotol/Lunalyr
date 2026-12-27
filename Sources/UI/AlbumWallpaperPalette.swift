@@ -6,9 +6,13 @@ struct AlbumWallpaperPalette: Equatable {
     private static let diagonal = [0, 1, 3, 2, 4, 6, 5, 7, 8]
     let stops: [SIMD3<Float>]
     let artworkStops: [SIMD3<Float>]
+    /// 0 to 1: how far the cover had next to no colour, and has been given
+    /// these (`ColorExtractor.varied`).
+    let plain: Float
     var wallpaperStops: [SIMD3<Float>] { Self.diagonal.map { artworkStops[$0] } }
 
-    init(grid: [SIMD3<Double>]) {
+    init(grid: [SIMD3<Double>], plain: Double = 0) {
+        self.plain = Float(plain)
         let rgb = (0..<9).map { index in
             let hsb = grid.indices.contains(index) ? grid[index] : ColorExtractor.fallbackHSBPalette[index]
             let hue = hsb.x * 6
@@ -22,7 +26,8 @@ struct AlbumWallpaperPalette: Equatable {
         artworkStops = rgb
     }
 
-    private init(stops: [SIMD3<Float>], artworkStops: [SIMD3<Float>]) {
+    private init(stops: [SIMD3<Float>], artworkStops: [SIMD3<Float>], plain: Float) {
+        self.plain = plain
         self.stops = stops
         self.artworkStops = artworkStops
     }
@@ -33,7 +38,7 @@ struct AlbumWallpaperPalette: Equatable {
             zip(from, to).map { start, end in start + (end - start) * amount }
         }
         return Self(stops: blend(stops, destination.stops),
-                    artworkStops: blend(artworkStops, destination.artworkStops))
+                    artworkStops: blend(artworkStops, destination.artworkStops), plain: plain + (destination.plain - plain) * amount)
     }
 
     var average: SIMD3<Float> { stops.reduce(.zero, +) / Float(stops.count) }

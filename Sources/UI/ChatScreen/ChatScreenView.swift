@@ -77,6 +77,7 @@ struct ChatCover: View {
     /// With an artist (or an address), a song with no artwork given has its
     /// cover looked up.
     var artist = ""
+    var album: String? = nil
     var persistentID: String? = nil
     var url: URL? = nil
     var image: NSImage? = nil
@@ -95,7 +96,7 @@ struct ChatCover: View {
         ZStack {
             ChatCoverFill(title: title, image: image, size: size)
             if looksUp {
-                RemoteCover(url: url, symbol: "music.note", lookup: (title, artist), persistentID: persistentID)
+                RemoteCover(url: url, symbol: "music.note", lookup: PlayerFaces.Song(title: title, artist: artist, album: album).track, persistentID: persistentID)
             }
             if let motion {
                 MotionArtworkView(url: motion, placement: .fill)
@@ -183,7 +184,7 @@ struct ChatSidebar: View {
                             ForEach(Array(upNext.enumerated()), id: \.element.id) { position, item in
                                 Button { player.play(item) } label: {
                                     ChatRow(title: item.title, detail: ChatScreen.detail(item, position: position),
-                                            cover: ChatCover(title: item.title, artist: item.artist, persistentID: item.persistentID, size: 52), selected: false)
+                                            cover: ChatCover(title: item.title, artist: item.artist, album: item.album, persistentID: item.persistentID, size: 52), selected: false)
                                 }
                                 .buttonStyle(.plain)
                                 .disabled(!item.isPlayable)
@@ -217,7 +218,7 @@ private struct ChatCompactSidebar: View {
             ChatScroll {
                 VStack(spacing: 12) {
                     ForEach(upNext) { item in
-                        Button { player.play(item) } label: { ChatCover(title: item.title, artist: item.artist, persistentID: item.persistentID, size: 48) }
+                        Button { player.play(item) } label: { ChatCover(title: item.title, artist: item.artist, album: item.album, persistentID: item.persistentID, size: 48) }
                             .buttonStyle(.plain)
                             .disabled(!item.isPlayable)
                             .help("\(item.title) · \(item.artist)")
@@ -284,7 +285,7 @@ private struct ChatSearchResults: View {
                         ChatRow(title: result.title,
                                 detail: [result.artist, result.inLibrary ? "In your library" : (result.kind == .album ? "Album" : "")]
                                     .filter { !$0.isEmpty }.joined(separator: " · "),
-                                cover: ChatCover(title: result.title, artist: result.artist, url: result.artworkURL, size: 52), selected: false)
+                                cover: ChatCover(title: result.title, artist: result.artist, album: result.album, url: result.artworkURL, size: 52), selected: false)
                     }
                     .buttonStyle(.plain)
                     .help("Play \(result.title) now")
@@ -335,7 +336,7 @@ private struct ChatPlayedRow: View {
                                 .padding(.horizontal, 8).padding(.vertical, 5)
                                 .background(Capsule().fill(Color.white.opacity(0.14)))
                                 .frame(maxWidth: 80)
-                            ChatCover(title: item.title, artist: item.artist, persistentID: item.persistentID, size: 58)
+                            ChatCover(title: item.title, artist: item.artist, album: item.album, persistentID: item.persistentID, size: 58)
                             Text(item.artist).font(.system(size: 11)).lineLimit(1).frame(width: 74)
                                 .foregroundStyle(.white.opacity(0.75))
                         }
@@ -466,7 +467,7 @@ private struct ChatSeekBar: View {
     static let width: CGFloat = 260
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 0.25, paused: !nowPlaying.isPlaying || dragging != nil)) { _ in
+        FrameTimeline(interval: 0.25, paused: !nowPlaying.isPlaying || dragging != nil) { _ in
             let position = dragging ?? nowPlaying.playbackPosition()
             let fraction = CGFloat(min(1, max(0, position / duration)))
             HStack(spacing: 8) {

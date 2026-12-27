@@ -122,7 +122,7 @@ final class OpeningTitlePreviewTests: XCTestCase {
         model.plainLines = []
         model.notFound = false
         model.isLoading = false
-        settings.lyricComposition = .portal
+        settings.lyricComposition = .carousel
         extras.lyricsHidden = false
         if readings.display != .below { readings.display = .below }
 
@@ -232,7 +232,7 @@ final class OpeningTitlePreviewTests: XCTestCase {
         model.plainLines = []
         model.notFound = false
         model.isLoading = false
-        settings.lyricComposition = .portal
+        settings.lyricComposition = .carousel
         extras.lyricsHidden = false
         let lines = (0..<40).map { index in
             Self.spaced(index % 2 == 0 ? "Always felt like you were gonna stick around"

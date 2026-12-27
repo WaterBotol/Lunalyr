@@ -131,7 +131,7 @@ final class ChatChromeController {
         panel.setFrame(frame, display: false)
         // Where the desktop player's panel sits: over the desktop icons,
         // under every app window; full screen, over the raised wallpaper.
-        panel.level = fullScreen ? fullScreenLevel : NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
+        panel.level = fullScreen ? fullScreenLevel : DesktopWallpaperController.controlsLevel
         panel.becomesKeyOnlyIfNeeded = true
         panel.isOpaque = true
         panel.backgroundColor = .black

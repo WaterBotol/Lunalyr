@@ -13,6 +13,8 @@ final class DesktopWallpaperController {
     static let windowTitle = "Lunalyr wallpaper"
 
     private var surfaces: [CGDirectDisplayID: (window: NSWindow, activity: WindowRenderActivity)] = [:]
+    /// Displays whose wallpaper lies over macOS's own shade (`lift`).
+    private var lifted: Set<CGDirectDisplayID> = []
     private var screenObserver: NSObjectProtocol?
     private var modeCancellable: AnyCancellable?
     private var pauseCancellable: AnyCancellable?
@@ -27,6 +29,10 @@ final class DesktopWallpaperController {
     /// Each display's wallpaper window, once the window server knows it.
     var wallpaperWindows: [CGDirectDisplayID: CGWindowID] {
         surfaces.compactMapValues { $0.window.windowServerID }
+    }
+    /// How nearly that cover is grey (`ColorExtractor.varied`).
+    var currentPlain = 0.0 {
+        didSet { if FloatingLyricsPalette.shared.plain != currentPlain { FloatingLyricsPalette.shared.plain = currentPlain } }
     }
     /// Last album palette, available to desktop companion views.
     var currentPalette: [SIMD3<Double>] = ColorExtractor.fallbackHSBPalette {
@@ -181,7 +187,7 @@ final class DesktopWallpaperController {
                 }
                 window.orderFrontRegardless()
             } else {
-                window.level = Self.wallpaperLevel
+                window.level = level(for: id)
                 window.ignoresMouseEvents = true
                 window.acceptsMouseMovedEvents = false
                 Self.configureOpacity(window, settings: Self.wallpaper(for: id), display: id)
@@ -222,6 +228,23 @@ final class DesktopWallpaperController {
 
     /// Just below the desktop icons.
     static let wallpaperLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) - 1)
+    /// Over macOS's shade behind its menu bar, which lies one above the icons.
+    static let liftedLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 2)
+    /// Lunalyr's own controls on the desktop: over the wallpaper, lifted or not.
+    static let controlsLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 3)
+
+    private func level(for display: CGDirectDisplayID) -> NSWindow.Level { lifted.contains(display) ? Self.liftedLevel : Self.wallpaperLevel }
+
+    /// Displays whose wallpaper lies over macOS's shade, their menu bar
+    /// being away (`MenuBarCoverController`).
+    func lift(_ displays: Set<CGDirectDisplayID>) {
+        guard displays != lifted else { return }
+        lifted = displays
+        let raised = RaisedScreens.displays
+        for (id, surface) in surfaces where !raised.contains(id) && surface.window.level != level(for: id) {
+            surface.window.level = level(for: id)
+        }
+    }
 
     private static func configureOpacity(_ window: NSWindow, settings: Settings, display: CGDirectDisplayID) {
         let opaque = !transparent(settings, display: display)
@@ -264,7 +287,7 @@ final class DesktopWallpaperController {
             window.setFrame(screen.frame, display: false)
             // Keep the wallpaper above other desktop-picture surfaces and just
             // below Finder icons, without repeatedly competing for front order.
-            window.level = Self.wallpaperLevel
+            window.level = level(for: displayID)
             window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone]
             window.ignoresMouseEvents = true
             window.isOpaque = true

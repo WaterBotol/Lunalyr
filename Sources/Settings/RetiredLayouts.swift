@@ -13,8 +13,17 @@ enum RetiredLayouts {
         let name: String
         let heir: LyricComposition
         /// The entrance "Match the style" gave it, so a user who had it
-        /// chosen keeps the entrance they saw.
+        /// chosen keeps the entrance they saw. `automatic` where that was a
+        /// move of the layout's own: the heir's own takes its place.
         let matchTheStyle: WordArrival
+        /// The layout a lyric card set in it takes, where that is not its heir.
+        var cardHeir: LyricComposition? = nil
+        /// Whether its songs in the rotation go to its heir, as they do where
+        /// one layout was merged into another. The songs of one that was
+        /// taken out (26 Dec 2026) are only dropped.
+        var joinsRotation = true
+        /// It was out of the rotation until it was added (`LyricComposition.optIn`): one that the counts do not name had no songs.
+        var optIn = false
         /// Older names that read as it, and used its per-layout entries.
         var aliases: [String] = []
         /// Its entries in the shipped per-layout choices
@@ -29,7 +38,7 @@ enum RetiredLayouts {
         var names: [String] { [name] + aliases }
     }
 
-    /// Layouts merged into another, in the order they were cut.
+    /// Layouts merged into another or taken out, in the order they were cut.
     /// (`Retirement.names`: its own name and its aliases.)
     static let merged: [Retirement] = [
         // 27 Nov 2026: one moving column of words, as Spoken is.
@@ -40,6 +49,26 @@ enum RetiredLayouts {
                    aliases: ["constellationEditorial"], shippedArrival: "lift",
                    shippedReveal: true, shippedPreview: true,
                    retiredKeys: ["constellationSpread", "constellationLinkOpacity"]),
+        // 26 Dec 2026, the owner: "i lowk want out with portal echo and
+        // mozaic and fable". Echo was Scattered's line with repeats behind it,
+        // and their strength goes with it.
+        Retirement(name: "echo", heir: .scattered, matchTheStyle: .lift, joinsRotation: false,
+                   shippedReveal: true, shippedPreview: true, retiredKeys: ["echoStrength"]),
+        // Both bring the line round to the word being sung, each its own way.
+        Retirement(name: "portal", heir: .carousel, matchTheStyle: .automatic, joinsRotation: false),
+        // Both set words on tiles of the album's colours.
+        Retirement(name: "mosaic", heir: .cutout, matchTheStyle: .automatic, joinsRotation: false,
+                   shippedArrival: "cutoutHighlight"),
+        // Both grow the words that matter. A card ends with its whole line on
+        // it, as Fable's page did; Spoken has a word or two there at a time.
+        Retirement(name: "fable", heir: .spoken, matchTheStyle: .fade, cardHeir: .scattered, joinsRotation: false),
+        // 27 Dec 2026, the owner: "The hold layout looks bad on long held words, lowk just get rid of it". Both give a word its
+        // shape by how it is sung.
+        Retirement(name: "hold", heir: .swell, matchTheStyle: .automatic, joinsRotation: false, optIn: true),
+        // 27 Dec 2026, the owner: "i dont actually like pleat nor vantage, those can go". Shear cuts a word into strips as well,
+        // and in Dive a camera flies through the letters too.
+        Retirement(name: "pleat", heir: .shear, matchTheStyle: .automatic, joinsRotation: false, optIn: true),
+        Retirement(name: "vantage", heir: .dive, matchTheStyle: .automatic, joinsRotation: false, optIn: true),
     ]
 
     /// Names cut in 2.2, read back as their nearest. Nothing of theirs is
@@ -68,11 +97,14 @@ enum RetiredLayouts {
 ///   the heir takes what the cut layout showed (its "Match the style"
 ///   entrance written out), so nothing on screen changes but the layout.
 ///   Otherwise the heir keeps its own and the cut layout's entry goes.
-/// - The rotation counts: the cut layout's songs in a row are added to its
+/// - The rotation counts: a merged layout's songs in a row are added to its
 ///   heir's (a layout missing from the counts had 1), at most
-///   `LyricLayoutRotation.maximumCount`.
+///   `LyricLayoutRotation.maximumCount`; those of one taken out are dropped
+///   (`Retirement.joinsRotation`), and a rotation of nothing else goes back
+///   to the shipped one.
 /// - Saved Looks naming the cut layout name its heir, with "Match the
 ///   style" written out as the entrance it gave.
+/// - The lyric card's layout (`Retirement.cardHeir`).
 @MainActor
 enum LayoutCutMigration {
     /// The names already moved, so a count is never added twice.
@@ -96,6 +128,10 @@ enum LayoutCutMigration {
             if migrateStyle(&style, pending) { defaults.set(style, forKey: key) }
         }
         migrateLooks(defaults, pending)
+        let card = LunalyrExtras.Keys.lyricCardComposition
+        if let cut = pending.first(where: { $0.names.contains(defaults.string(forKey: card) ?? "") }) {
+            defaults.set((cut.cardHeir ?? cut.heir).rawValue, forKey: card)
+        }
         defaults.set((defaults.stringArray(forKey: doneKey) ?? []) + pending.map(\.name), forKey: doneKey)
         return pending.map(\.name)
     }
@@ -113,13 +149,22 @@ enum LayoutCutMigration {
     static func migrateCounts(_ defaults: UserDefaults, _ cuts: [RetiredLayouts.Retirement]) {
         // Nothing stored reads the shipped counts, which already have none.
         guard var counts = defaults.dictionary(forKey: LyricLayoutRotation.countsKey) as? [String: Int] else { return }
+        var dropped = 0
         for cut in cuts {
-            let retired: Int = counts[cut.name] ?? 1
-            let heir: Int = counts[cut.heir.rawValue] ?? 1
-            counts[cut.heir.rawValue] = min(heir + retired, LyricLayoutRotation.maximumCount)
+            let retired: Int = counts[cut.name] ?? (cut.optIn ? 0 : 1)
+            if cut.joinsRotation {
+                let heir: Int = counts[cut.heir.rawValue] ?? 1
+                counts[cut.heir.rawValue] = min(heir + retired, LyricLayoutRotation.maximumCount)
+            } else {
+                dropped += retired
+            }
             counts.removeValue(forKey: cut.name)
         }
         defaults.set(counts, forKey: LyricLayoutRotation.countsKey)
+        // (One that was empty already stays so: every layout was switched off.)
+        if dropped > 0, LyricLayoutRotation(defaults: defaults).sequence.isEmpty {
+            defaults.removeObject(forKey: LyricLayoutRotation.countsKey)
+        }
     }
 
     // MARK: Styles

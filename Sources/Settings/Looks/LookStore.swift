@@ -60,7 +60,7 @@ final class LookStore: ObservableObject {
     /// Whether anything the current Look covers has changed since it was applied.
     var isEdited: Bool {
         guard let look = currentLook else { return false }
-        return liveValues != look.values
+        return look.isMix ? settings.playingMix != look.values.mix : liveValues != look.values
     }
 
     /// "Matched", "Matched, edited", or "Custom" with no Look chosen.
@@ -78,7 +78,7 @@ final class LookStore: ObservableObject {
         var entrance = settings.wordArrivalByStyle[key].flatMap { WordArrival.saved($0) }
         // A chosen layout with no entry of its own uses Match the style.
         if entrance == nil, layout != nil { entrance = .automatic }
-        return LookValues(wallpaper: settings.backgroundMode, layout: layout, typeface: settings.fontChoice,
+        return LookValues(wallpaper: settings.backgroundMode, layout: layout, mix: settings.playingMix, typeface: settings.fontChoice,
                           fontFamily: settings.chosenFontFamily, entrance: entrance,
                           entranceMix: settings.wordEntranceMix, highlight: highlights.mode,
                           highlightCustomHex: highlights.customHex)
@@ -90,12 +90,19 @@ final class LookStore: ObservableObject {
     /// change, and the previous choice of Look, undoes as one step.
     func apply(_ look: Look, undoManager: UndoManager? = nil) {
         let before = Snapshot(self)
-        write(look.values)
+        if look.isMix { writeMix(look.values.mix) } else { write(look.values) }
         setCurrent(look.id)
         guard let undoManager else { return }
         let after = Snapshot(self)
         undoManager.registerSettingsChange("Choose Look", undo: { [weak self] in self?.restore(before) },
                                            redo: { [weak self] in self?.restore(after) })
+    }
+
+    /// Puts everything a Look covers back to how it is now (the welcome's
+    /// "A mix", after trying others).
+    func wayBack() -> @MainActor () -> Void {
+        let now = Snapshot(self)
+        return { [weak self] in self?.restore(now) }
     }
 
     /// "Surprise me": a layout, a background, a font and an entrance that go
@@ -118,7 +125,7 @@ final class LookStore: ObservableObject {
     /// or a video has to be there: none of them comes as a surprise.
     static func surprise<R: RandomNumberGenerator>(from now: LookValues, scene: WallpaperScene, using random: inout R) -> (look: LookValues, scene: WallpaperScene?) {
         let layouts = LyricComposition.allCases.filter { ![.book, .textMessages, .road].contains($0) && $0 != now.layout }
-        let layout = layouts.randomElement(using: &random) ?? .mosaic
+        let layout = layouts.randomElement(using: &random) ?? .cutout
         let faces: [Settings.FontChoice] = [.manrope, .appleMusic, .sans, .serif, .slab, .soft].filter { $0 != now.typeface }
         let entrances = (WordArrival.smooth + WordArrival.lively).filter { EntranceSupport.appliesToSungWords($0, in: layout) }
         let scenes = WallpaperScene.all.filter { $0 != scene && $0 != .perSong }, moving = Int.random(in: 0..<4, using: &random) > 0
@@ -173,10 +180,17 @@ final class LookStore: ObservableObject {
 
     // MARK: Writing
 
+    /// The layouts alone.
+    private func writeMix(_ mix: String?) {
+        if settings.lyricComposition != nil { settings.lyricComposition = nil }
+        if settings.lyricMix != mix { settings.lyricMix = mix }
+    }
+
     /// Sets each covered setting that differs, through the UI's setters.
     private func write(_ values: LookValues) {
         if settings.backgroundMode != values.wallpaper { settings.backgroundMode = values.wallpaper }
         if settings.lyricComposition != values.layout { settings.lyricComposition = values.layout }
+        if settings.lyricMix != values.mix { settings.lyricMix = values.mix }
         if values.typeface == .google {
             let family = values.fontFamily ?? ""
             if settings.fontChoice != .google || settings.googleFontFamily != family {
@@ -246,6 +260,7 @@ final class LookStore: ObservableObject {
         let backgroundMode: Settings.BackgroundMode
         let musicVideoFallback: Settings.BackgroundMode
         let layout: LyricComposition?
+        let layoutMix: String?
         let fontChoice: Settings.FontChoice
         let fontFamily: String
         let installedFamily: String
@@ -263,6 +278,7 @@ final class LookStore: ObservableObject {
             backgroundMode = s.backgroundMode
             musicVideoFallback = s.musicVideoFallback
             layout = s.lyricComposition
+            layoutMix = s.lyricMix
             fontChoice = s.fontChoice
             fontFamily = s.googleFontFamily
             installedFamily = s.installedFontFamily
@@ -284,6 +300,7 @@ final class LookStore: ObservableObject {
             settings.musicVideoFallback = snapshot.musicVideoFallback
         }
         if settings.lyricComposition != snapshot.layout { settings.lyricComposition = snapshot.layout }
+        if settings.lyricMix != snapshot.layoutMix { settings.lyricMix = snapshot.layoutMix }
         if snapshot.fontChoice == .google {
             if settings.fontChoice != .google || settings.googleFontFamily != snapshot.fontFamily {
                 settings.applyGoogleFont(family: snapshot.fontFamily)
@@ -316,6 +333,7 @@ final class LookStore: ObservableObject {
         let changes: [AnyPublisher<Void, Never>] = [
             settings.$backgroundMode.map { _ in () }.eraseToAnyPublisher(),
             settings.$lyricComposition.map { _ in () }.eraseToAnyPublisher(),
+            settings.$lyricMix.map { _ in () }.eraseToAnyPublisher(),
             settings.$fontChoice.map { _ in () }.eraseToAnyPublisher(),
             settings.$googleFontFamily.map { _ in () }.eraseToAnyPublisher(),
             settings.$installedFontFamily.map { _ in () }.eraseToAnyPublisher(),

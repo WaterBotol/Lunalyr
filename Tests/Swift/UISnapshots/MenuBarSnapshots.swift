@@ -26,6 +26,9 @@ extension UISnapshotCatalogue {
                            }, view: { scene in
                                menuBarPanel(scene).environment(\.karaokeOptions, KaraokeControlsFixture.options(scene, scoring: true))
                            }),
+            UISnapshotCase("menu-bar/wallpaper-only", note: "Wallpaper only: the background, its colours and the way back to lyrics",
+                           chrome: .menuBarPanel, size: .menuBarPanel, player: .notRunning,
+                           prepare: { scene in WallpaperOnly.shared.isOn = true; scene.extras.setWallpaperOnly(true); scene.settings.scene = .album(.flock) }, view: menuBarPanel),
             UISnapshotCase("menu-bar/idle", note: "Music open, nothing playing (SPEC 7: menu-panel-nothing-playing)",
                            chrome: .menuBarPanel, size: .menuBarPanel,
                            prepare: { chooseMatched($0) }, view: menuBarPanel),

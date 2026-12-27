@@ -162,7 +162,7 @@ private struct SongLines: View {
                     }
                 } else if live {
                     // Four times a second is plenty for which line it is.
-                    TimelineView(.periodic(from: .now, by: 0.25)) { _ in list(now: line) }
+                    FrameTimeline(interval: 0.25) { _ in list(now: line) }
                 } else { list(now: line) }
                 Text("Click a line to play from there.").font(LunalyrDesign.Studio.TypeScale.caption).foregroundStyle(Color.studio(.ink2)).padding(.horizontal, 16).padding(.vertical, 10)
                     .opacity(lyrics.lines.isEmpty ? 0 : 1)

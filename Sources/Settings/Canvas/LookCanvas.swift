@@ -73,6 +73,8 @@ struct LookInspectorForm<Content: View>: View {
             VStack(alignment: .leading, spacing: LunalyrDesign.Studio.Layout.inspectorSectionSpacing) {
                 content
             }
+            // The form's own controls, as wide as they are drawn.
+            .themedFormControls()
             .environment(\.formDensity, .inspector)
         } else {
             form
@@ -141,11 +143,21 @@ struct LookCanvas: View {
         return CGSize(width: (height * aspect).rounded(.down), height: height.rounded(.down))
     }
 
+    /// How tall choices that are `choices` tall may stand: all of it, unless
+    /// the picture would be less than about a third of the canvas. Twenty
+    /// layouts left it the size of a stamp; what is over scrolls.
+    static func choicesRoom(canvas size: CGSize, aspect: CGFloat, choices: CGFloat, monitor: CGFloat = monitorBand) -> CGFloat {
+        let wanted = min((size.width - padding * 2) / aspect, size.height * 0.36)
+        let rest = size.height - monitor - switchBand - stripGap - stripHeight - 16 - padding
+        return min(choices, max(150, rest - wanted))
+    }
+
     var body: some View {
         GeometryReader { proxy in
             let inner = max(1, proxy.size.width - Self.padding * 2)
-            let picture = Self.pictureSize(canvas: proxy.size, aspect: aspect, choices: choicesHeight,
-                                           monitor: monitorHeight)
+            let room = Self.choicesRoom(canvas: proxy.size, aspect: aspect, choices: choicesHeight, monitor: monitorHeight)
+            let picture = Self.pictureSize(canvas: proxy.size, aspect: aspect, choices: room, monitor: monitorHeight)
+            let scrolls = room < choicesHeight - 1
             VStack(spacing: 0) {
                 MonitorBar(floating: floating, showsStyleSwitch: object != .covers)
                     .frame(width: inner)
@@ -166,11 +178,27 @@ struct LookCanvas: View {
                         .transition(.opacity)
                 }
                 Spacer(minLength: 16)
-                choices(width: inner)
-                    .frame(width: inner, alignment: .leading)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { choicesHeight = $0 }
-                    .id(object)
-                    .transition(.opacity)
+                ScrollView(.vertical) {
+                    choices(width: inner)
+                        .frame(width: inner, alignment: .leading)
+                        .padding(.bottom, scrolls ? 14 : 0)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { choicesHeight = $0 }
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .scrollDisabled(!scrolls)
+                .scrollClipDisabled(!scrolls)
+                .frame(width: inner, height: room)
+                // (Fades where there is more to come.)
+                .mask {
+                    VStack(spacing: 0) {
+                        Color.black
+                        LinearGradient(colors: [.black, .black.opacity(scrolls ? 0 : 1)], startPoint: .top, endPoint: .bottom).frame(height: scrolls ? 18 : 0)
+                    }
+                    .padding(-6)
+                    .padding(.bottom, scrolls ? 6 : 0)
+                }
+                .id(object)
+                .transition(.opacity)
             }
             .padding(.horizontal, Self.padding)
             .padding(.bottom, Self.padding)

@@ -3,15 +3,15 @@ import SwiftUI
 import XCTest
 @testable import VersoCustom
 
-/// "Below lyrics" readings in the stage layouts Hinge, Portal,
-/// Mosaic and Torque. Drawn in a real (never shown) window, as on the
+/// "Below lyrics" readings in the stage layouts Hinge, Torque and
+/// Carousel. Drawn in a real (never shown) window, as on the
 /// desktop: `ImageRenderer` leaves out some of these layouts' 3D effects.
 /// Preview sheets are written to LUNALYR_STAGE_READINGS_DIR when it is set
 /// (pass it as TEST_RUNNER_LUNALYR_STAGE_READINGS_DIR). Settings come from an
 /// isolated suite, never the real preferences.
 @MainActor
 final class StageReadingTests: XCTestCase {
-    static let layouts: [LyricComposition] = [.portal, .hinge, .mosaic, .torque]
+    static let layouts: [LyricComposition] = [.hinge, .torque, .carousel]
 
     /// The MacBook's stage, as `LyricViewportMetrics` makes it.
     static let screen = CGSize(width: 1512, height: 982)
@@ -127,24 +127,6 @@ final class StageReadingTests: XCTestCase {
             try rep.representation(using: .png, properties: [:])?
                 .write(to: URL(fileURLWithPath: dir + "/" + composition.rawValue + ".png"))
         }
-        // Mosaic and Portal set each line their own way: six lines of each.
-        for composition in [LyricComposition.mosaic, .portal] {
-            let sheet = LazyVGrid(columns: Array(repeating: GridItem(.fixed(stage.width), spacing: 4), count: 3), spacing: 4) {
-                ForEach(0..<6, id: \.self) { seed in
-                    ZStack {
-                        LinearGradient(colors: [Color(red: 0.16, green: 0.1, blue: 0.3), Color(red: 0.05, green: 0.05, blue: 0.12)],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing)
-                        Self.stage(ja, composition, at: 1 + 0.22 * 10, settings: settings, seed: seed)
-                    }
-                    .frame(width: stage.width, height: stage.height)
-                    .clipped()
-                }
-            }
-            let size = CGSize(width: stage.width * 3 + 8, height: stage.height * 2 + 4)
-            let rep = try Self.rendered(sheet.background(Color.black), size: size)
-            try rep.representation(using: .png, properties: [:])?
-                .write(to: URL(fileURLWithPath: dir + "/" + composition.rawValue + "-lines.png"))
-        }
     }
 
     // MARK: Drawn
@@ -164,8 +146,7 @@ final class StageReadingTests: XCTestCase {
     }
 
     /// Each layout draws a line's readings under its words, and draws exactly
-    /// what it drew before when there are none. (Before, only Fable drew
-    /// them: Portal and the others showed no romanisation at all.)
+    /// what it drew before when there are none.
     func testEveryLayoutDrawsReadings() throws {
         let settings = Self.settings()
         let stage = Self.stage
@@ -218,14 +199,13 @@ final class StageReadingTests: XCTestCase {
 
     /// Readings never reach the edge of the screen round the stage, on both
     /// of the user's displays, Japanese and Korean, as the line builds and
-    /// once it is sung. (Mosaic's huge words run off
-    /// the stage by design.)
+    /// once it is sung.
     func testReadingsStayOnScreen() throws {
         let settings = Self.settings()
         for screen in [CGSize(width: 1512, height: 982), CGSize(width: 2560, height: 1440)] {
             let metrics = LyricViewportMetrics(size: screen)
             for line in [Self.japanese, Self.korean] {
-                for composition in [LyricComposition.portal, .hinge, .torque] {
+                for composition in [LyricComposition.hinge, .torque] {
                     for time in [(1 + line.lastStart) / 2 + 0.6, line.lastStart + 0.9] {
                         let view = StageLyricView(words: line.words, glue: line.glue, time: time, stageSize: metrics.stageSize,
                                                   baseSize: metrics.baseSize * 0.8 * 1.5, mood: .neutral,

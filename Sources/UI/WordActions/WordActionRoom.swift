@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// How far an action takes a word past its own ends, in ems: a layout that
-/// sets words side by side (Scattered, Echo) leaves that much beside it. The
+/// sets words side by side (Scattered) leaves that much beside it. The
 /// letters' own motion is asked, so the room follows any change to it.
 struct LivelyRoom: Equatable {
     var before: CGFloat = 0, after: CGFloat = 0

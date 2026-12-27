@@ -55,13 +55,23 @@ static float wlBookFbm(float2 p) {
     return sum;
 }
 
+/// One of the pictures of the paper there are in `layers` (Tools/book-paper.swift),
+/// by its place there, mirrored from tile to tile so no seam shows.
+static float wlBookLayer(texture2d<half> layers, float2 uv, float2 place) {
+    constexpr sampler plain(address::clamp_to_edge, filter::linear);
+    float2 at = 1.0 - abs(2.0 * fract(uv * 0.5) - 1.0), edge = 1.0 / float2(layers.get_width(), layers.get_height());
+    return float(layers.sample(plain, (clamp(at, edge, 1.0 - edge) + place) * 0.5).r) - 0.5;
+}
+
 /// The Book layout's paper, as a page of a printed book looks close up:
 /// the cloudy formation of the pulp, fine fibres lying every which way, a
 /// tooth and the odd speck. `origin` is where the
 /// page's own origin is, `scale` its points to an em, so the texture
-/// travels with the page.
+/// travels with the page. `layers` has the scan it is made from, the same out
+/// of focus, and the clouds; `tiles`, how many ems across the scan and the
+/// clouds are.
 [[ stitchable ]] half4 wlBookPaper(float2 position, half4 color, float2 origin, float scale, float4 turn, float2 move, float4 lean, float4 lens, float2 motion,
-                                   texture2d<half> scan, float tile, float strength) {
+                                   texture2d<half> layers, float2 tiles, float strength) {
     // Where on the sheet this is, the sheet being moved about on the stage
     // and leaning back from the camera just as its type does
     // (`wlBookSheetAt`): on a flat sheet the paper went by at one pace and
@@ -69,31 +79,30 @@ static float wlBookFbm(float2 p) {
     float2 on = float2(turn.x * position.x + turn.z * position.y, turn.y * position.x + turn.w * position.y) + move;
     float away = on.y - lean.x, flat = away / max(0.05, lean.w + away * lean.z);
     on = float2(lean.y + (on.x - lean.y) * max(0.2, 1.0 - flat * lean.z), lean.x + flat);
-    float2 p = (on - origin) / max(scale, 1.0);
+    float wide = float(max(1u, layers.get_width())), high = float(max(1u, layers.get_height()));
+    float2 p = (on - origin) / max(scale, 1.0) * float2(1.0, wide / high), uv = p / tiles.x;
     // Formation: soft clouds at two sizes, broader than one scan.
-    float clouds = (wlBookFbm(p * 0.22) - 0.5) + (wlBookFbm(p * 1.1 + 9.0) - 0.5) * 0.6;
-    // The tooth, fibres and specks of a real sheet: a scan of paper
-    // (`BookPaper.scan`, its grain stretched about mid-grey), mirrored
-    // tile to tile so no seam shows, `tile` ems across.
-    constexpr sampler mirror(address::mirrored_repeat, filter::linear);
-    float2 size = float2(max(1.0, float(scan.get_width())), max(1.0, float(scan.get_height())));
-    float2 uv = p / float2(tile, tile * size.y / size.x);
-    float grain = float(scan.sample(mirror, uv).r) - 0.5;
+    float clouds = wlBookLayer(layers, p / tiles.y, float2(1, 1)) / 0.6;
+    // The tooth, fibres and specks of a real sheet: a scan of paper, its
+    // grain stretched about mid-grey.
+    float grain = wlBookLayer(layers, uv, float2(0, 0));
     // Out of focus with the type (`lens`: the line in focus, the sharp band
-    // about it, how fast it softens and the most it does, in points).
-    float soft = min(lens.w, max(0.0, abs(position.y - lens.x) - lens.y) * lens.z);
-    float smear = length(motion), both = max(soft, 0.5 * smear);
+    // about it, how fast it softens and the most it does, in points), and
+    // with the camera going by.
+    float soft = min(lens.w, max(0.0, abs(position.y - lens.x) - lens.y) * lens.z), smear = 0.5 * length(motion), both = max(soft, smear);
     if (both > 0.4) {
-        // (And smeared with it, as the camera goes by.)
-        float2 ems = 1.0 / max(scale, 1.0) / float2(tile, tile * size.y / size.x), reach = soft * ems, along = motion * ems;
-        float sum = grain;
-        for (int i = 0; i < 12; i++) {
-            float angle = float(i) * 2.39996323;
-            float2 off = sqrt((float(i) + 0.5) / 12.0) * reach * float2(cos(angle), sin(angle)) + (fract(float(i) * 0.6180340) - 0.5) * along;
-            sum += float(scan.sample(mirror, uv + off).r) - 0.5;
+        // How wide that is on the scan, between the two there are of it so.
+        float radius = soft / max(scale, 1.0) / tiles.x * wide * 0.5, some = wlBookLayer(layers, uv, float2(1, 0));
+        float blurred = radius < 4.0 ? mix(grain, some, radius / 4.0) : mix(some, wlBookLayer(layers, uv, float2(0, 1)), saturate((radius - 4.0) / 8.0));
+        if (smear > 0.4) {
+            // Smeared along, from the softer of them: it needs few steps.
+            float2 step = motion / max(scale, 1.0) / tiles.x * float2(1.0, wide / high) / 7.0;
+            float sum = some;
+            for (int i = 1; i <= 3; i++) { sum += wlBookLayer(layers, uv + step * float(i), float2(1, 0)) + wlBookLayer(layers, uv - step * float(i), float2(1, 0)); }
+            blurred = mix(blurred, sum / 7.0, saturate(smear / max(soft, 1.0)));
         }
         // (A little of its tooth is left, as a photograph has.)
-        grain = mix(grain, sum / 13.0, 0.88 * smoothstep(0.4, 3.0, both));
+        grain = mix(grain, blurred, 0.88 * smoothstep(0.4, 3.0, both));
     }
     float shade = 1.0 + clouds * 0.055 + grain * strength;
     return half4(half3(color.rgb) * half(shade), color.a);
@@ -305,6 +314,8 @@ static half4 wlBookSharp(SwiftUI::Layer layer, float2 at, float pixel) {
 
 /// The lens's samples over its disc, a sunflower's seeds (√(i + ½) out, a
 /// golden angle on each time).
+/// How many times as finely `wlBookSettle` has a long smear as the lens.
+constant float wlBookFill = 5.0;
 constant float2 wlBookSeeds[48] = {
     float2(0.7071, 0.0000), float2(-0.9031, 0.8273), float2(0.1382, -1.5751), float2(1.1383, 1.4847), float2(-2.0889, -0.3695), float2(1.9788, -1.2587),
     float2(-0.6619, 2.4621), float2(-1.2622, -2.4304), float2(2.7386, 1.0001), float2(-2.8490, 1.1760), float2(1.3734, -2.9349), float2(1.0149, 3.2357),
@@ -315,6 +326,17 @@ constant float2 wlBookSeeds[48] = {
     float2(0.0295, -6.0415), float2(4.1144, 4.5356), float2(-6.1784, -0.5726), float2(5.0063, -3.7996), float2(-1.1390, 6.2612), float2(-3.4311, -5.4523),
     float2(6.2874, 1.7231), float2(-5.8679, 3.0113), float2(2.3189, -6.2548), float2(2.5433, 6.2475), float2(-6.1621, -2.9203), float2(6.5861, -2.0306)
 };
+
+/// What goes by while the shutter is open (`MixSeamPose.smear`): the same type at even steps along the way it goes, those
+/// in the middle the most, each pixel's a little off its neighbour's, so that a long smear is a smear and not a row of copies.
+[[ stitchable ]] half4 wlWhip(float2 position, SwiftUI::Layer layer, float2 motion) {
+    const int taps = int(clamp(length(motion) / 7.0, 8.0, 36.0));
+    const float each = 1.0 / float(taps), off = fract(52.9829189 * fract(dot(floor(position), float2(0.06711056, 0.00583715))));
+    half4 sum = half4(0); float weights = 0.0;
+    for (int i = 0; i < taps; i++) { float x = (float(i) + off) * each - 0.5, w = 1.0 - 1.6 * x * x; sum += layer.sample(position + x * motion) * half(w); weights += w; }
+    return sum / half(weights);
+}
+
 
 [[ stitchable ]] half4 wlBookLens(float2 position, SwiftUI::Layer layer,
                                   float focusY, float band, float far, float near, float softest, float2 motion,
@@ -331,8 +353,11 @@ constant float2 wlBookSeeds[48] = {
     // As many samples as the disc or the smear needs and no more, and as
     // little sum for each as there can be: this is most of what Book asks
     // of the graphics chip.
-    // (`wlBookSettle` then has nine pixels' together.)
-    const int taps = int(clamp(max(6.0 + 0.25 * radius / shift.z, 0.3 * smear / shift.z), 8.0, 48.0));
+    // (`wlBookSettle` then has nine pixels' together.) Of a long smear it
+    // takes every fifth, and `wlBookSettle` those between.
+    float along = 0.3 * smear / shift.z;
+    const bool fills = along > 8.0;
+    const int taps = int(clamp(max(6.0 + 0.25 * radius / shift.z, fills ? along / wlBookFill : along), 8.0, 48.0));
     float turn = 6.2831853 * fract(52.9829189 * fract(dot(floor(position), float2(0.06711056, 0.00583715))));
     float c, si = sincos(turn, c);
     float each = 1.0 / float(taps), out = radius * sqrt(each);
@@ -342,6 +367,21 @@ constant float2 wlBookSeeds[48] = {
     float2 q = float2(back.x * position.x + back.z * position.y, back.y * position.x + back.w * position.y) + shift.xy - float2(lean.y, lean.x);
     float under = 1.0 / max(0.05, lean.w + q.y * lean.z), flat = q.y * under, slope = lean.w * under * under;
     float top = rows.x - lean.x, less = 1.0 / rows.y, rest = 1.0 - lean.w;
+    if (fills) {
+        // Evenly along the travel, but not in order: from the middle of the
+        // disc to its edge they are from all of it.
+        half4 all = half4(0);
+        const int stride = taps % 5 != 0 ? 5 : taps % 7 != 0 ? 7 : 11;
+        int place = taps / 2;
+        for (int i = 0; i < taps; i++) {
+            float2 off = float2(dot(across, wlBookSeeds[i]), dot(down, wlBookSeeds[i])) + ((float(place) + 0.5) * each - 0.5) * motion;
+            off = float2(back.x * off.x + back.z * off.y, back.y * off.x + back.w * off.y);
+            float line = top + (floor((flat + off.y * slope - top) * less - 0.3) + 1.0) * rows.y, small = 1.0 - line * lean.z;
+            all += layer.sample(float2(lean.y + (q.x + off.x) * small, lean.x + (q.y + off.y) * small + line * rest));
+            place = (place + stride) % taps;
+        }
+        return all / half(taps);
+    }
     float w = exp(-0.8 * each), fade = w * w, weights = 0.0;
     half4 sum = half4(0);
     for (int i = 0; i < taps; i++) {
@@ -365,15 +405,24 @@ constant float2 wlBookSeeds[48] = {
 /// disc nine times as finely sampled: the grain it left in the blur goes,
 /// and the blur is as wide as it was. What is in focus is left alone.
 [[ stitchable ]] half4 wlBookSettle(float2 position, SwiftUI::Layer layer, float focusY, float band, float far, float near,
-                                    float softest, float smear, float pixel) {
+                                    float softest, float2 motion, float pixel) {
+    float smear = length(motion), along = 0.3 * smear / pixel;
     float distance = position.y - focusY;
     float radius = min(softest, max(0.0, abs(distance) - band) * (distance < 0 ? far : near));
-    float much = smoothstep(1.2, 4.0, max(radius, 0.3 * smear) / pixel);
+    float much = smoothstep(1.2, 4.0, max(radius / pixel, along));
     half4 own = layer.sample(position);
     if (much <= 0.0) { return own; }
     // Three pixels each way, alike, in four reads: half way between two
     // of them, and on the third.
     const float2 at = float2(-0.5, 1.0) * pixel;
+    if (along > 8.0) {
+        // Between the samples the lens took along a smear, too: one at each
+        // fifth of the way from one to the next.
+        float2 gap = motion / float(int(clamp(max(6.0 + 0.25 * radius / pixel, along / wlBookFill), 8.0, 48.0))) / wlBookFill;
+        half4 sum = layer.sample(position);
+        sum += layer.sample(position - 2.0 * gap + at.xx) + layer.sample(position - gap + at.yx) + layer.sample(position + gap + at.xy) + layer.sample(position + 2.0 * gap + at.xx);
+        return mix(own, sum / 5.0h, half(much));
+    }
     const half2 weight = half2(2.0h / 3.0h, 1.0h / 3.0h);
     half4 all = (layer.sample(position + at.xx) * weight.x + layer.sample(position + at.yx) * weight.y) * weight.x
         + (layer.sample(position + at.xy) * weight.x + layer.sample(position + at.yy) * weight.y) * weight.y;
@@ -387,6 +436,31 @@ static float wlRibbonAt(device const float *values, int count, float u) {
     float f = x - float(i);
     float a = values[max(i - 1, 0)], b = values[i], c = values[i + 1], d = values[min(i + 2, count - 1)];
     return b + 0.5 * f * (c - a + f * (2.0 * a - 5.0 * b + 4.0 * c - d + f * (3.0 * (b - c) + d - a)));
+}
+
+/// How far `p` is from the thread from `ends.xy` to `ends.zw`, which hangs
+/// `bow` to the side half way down (it is as good as upright).
+static float wlBookThreadAway(float2 p, float4 ends, float bow) {
+    float high = max(ends.w - ends.y, 1.0), t = clamp((p.y - ends.y) / high, 0.0, 1.0), middle = (ends.x + ends.z) * 0.5 + bow;
+    float x = mix(mix(ends.x, middle, t), mix(middle, ends.z, t), t), slope = 2.0 * mix(middle - ends.x, ends.z - middle, t) / high;
+    float past = p.y - ends.y - high * t;
+    return length(float2((p.x - x) / sqrt(1.0 + slope * slope), past));
+}
+
+/// The thread of Book's tag, plain linen, lit along one side, and its thin
+/// shadow on the page beside it. `set`: its bow, points to one of the tag's own
+/// (`BookTag.scale`), and a pixel in points.
+[[ stitchable ]] half4 wlBookThread(float2 position, float4 ends, float3 set) {
+    float scale = set.y, pixel = set.z, light = 1.0;
+    float shade = wlBookThreadAway(position - float2(5.0, 7.0) * scale, ends, set.x);
+    // (How wide, and how dark, each pass of the shadow is.)
+    const float2 passes[3] = { float2(7.0, 0.05), float2(4.6, 0.09), float2(2.6, 0.13) };
+    for (int i = 0; i < 3; i++) { light *= 1.0 - passes[i].y * saturate((0.5 * passes[i].x * scale - shade) / pixel + 0.5); }
+    float body = saturate((1.15 * scale - wlBookThreadAway(position, ends, set.x)) / pixel + 0.5);
+    float lit = saturate((0.55 * scale - wlBookThreadAway(position + float2(0.35 * scale, 0.0), ends, set.x)) / pixel + 0.5);
+    half4 drawn = half4(0, 0, 0, half(1.0 - light));
+    drawn = mix(drawn, half4(0.42h, 0.36h, 0.29h, 1.0h), half(body));
+    return mix(drawn, half4(0.74h, 0.67h, 0.56h, 1.0h), half(lit));
 }
 
 /// The shadow of Book's tag on the page: `size` the view's, `reach` half

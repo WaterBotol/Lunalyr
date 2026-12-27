@@ -33,8 +33,23 @@ final class StageMeter {
     /// redraw the wallpaper twice a second.
     static let step = 0.02
 
-    /// Called on the main actor with each new reading (0...1).
-    var onReading: ((Double) -> Void)?
+    /// What is behind the lyrics, each 0...1.
+    struct Reading: Equatable {
+        /// The mean: whether the lyrics are to be light or dark.
+        var mean: Double
+        /// The brightest sixth, over the last seconds: a lit lantern behind one word hardly shows in the mean, and the
+        /// word is lost in it (27 Dec 2026). For the shade alone (`LyricLegibility.spotBacking`).
+        var spots: Double
+    }
+    /// Called on the main actor with each new reading.
+    var onReading: ((Reading) -> Void)?
+    /// Comes up over a second or two and goes back over ten: a flash or a kick must not make the shade beat.
+    private var held: Double?, told = 0.0
+    /// The mean as it lasts. Each new one has the lyrics' colours ease over to it, and a wallpaper that swells and pulses
+    /// had a new one twice a second: they were drawn anew all the time, under a paused song too, and now and then twice
+    /// in a frame, for which macOS needs a third surface (27 Dec 2026). A change of the whole scene is taken at once.
+    private var heldMean: Double?, toldMean: Double?
+    nonisolated static let slack = 0.05, jump = 0.25
 
     private var last = -Double.infinity
     private var pending = false
@@ -95,8 +110,8 @@ final class StageMeter {
         let bgra = frame.pixelFormat
         command.addCompletedHandler { [weak self] buffer in
             let ok = buffer.status == .completed
-            let value: Double? = ok ? Self.stageLuminance(bgra: UnsafeRawBufferPointer(start: readback.contents(),
-                count: bytesPerRow * height), width: width, height: height, bytesPerRow: bytesPerRow,
+            let bytes = UnsafeRawBufferPointer(start: readback.contents(), count: bytesPerRow * height)
+            let value: Reading? = ok ? Self.reading(bgra: bytes, width: width, height: height, bytesPerRow: bytesPerRow,
                 format: bgra) : nil
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { self?.finish(value, at: now) }
@@ -108,7 +123,7 @@ final class StageMeter {
     /// Takes a reading measured another way (a web scene's snapshot).
     func record(_ value: Double?, at now: Double) {
         last = now
-        finish(value, at: now)
+        finish(value.map { Reading(mean: $0, spots: $0) }, at: now)
     }
 
     /// Marks a snapshot reading as under way, so no other is started.
@@ -117,13 +132,20 @@ final class StageMeter {
         pending = true
     }
 
-    private func finish(_ value: Double?, at time: Double) {
+    private func finish(_ value: Reading?, at time: Double) {
         pending = false
-        guard let value, value.isFinite else {
+        guard let value, value.mean.isFinite, value.spots.isFinite else {
             last = time - Self.interval + Self.retry
             return
         }
-        onReading?(Self.rounded(value))
+        let before = held ?? value.spots, now = before + (value.spots - before) * (value.spots > before ? 0.35 : 0.05)
+        held = now
+        // (Told only once it has moved: every new one lays the wallpaper out again.)
+        if abs(now - told) > 0.03 { told = Self.rounded(now) }
+        let was = heldMean ?? value.mean, leaps = abs(value.mean - was) > Self.jump, mean = leaps ? value.mean : was + (value.mean - was) * 0.2
+        heldMean = mean
+        if toldMean.map({ leaps || abs(mean - $0) > Self.slack }) ?? true { toldMean = Self.rounded(mean) }
+        onReading?(Reading(mean: toldMean ?? Self.rounded(mean), spots: told))
     }
 
     nonisolated static func rounded(_ value: Double) -> Double {
@@ -136,6 +158,12 @@ final class StageMeter {
     nonisolated static func stageLuminance(bgra bytes: UnsafeRawBufferPointer, width: Int, height: Int,
                                            bytesPerRow: Int, format: MTLPixelFormat = .bgra8Unorm,
                                            redFirst: Bool = false) -> Double? {
+        reading(bgra: bytes, width: width, height: height, bytesPerRow: bytesPerRow, format: format, redFirst: redFirst)?.mean
+    }
+
+    /// The same, and the mean of the brightest sixth of it.
+    nonisolated static func reading(bgra bytes: UnsafeRawBufferPointer, width: Int, height: Int, bytesPerRow: Int,
+                                    format: MTLPixelFormat = .bgra8Unorm, redFirst: Bool = false) -> Reading? {
         guard width > 0, height > 0, bytes.count >= bytesPerRow * (height - 1) + width * 4 else { return nil }
         let x0 = min(width - 1, Int((Double(width) * region.minX).rounded(.down)))
         let x1 = max(x0 + 1, min(width, Int((Double(width) * region.maxX).rounded(.up))))
@@ -143,7 +171,8 @@ final class StageMeter {
         let y1 = max(y0 + 1, min(height, Int((Double(height) * region.maxY).rounded(.up))))
         let red = redFirst ? 0 : 2, blue = redFirst ? 2 : 0
         var total = 0.0
-        var count = 0
+        var all: [Double] = []
+        all.reserveCapacity((x1 - x0) * (y1 - y0))
         for y in y0..<y1 {
             let row = y * bytesPerRow
             for x in x0..<x1 {
@@ -155,10 +184,13 @@ final class StageMeter {
                 luminance += 0.7152 * g
                 luminance += 0.0722 * b
                 total += luminance
-                count += 1
+                all.append(luminance)
             }
         }
-        return count > 0 ? total / Double(count) : nil
+        guard !all.isEmpty else { return nil }
+        all.sort(by: >)
+        let few = max(1, all.count / 6)
+        return Reading(mean: total / Double(all.count), spots: all.prefix(few).reduce(0, +) / Double(few))
     }
 
     /// sRGB-encoded byte to linear light.

@@ -98,6 +98,10 @@ final class WallpaperTransitionTests: XCTestCase {
         // A clock-driven layer faded to needs it, as before.
         XCTAssertTrue(WallpaperTransition.backgroundAnimates(layers: [(animates: true, isReady: true)], held: false))
         XCTAssertTrue(visualiser.animatesWithClock)
+        // What moves by itself leaves the wallpaper's clock alone: nothing is worked out again for it.
+        for layer: Layer in [visualiser, .albumGradient, .generated(pattern: nil, seed: 3), .generated(pattern: .hexGrid, seed: 3)] { XCTAssertTrue(layer.keepsOwnTime, "\(layer)") }
+        XCTAssertFalse(videoB.keepsOwnTime); XCTAssertFalse(Layer.desktop.keepsOwnTime)
+        XCTAssertEqual(BackgroundStyle.allCases.filter { $0.slowest == 0 }, [.diagonalRain], "only what falls needs every frame")
         XCTAssertFalse(videoB.animatesWithClock)
     }
 

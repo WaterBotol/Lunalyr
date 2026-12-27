@@ -9,7 +9,8 @@ import SwiftUI
 // left and pass, faint and seen from behind, at the back. A verse is one
 // unbroken turn: each line knows its neighbours' words (`StageCarry.Hand.words`),
 // so every line on the stage works out the same turn. (The owner, 24 Dec
-// 2026: first shown to them as a new Torque.)
+// 2026: first shown to them as a new Torque.) What goes with the words, and
+// the break, are in CarouselRest.swift.
 
 /// A word as its neighbours' lines need it, to turn with it.
 struct CarouselWord: Equatable {
@@ -30,12 +31,13 @@ struct CarouselDrum: Equatable {
     var size: Double
     /// How far the spiral climbs for each radian.
     var climb: Double
-    var eye: Double { radius * 2.6 }
+    var eye: Double
 
     init(radius: Double, size: Double, readings: Bool) {
-        self.radius = radius; self.size = size
-        climb = size * 1.25 / .pi * (readings ? 1.3 : 1)
+        self.init(radius: radius, size: size, climb: size * 1.25 / .pi * (readings ? 1.3 : 1), eye: radius * 2.6)
     }
+    /// A ring about the same axis, seen from as far.
+    init(radius: Double, size: Double, climb: Double, eye: Double) { self.radius = radius; self.size = size; self.climb = climb; self.eye = eye }
 
     /// How strongly a letter `angle` round from the front is seen: faint at
     /// the back, and gone past most of a turn.
@@ -126,15 +128,11 @@ extension StageMotion {
 }
 
 extension StageLyricView {
-    /// The shared dissolve between steps: the drum stands at the newest word.
-    static let carouselOwnsReduceMotion = false
-
     func carouselBody(runs: [StageRun], shown: [StageRun]) -> some View {
         let identity = LyricFontIdentity(settings: settings)
-        let reads = runs.contains { Self.reading(of: $0, in: readings) != nil }
-        let type: CGFloat = min(unit * 2.9, stageSize.height * 0.225, stageSize.width * 0.14)
-        let drum = CarouselDrum(radius: min(Double(stageSize.width) * 0.4, Double(type) * 4.2), size: Double(type), readings: reads)
-        let room: CGFloat = CGFloat(drum.radius) * 1.6
+        let read = readingWords(runs), under = read.isEmpty && runs.contains { Self.reading(of: $0, in: readings) != nil }
+        let (type, drum, room) = carouselDrum(reads: under || !read.isEmpty)
+        let base = CarouselRest.baseline(reads: !read.isEmpty, under: under)
         // This line's words, with those of the lines before and after that
         // the drum may still be turning from or already turning to.
         let boxes = runs.map { box($0, face: identity) }
@@ -150,14 +148,16 @@ extension StageLyricView {
             edge += wide + Double(type) * 0.34
         }
         let first = before.count
-        let mode = wordByWord(runs)
-        let come = reduceMotion || mode.stands ? 1 : carouselCome(runs), gone: Double = Easing.smoothstep((time - exitStart) / 0.45)
+        let mode = readWordByWord(runs)
+        let stands = wordByWord(runs).stands || fromRest
+        // (Where a break follows, that has the stage from then on.)
+        let come = reduceMotion || stands ? 1 : carouselCome(runs), gone: Double = rests ? (time < exitStart ? 0 : 1) : Easing.smoothstep((time - exitStart) / 0.45)
         let swing = { (t: Double) -> Double in
-            let alone: Double = before.isEmpty && !mode.stands ? (1 - StageCurve.spring(t - (runs.first?.start ?? 0) + StageMotion.lead + 0.1, 9)) * 2.2 : 0
+            let alone: Double = before.isEmpty && !stands ? (1 - StageCurve.spring(t - (runs.first?.start ?? 0) + StageMotion.lead + 0.1, 9)) * 2.2 : 0
             return StageMotion.carouselPosition(at: places, starts: starts, time: t) - alone * drum.radius
         }
         let still = places.isEmpty ? 0 : places[min(places.count - 1, first + max(0, shown.count - 1))]
-        let now = reduceMotion ? still : swing(time) + (after.isEmpty ? 0.35 * drum.radius * gone : 0)
+        let now = reduceMotion ? still : swing(time) + (after.isEmpty && !rests ? 0.35 * drum.radius * gone : 0)
         let speed = reduceMotion ? 0 : (swing(time + 0.008) - swing(time - 0.008)) / 0.016 / drum.radius
         let twist = max(-0.2, min(0.2, speed * 0.028))
         let side: Double = runs.first.map { LyricScript.isRightToLeft($0.text) } == true ? -1 : 1
@@ -166,10 +166,10 @@ extension StageLyricView {
         return StagePins(pins: near.flatMap { _ in [StagePins.Pin(x: middle.x, y: middle.y), StagePins.Pin(x: middle.x, y: middle.y)] }) {
             ForEach(near, id: \.self) { index in
                 let run = runs[index], size = sizes[first + index], letters = drawsLetters(run)
-                let shown = wordShown(index, of: runs, mode: mode, waiting: ink.mode == .sungSweep ? 0.6 : 0.42, size: size), waiting = shown.waiting
+                let shown = shownOverReading(index, of: runs, mode: mode, waiting: ink.mode == .sungSweep ? 0.6 : 0.42, size: size), waiting = shown.waiting
                 let spot = CarouselSpot(drum: drum, along: places[first + index] - now, side: side, twist: twist,
                                         raised: reduceMotion ? 0 : drum.radius * 0.08 * StageCurve.hold(run, at: time),
-                                        baseline: Double(size) * (reads ? 0.16 : 0.36), lift: Double(size) * 0.35)
+                                        baseline: Double(size) * base, lift: Double(size) * 0.35)
                 let below = carouselUnder(spot, size: size), depth = cos(spot.angle(0))
                 stageWord(run, of: runs.count, size: size, waiting: waiting, letters: letters ? .turn(spot) : nil)
                     .wordAction(accent(run), start: run.start, end: run.end, time: time, size: size, glow: sample(run, of: runs.count).glow)
@@ -192,7 +192,16 @@ extension StageLyricView {
             }
         }
         .frame(width: stageSize.width, height: stageSize.height)
+        .background { carouselAnswers(runs, drum: drum, base: base) }
+        .overlay { carouselReadings(runs, read, drum: drum, places: Array(places[first..<(first + runs.count)]), now: now, side: side, twist: twist, base: base) }
         .opacity(come * (1 - gone))
+    }
+
+    /// The type size, the drum, and the widest a word may be on it.
+    func carouselDrum(reads: Bool) -> (type: CGFloat, drum: CarouselDrum, room: CGFloat) {
+        let type: CGFloat = min(unit * 2.9, stageSize.height * 0.225, stageSize.width * 0.14)
+        let drum = CarouselDrum(radius: min(Double(stageSize.width) * 0.4, Double(type) * 4.2), size: Double(type), readings: reads)
+        return (type, drum, CGFloat(drum.radius) * 1.6)
     }
 
     /// The line coming on: round from the right ahead of its first word, or

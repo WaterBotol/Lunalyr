@@ -1,18 +1,14 @@
 import AppKit
 import SwiftUI
 
-/// Onboarding's whole window, always dark: the step (its picture and page),
-/// the progress segments along the top, and Back and Continue at the foot.
-/// Steps slide sideways (a fade under Reduce Motion), and VoiceOver moves to
-/// each new step's title.
+/// The welcome's whole window: the step, and Back, the dots and Continue at
+/// its foot. Steps slide sideways (a fade under Reduce Motion), and VoiceOver
+/// moves to each new step's title.
 ///
-///     OnboardingView(flow: OnboardingFlow(models: models, firstRun: true),
-///                    previewDisplay: SettingsPreviewDisplay())
+///     OnboardingView(flow: OnboardingFlow(models: models, firstRun: true))
 ///         .lunalyrModels(models)
 struct OnboardingView: View {
     @ObservedObject var flow: OnboardingFlow
-    /// The desktop the look step's live preview is shaped like.
-    @ObservedObject var previewDisplay: SettingsPreviewDisplay
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The step on screen: it follows `flow.step` a moment later, once the
     /// outgoing step knows which way to leave.
@@ -22,16 +18,15 @@ struct OnboardingView: View {
     @State private var intro = false
     @AccessibilityFocusState private var focusedTitle: OnboardingFlow.Step?
 
-    init(flow: OnboardingFlow, previewDisplay: SettingsPreviewDisplay) {
+    init(flow: OnboardingFlow) {
         self.flow = flow
-        self.previewDisplay = previewDisplay
         _shown = State(initialValue: flow.step)
     }
 
     var body: some View {
         // Fills the whole window, 640 x 540 (`LunalyrDesign.Layout.onboarding`),
-        // which decides the size: each step's picture runs under the
-        // see-through title bar, whose close button sits over its corner.
+        // which decides the size: a step's film runs under the see-through
+        // title bar, whose close button sits over its corner.
         ZStack {
             VStack(spacing: 0) {
                 ZStack {
@@ -41,10 +36,6 @@ struct OnboardingView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped()
-                .overlay(alignment: .top) {
-                    OnboardingProgress(current: flow.step)
-                        .padding(.top, 13)
-                }
                 OnboardingFooter(flow: flow, enabled: !intro)
             }
             .accessibilityHidden(intro)
@@ -54,17 +45,14 @@ struct OnboardingView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Onstage.ground)
+        .background(Color.studio(.window))
         .ignoresSafeArea()
-        // Dark whatever the system appearance, with one accent: peach.
-        .environment(\.colorScheme, .dark)
-        .background(OnstageDarkWindow())
-        .tint(Onstage.accent)
+        .tint(Color.studio(.accent))
         .onAppear(perform: appear)
         .onChange(of: flow.step) { old, new in
             // First the step on screen learns which way it will leave, then
             // it leaves: a transition is read from the view as last drawn.
-            forward = new > old
+            forward = (flow.steps.firstIndex(of: new) ?? 0) > (flow.steps.firstIndex(of: old) ?? 0)
             DispatchQueue.main.async {
                 // VoiceOver moves to the new title once the step has settled.
                 withAnimation(LunalyrDesign.Motion.animation(LunalyrDesign.Motion.standard, reduceMotion: reduceMotion),
@@ -80,7 +68,7 @@ struct OnboardingView: View {
     /// Opens on the glass logo the first time in a launch; otherwise
     /// VoiceOver starts on the first step's title, as on every later one.
     private func appear() {
-        if WelcomeGlass.opensOnIntro(step: flow.step, reduceMotion: reduceMotion, alreadyPlayed: WelcomeGlass.played) {
+        if WelcomeGlass.opensOnIntro(firstStep: flow.isFirstStep, reduceMotion: reduceMotion, alreadyPlayed: WelcomeGlass.played) {
             WelcomeGlass.played = true
             intro = true
         } else {
@@ -110,18 +98,18 @@ struct OnboardingView: View {
         let title = $focusedTitle
         switch step {
         case .welcome: WelcomeStep(focus: title)
-        case .music: MusicStep(flow: flow, focus: title)
-        case .sound: SoundStep(flow: flow, focus: title)
-        case .look: LookStep(flow: flow, previewDisplay: previewDisplay, focus: title)
-        case .lyrics: LyricsStep(flow: flow, focus: title)
-        case .karaoke: KaraokeStep(flow: flow, focus: title)
-        case .extras: ExtrasStep(flow: flow, focus: title)
+        case .purpose: PurposeStep(flow: flow, focus: title)
+        case .permissions: PermissionsStep(flow: flow, focus: title)
+        case .look: LookStep(flow: flow, focus: title)
+        case .discord: DiscordStep(flow: flow, focus: title)
+        case .wallpaper: WallpaperStep(alone: flow.alone, focus: title)
+        case .menuBar: MenuBarStep(alone: flow.alone, focus: title)
         }
     }
 }
 
-/// The foot of every step: Back and Continue (Done and Open Settings on
-/// the last step), at the trailing edge.
+/// The foot of every step: Back, a dot for each step, and Continue (Done,
+/// and Open Settings on the first run, on the last step).
 struct OnboardingFooter: View {
     @ObservedObject var flow: OnboardingFlow
     /// Off under the opening: hidden, and its shortcuts don't fire.
@@ -129,95 +117,59 @@ struct OnboardingFooter: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: 10) {
-            Spacer(minLength: 0)
-            if flow.canGoBack {
-                Button("Back") { flow.back() }
-                    .buttonStyle(OnstageTextButtonStyle())
-                    .keyboardShortcut("[", modifiers: .command)
-                    .help("Back to \(OnboardingFlow.Step(rawValue: flow.step.rawValue - 1)?.title ?? "the last step") (⌘[)")
-                    .transition(.opacity)
-            }
-            if flow.isLastStep {
-                if flow.firstRun {
-                    Button("Done") { flow.finish(.done) }
-                        .buttonStyle(OnstageTextButtonStyle())
-                        .help("Close and leave Lunalyr in the menu bar")
+        ZStack {
+            OnboardingDots(flow: flow)
+            HStack(spacing: 10) {
+                if let previous = flow.previous {
+                    Button("Back") { flow.back() }
+                        .buttonStyle(SimpleButtonStyle())
+                        .keyboardShortcut("[", modifiers: .command)
+                        .help("Back to “\(previous.title)” (⌘[)")
                         .transition(.opacity)
-                    Button("Open Settings") { flow.finish(.openSettings) }
-                        .buttonStyle(OnstagePillStyle())
-                        .keyboardShortcut(.defaultAction)
-                        .help(OnboardingCopy.doneFirstRun)
-                        .transition(.opacity)
-                } else {
-                    Button("Done") { flow.finish(.done) }
-                        .buttonStyle(OnstagePillStyle())
-                        .keyboardShortcut(.defaultAction)
-                        .help(OnboardingCopy.doneAgain)
                 }
-            } else {
-                Button("Continue") { flow.advance() }
-                    .buttonStyle(OnstagePillStyle())
-                    .keyboardShortcut(.defaultAction)
+                Spacer(minLength: 0)
+                if flow.isLastStep {
+                    if flow.firstRun {
+                        Button("Open Settings") { flow.finish(.openSettings) }
+                            .buttonStyle(SimpleButtonStyle())
+                            .help("Close this and open Lunalyr’s Settings")
+                            .transition(.opacity)
+                    }
+                    Button("Done") { flow.finish(.done) }
+                        .buttonStyle(SimpleButtonStyle(main: true))
+                        .keyboardShortcut(.defaultAction)
+                } else {
+                    Button("Continue") { flow.advance() }
+                        .buttonStyle(SimpleButtonStyle(main: true))
+                        .keyboardShortcut(.defaultAction)
+                }
             }
         }
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0)
-        .padding(.horizontal, Onstage.side)
+        .padding(.horizontal, WelcomeLayout.side)
         .padding(.top, 10)
-        .padding(.bottom, 22)
-        .background(Onstage.ground)
-        // Back, Done and Open Settings fade in and out with the step.
+        .padding(.bottom, 20)
+        // Back and Open Settings fade in and out with the step.
         .animation(LunalyrDesign.Motion.animation(LunalyrDesign.Motion.quick, reduceMotion: reduceMotion), value: flow.step)
     }
 }
 
-/// A thin segment per step along the top, those reached lit in peach,
-/// clear of the close button. One element to VoiceOver: "Step 2 of 7".
-struct OnboardingProgress: View {
-    let current: OnboardingFlow.Step
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+/// A dot for each step, the one on screen in the accent. One element to
+/// VoiceOver: "Step 2 of 5".
+struct OnboardingDots: View {
+    @ObservedObject var flow: OnboardingFlow
 
     var body: some View {
-        HStack(spacing: 4) {
-            ForEach(OnboardingFlow.Step.allCases) { step in
-                Capsule()
-                    .fill(step <= current ? Onstage.accent : Onstage.unlit)
-                    .frame(width: Onstage.segment.width, height: Onstage.segment.height)
+        HStack(spacing: 7) {
+            ForEach(flow.steps) { step in
+                Circle()
+                    .fill(step == flow.step ? Color.studio(.accent) : Color.studio(.ink).opacity(0.18))
+                    .frame(width: 6, height: 6)
             }
         }
-        .animation(LunalyrDesign.Motion.animation(LunalyrDesign.Motion.standard, reduceMotion: reduceMotion), value: current)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(current.position)
-        .accessibilityValue(current.title)
-    }
-}
-
-/// Continue: black SF Pro Expanded on a peach capsule.
-struct OnstagePillStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 13, weight: .semibold).width(.expanded))
-            .foregroundStyle(.black)
-            .padding(.horizontal, 20)
-            .frame(minWidth: 112, minHeight: 34)
-            .background(Capsule().fill(Onstage.accent))
-            .brightness(configuration.isPressed ? -0.08 : 0)
-            .opacity(isEnabled ? 1 : 0.5)
-            .contentShape(Capsule())
-    }
-}
-
-/// Back and Done: quiet words that brighten while pressed.
-struct OnstageTextButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(configuration.isPressed ? Onstage.ink : Onstage.ink2)
-            .padding(.horizontal, 10)
-            .frame(minHeight: 34)
-            .contentShape(Rectangle())
+        .accessibilityLabel(flow.position)
+        .accessibilityValue(flow.step.title)
     }
 }

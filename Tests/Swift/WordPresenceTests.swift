@@ -40,7 +40,7 @@ final class WordPresenceTests: XCTestCase {
     func testFactorsAtTwo() {
         XCTAssertEqual(WordPresence.entrance(2), 1.8, accuracy: 1e-12)
         XCTAssertEqual(WordPresence.exit(2), 1.8, accuracy: 1e-12)
-        XCTAssertEqual(WordPresence.hold(2), 1.7, accuracy: 1e-12)
+        XCTAssertEqual(WordPresence.hold(2), 1, accuracy: 1e-12)
         XCTAssertEqual(WordPresence.glow(2), 1.35, accuracy: 1e-12)
         XCTAssertEqual(WordPresence.about1(1.1, 1.7), 1.17, accuracy: 1e-12)
         // Halfway is halfway.
@@ -124,7 +124,7 @@ final class WordPresenceTests: XCTestCase {
                                                            presence: 1), old)
                     let two = ScatteredRunFrame.swell(heat: heat, glow: glow, gesture: gesture, reduceMotion: false,
                                                       presence: 2)
-                    XCTAssertEqual(two - 1, (old - 1) * 1.7, accuracy: 1e-9)
+                    XCTAssertEqual(two - 1, old - 1, accuracy: 1e-9, "no stronger while it is held")
                     XCTAssertEqual(ScatteredRunFrame.swell(heat: heat, glow: glow, gesture: gesture, reduceMotion: true,
                                                            presence: 2), 1)
                 }
@@ -165,9 +165,9 @@ final class WordPresenceTests: XCTestCase {
                         XCTAssertEqual(two.scale, one.scale)
                         XCTAssertEqual(two.angle, one.angle)
                         XCTAssertEqual(two.pose.blur, one.pose.blur, "receding blur is unchanged")
-                        let hold = 1 + 0.7 * one.focus
-                        XCTAssertEqual(two.drawScale - 1, (one.scale - 1) * hold, accuracy: 1e-9)
-                        XCTAssertEqual(two.drawAngle, one.angle * hold, accuracy: 1e-9)
+                        // (A word arrives more strongly, and is no livelier once it is there.)
+                        XCTAssertEqual(two.drawScale, one.scale, accuracy: 1e-9)
+                        XCTAssertEqual(two.drawAngle, one.angle, accuracy: 1e-9)
                         let reduced = state(2, reduceMotion: true)
                         XCTAssertEqual(reduced.drawScale, reduced.scale)
                         XCTAssertEqual(reduced.drawAngle, reduced.angle)
@@ -199,11 +199,11 @@ final class WordPresenceTests: XCTestCase {
         // Sung and landed: the swell.
         let sung = WordPresence.stagePose(2, arrival: 1, time: 1.3, start: 1, end: 1.5, leave: 0, reduceMotion: false)
         XCTAssertEqual(sung.dy, 0, accuracy: 1e-12)
-        XCTAssertEqual(sung.scale, 1.06, accuracy: 1e-12)
+        XCTAssertEqual(sung.scale, 1.02, accuracy: 1e-12)
         XCTAssertEqual(sung.blur, 0, accuracy: 1e-12)
         // A short word still swells for at least 0.15 s.
         let short = WordPresence.stagePose(2, arrival: 1, time: 1.15, start: 1, end: 1.02, leave: 0, reduceMotion: false)
-        XCTAssertEqual(short.scale, 1.06, accuracy: 1e-12)
+        XCTAssertEqual(short.scale, 1.02, accuracy: 1e-12)
         // Long after: settled.
         XCTAssertEqual(WordPresence.stagePose(2, arrival: 1, time: 3, start: 1, end: 1.5, leave: 0, reduceMotion: false),
                        WordPresence.StagePose(dy: 0, scale: 1, blur: 0))

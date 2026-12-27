@@ -46,8 +46,10 @@ final class MenuBarTests: XCTestCase {
             return MenuBarPowerSavingBanner.shows(chosen: chosen, drawn: VersoCustom.Settings.effectiveMode(chosen, under: constraint),
                                                   notice: notice)
         }
-        XCTAssertTrue(shows(.shader, .lowPowerMode), "Line patterns instead of GPU effects")
-        XCTAssertTrue(shows(.visualizer, .lowPowerMode))
+        XCTAssertTrue(shows(.shader, .battery(.patterns)), "Line patterns instead of GPU effects")
+        XCTAssertTrue(shows(.visualizer, .battery(.colourOnly)))
+        XCTAssertTrue(shows(.musicVideo, .lowPowerMode), "plain colour instead of a video")
+        XCTAssertFalse(shows(.shader, .lowPowerMode), "a scene stays, only slower"); XCTAssertFalse(shows(.visualizer, .lowPowerMode))
         XCTAssertFalse(shows(.shader, nil))
         XCTAssertFalse(shows(.pattern, .lowPowerMode), "already the lighter look")
         XCTAssertFalse(shows(.desktop, .lowPowerMode), "Your wallpaper is never replaced")

@@ -13,8 +13,8 @@ import SwiftUI
 
 extension LyricWordIcons {
     /// "Word symbols"' default list, word → SF Symbol, as decided for both
-    /// apps (15 Nov 2026). Its own list rather than Portal's pill table: the
-    /// pills use filled, picture-like variants of their own.
+    /// apps (15 Nov 2026). Its own list rather than `strong` and `weak`,
+    /// which hold filled, picture-like variants of their own.
     static let defaultSymbolList: [(word: String, symbol: String)] = [
         ("love", "heart.fill"), ("loved", "heart.fill"), ("loving", "heart.fill"),
         ("heart", "heart"),
@@ -916,7 +916,7 @@ struct WordActionEffect: ViewModifier {
 
     /// From where in the song the word is, so it is the same each time that
     /// moment is played.
-    static func seed(_ start: Double) -> Int { start.isFinite ? 11 + Int((abs(start) * 100).rounded().truncatingRemainder(dividingBy: 99_991)) : 11 }
+    static func seed(_ start: Double) -> Int { start.isFinite ? 11 + Int((abs(LyricTempo.original(start)) * 100).rounded().truncatingRemainder(dividingBy: 99_991)) : 11 }
 
     func body(content: Content) -> some View {
         let settling = Self.settling(at: start + elapsed, lineExit: lineExit)

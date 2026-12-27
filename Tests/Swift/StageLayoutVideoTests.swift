@@ -3,12 +3,12 @@ import SwiftUI
 import XCTest
 @testable import VersoCustom
 
-/// Review videos of the six stage layouts, written only when
+/// Review videos of the stage layouts, written only when
 /// LUNALYR_STAGE_VIDEO_DIR is set (pass it as TEST_RUNNER_LUNALYR_STAGE_VIDEO_DIR);
 /// skipped otherwise. Run it with Scripts/render-stage-videos.sh, which also
 /// encodes the frames to MP4 with ffmpeg (test code cannot run it).
 ///
-/// Optional: LUNALYR_STAGE_VIDEO_LAYOUTS ("hinge,portal"; default all six)
+/// Optional: LUNALYR_STAGE_VIDEO_LAYOUTS ("hinge,torque"; default all)
 /// and LUNALYR_STAGE_VIDEO_SIZES ("small,desk"; default both).
 ///
 /// For every layout, size and line it writes 30 fps PNG frames to
@@ -48,7 +48,7 @@ final class StageLayoutVideoTests: XCTestCase {
     static let sizes = [Size(name: "desk", stage: CGSize(width: 1400, height: 520), base: 64),
                         Size(name: "small", stage: CGSize(width: 640, height: 360), base: 46)]
 
-    static let layouts: [LyricComposition] = [.hinge, .portal, .mosaic, .torque, .fable]
+    static let layouts: [LyricComposition] = [.hinge, .torque, .road, .carousel]
 
     static let fps = 30.0
 

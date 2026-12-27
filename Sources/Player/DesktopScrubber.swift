@@ -120,11 +120,11 @@ struct ScrubRow: View {
             } else {
                 switch kind {
                 case .seekable, .readOnly, .advert:
-                    TimelineView(.animation(minimumInterval: 0.1, paused: !shown || !isPlaying)) { _ in
+                    FrameTimeline(interval: 0.1, paused: !shown || !isPlaying) { _ in
                         row(elapsed: controller.displayedTime(playback: controller.playback()))
                     }
                 case .elapsedOnly:
-                    TimelineView(.animation(minimumInterval: 0.25, paused: !shown || !isPlaying)) { _ in
+                    FrameTimeline(interval: 0.25, paused: !shown || !isPlaying) { _ in
                         HStack(spacing: 8) {
                             Text(ScrubMath.timestamp(controller.playback())).font(P.TypeScale.time)
                             Text("Length unknown").font(P.TypeScale.rowSubtitle)
@@ -472,7 +472,7 @@ private struct LiveCapsule: View {
     @Environment(\.playerLook) private var look
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 20, paused: !shown || look.reduceMotion)) { timeline in
+        FrameTimeline(interval: 1.0 / 20, paused: !shown || look.reduceMotion) { timeline in
             let phase = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2) / 2
             let breath = look.reduceMotion ? 1 : 0.75 + 0.25 * cos(phase * 2 * .pi)
             HStack(spacing: 6) {

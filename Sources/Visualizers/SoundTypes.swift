@@ -60,6 +60,37 @@ struct SoundOnsetRing: Sendable, Equatable, RandomAccessCollection, MutableColle
     static func == (a: SoundOnsetRing, b: SoundOnsetRing) -> Bool { a.elementsEqual(b) }
 }
 
+/// The notes sounding besides the tune and the bass, 48 of them a semitone
+/// apart from C3 (131 Hz) to B6 (1,976 Hz), 0...1 each. Stored inline, as the
+/// onset rings are, so a snapshot never allocates.
+struct SoundNotes: Sendable, Equatable {
+    static let count = 48
+    static let lowest: Float = 130.81
+    private(set) var low = SIMD16<Float>(), middle = SIMD16<Float>(), high = SIMD16<Float>()
+
+    subscript(index: Int) -> Float {
+        get { index < 16 ? low[index] : index < 32 ? middle[index - 16] : high[index - 32] }
+        set { if index < 16 { low[index] = newValue } else if index < 32 { middle[index - 16] = newValue } else { high[index - 32] = newValue } }
+    }
+
+    /// Each towards its target: `rise` and `fall` of the way.
+    mutating func follow(_ targets: UnsafePointer<Float>, rise: Float, fall: Float) {
+        var i = 0
+        while i < Self.count {
+            let was = self[i], to = targets[i]
+            self[i] = was + (to - was) * (to > was ? rise : fall)
+            i += 1
+        }
+    }
+    mutating func fade(_ by: Float) { low *= by; middle *= by; high *= by }
+    /// `other`, `weight` of the way.
+    func mixed(with other: SoundNotes, _ weight: Float) -> SoundNotes {
+        var mix = self
+        mix.low += (other.low - low) * weight; mix.middle += (other.middle - middle) * weight; mix.high += (other.high - high) * weight
+        return mix
+    }
+}
+
 /// What type of sound is playing at one presentation time (see
 /// SoundTypeDetector). Classes are not exclusive: a kick and a snare on the
 /// same beat both fire, and a voice over a pad lights both.
@@ -92,6 +123,16 @@ struct SoundTypeFeatures: Sendable, Equatable {
     var kickRing = SoundOnsetRing()
     var snareRing = SoundOnsetRing()
     var hatRing = SoundOnsetRing()
+    /// How high the tune is, 0 (110 Hz) to 1 (1,760 Hz); it keeps its last
+    /// note between notes. And each note it begins.
+    var tunePitch: Float = 0.5
+    var tuneOnsets: UInt32 = 0
+    var tuneTime = -Double.infinity
+    var tuneRing = SoundOnsetRing()
+    /// How high the bass line is, 0 (35 Hz) to 1 (140 Hz).
+    var bassPitch: Float = 0.5
+    /// The other notes sounding.
+    var notes = SoundNotes()
     /// The display time these values were evaluated at, on the capture
     /// clock; −∞ when they were not read from audio.
     var presentationTime = -Double.infinity
@@ -180,9 +221,11 @@ struct SoundTypeHistory {
     static let idleAfter = 0.25
     static let idleFade = 0.2
 
-    private var kick = OnsetLog(), snare = OnsetLog(), hat = OnsetLog()
+    private var kick = OnsetLog(), snare = OnsetLog(), hat = OnsetLog(), tune = OnsetLog()
+    private static let values = 5
     private var passTime = [Double](repeating: -.infinity, count: SoundTypeHistory.passCapacity)
-    private var passValues = [Float](repeating: 0, count: SoundTypeHistory.passCapacity * 3)
+    private var passValues = [Float](repeating: 0, count: SoundTypeHistory.passCapacity * SoundTypeHistory.values)
+    private var passNotes = [SoundNotes](repeating: SoundNotes(), count: SoundTypeHistory.passCapacity)
     private var passHead = 0
     private var passCount = 0
 
@@ -194,13 +237,18 @@ struct SoundTypeHistory {
         kick.record(count: output.kickOnsets, newest: output.newestKick)
         snare.record(count: output.snareOnsets, newest: output.newestSnare)
         hat.record(count: output.hatOnsets, newest: output.newestHat)
+        tune.record(count: output.tuneOnsets, newest: output.newestTune)
         // Keep pass times ordered even if the capture clock jitters.
         let stamp = passCount > 0 ? max(time, passTime[passHead]) : time
         passHead = passCount > 0 ? (passHead + 1) % Self.passCapacity : 0
         passTime[passHead] = stamp
-        passValues[passHead * 3] = output.bass
-        passValues[passHead * 3 + 1] = output.vocal
-        passValues[passHead * 3 + 2] = output.pad
+        let at = passHead * Self.values
+        passValues[at] = output.bass
+        passValues[at + 1] = output.vocal
+        passValues[at + 2] = output.pad
+        passValues[at + 3] = output.tunePitch
+        passValues[at + 4] = output.bassPitch
+        passNotes[passHead] = output.notes
         passCount = min(passCount + 1, Self.passCapacity)
     }
 
@@ -214,6 +262,7 @@ struct SoundTypeHistory {
         (f.kickOnsets, f.kickTime, f.kick) = kick.read(at: time, shape: shapes.kick, into: &f.kickRing)
         (f.snareOnsets, f.snareTime, f.snare) = snare.read(at: time, shape: shapes.snare, into: &f.snareRing)
         (f.hatOnsets, f.hatTime, f.hat) = hat.read(at: time, shape: shapes.hat, into: &f.hatRing)
+        (f.tuneOnsets, f.tuneTime, _) = tune.read(at: time, shape: shapes.kick, into: &f.tuneRing)
         guard passCount > 0 else { return f }
         // The newest pass captured by `time`, and the one after it.
         var older = -1, newer = -1, back = 0
@@ -231,7 +280,7 @@ struct SoundTypeHistory {
         }
         if newer < 0 { newer = older }
         func value(_ index: Int) -> Float {
-            let a = passValues[older * 3 + index], b = passValues[newer * 3 + index]
+            let a = passValues[older * Self.values + index], b = passValues[newer * Self.values + index]
             return a + (b - a) * weight
         }
         let idle = time - newestPassTime - Self.idleAfter
@@ -239,6 +288,10 @@ struct SoundTypeHistory {
         f.bass = value(0) * fade
         f.vocal = value(1) * fade
         f.pad = value(2) * fade
+        f.tunePitch = value(3)
+        f.bassPitch = value(4)
+        f.notes = passNotes[older].mixed(with: passNotes[newer], weight)
+        f.notes.fade(fade)
         return f
     }
 }
@@ -330,7 +383,7 @@ struct SoundTypeIdleGate {
     /// frame it came back, open-ended while it is idle.
     private var hiddenFrom = Double.infinity
     private var hiddenUntil = Double.infinity
-    private var kick = Hidden(), snare = Hidden(), hat = Hidden()
+    private var kick = Hidden(), snare = Hidden(), hat = Hidden(), tune = Hidden()
 
     /// The sound types `sound` as this surface shows them at wall-clock time
     /// `clock` (seconds, any monotonic clock), `live` being whether the scene
@@ -362,6 +415,8 @@ struct SoundTypeIdleGate {
             snare.show(sound.snareOnsets, sound.snareRing, hiding: window, live: live, returning: returning)
         (shown.hatOnsets, shown.hatTime, shown.hatRing) =
             hat.show(sound.hatOnsets, sound.hatRing, hiding: window, live: live, returning: returning)
+        (shown.tuneOnsets, shown.tuneTime, shown.tuneRing) =
+            tune.show(sound.tuneOnsets, sound.tuneRing, hiding: window, live: live, returning: returning)
         let shapes = SoundTypeShapes.normal
         shown.kick = shapes.kick.envelope(shown.kickRing, at: time)
         shown.snare = shapes.snare.envelope(shown.snareRing, at: time)
@@ -369,6 +424,7 @@ struct SoundTypeIdleGate {
         shown.bass = sound.bass * presence
         shown.vocal = sound.vocal * presence
         shown.pad = sound.pad * presence
+        shown.notes.fade(presence)
         return shown
     }
 

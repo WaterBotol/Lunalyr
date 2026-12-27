@@ -28,6 +28,8 @@ actor ArtistAliases {
         /// False in entries stored before the country was kept, which are
         /// asked again when the country is wanted.
         var hasCountry: Bool? = nil
+        /// The styles the artist is filed under and how often each was given; nil in entries stored before they were kept.
+        var styles: [String: Int]? = nil
     }
     private let file: URL
     private let session: URLSession
@@ -92,11 +94,15 @@ actor ArtistAliases {
     private var learning: Set<String> = []
     private func learned(_ key: String) { learning.remove(key) }
 
-    private func entry(for artist: String, needsCountry: Bool) async -> Entry? {
+    /// The artist's styles ("dream pop": 18), empty where MusicBrainz has none; nil where it did not answer.
+    /// Shares the request and the stored answer with `names`.
+    func styles(of artist: String) async -> [String: Int]? { await entry(for: artist, needsCountry: false, needsStyles: true)?.styles }
+
+    private func entry(for artist: String, needsCountry: Bool, needsStyles: Bool = false) async -> Entry? {
         let key = LyricQuery.normalize(artist)
         guard !key.isEmpty else { return nil }
         if let entry = load()[key], clock().timeIntervalSince(entry.storedAt) < Self.lifetime,
-           !needsCountry || entry.hasCountry == true {
+           !needsCountry || entry.hasCountry == true, !needsStyles || entry.styles != nil {
             LyricTrace.note("MusicBrainz answer for “\(artist)” from its cache: \(entry.names), country \(entry.country ?? "unknown")")
             return entry
         }
@@ -130,18 +136,20 @@ actor ArtistAliases {
         let names = Self.pick(reply, for: artist), country = Self.country(reply, for: artist)
         LyricTrace.results("MusicBrainz artists", returned: reply.artists.count, read: reply.artists.count)
         LyricTrace.note("MusicBrainz aliases for “\(artist)”: \(names), country \(country ?? "unknown")")
-        return Entry(names: names, storedAt: clock(), country: country, hasCountry: true)
+        return Entry(names: names, storedAt: clock(), country: country, hasCountry: true, styles: Self.styles(reply, for: artist))
     }
 
     struct Reply: Decodable {
         struct Artist: Decodable {
             struct Alias: Decodable { var name: String; var locale: String?; var primary: Bool? }
             struct Area: Decodable { var name: String? }
+            struct Tag: Decodable { var name: String; var count: Int? }
             var name: String
             var score: Int?
             var aliases: [Alias]?
             var country: String?
             var area: Area?
+            var tags: [Tag]?
         }
         var artists: [Artist]
     }
@@ -166,6 +174,13 @@ actor ArtistAliases {
             if names.count == 2 { break }
         }
         return names
+    }
+
+    /// The styles of the best known artist of that name: here two of one name do no harm.
+    static func styles(_ reply: Reply, for artist: String) -> [String: Int] {
+        let named = reply.artists.filter { found in ([found.name] + (found.aliases ?? []).map(\.name)).contains { LyricQuery.similarity($0, artist) >= 0.95 } }
+        let all = named.map { found in Dictionary((found.tags ?? []).map { ($0.name.lowercased(), max(0, $0.count ?? 0)) }, uniquingKeysWith: +) }
+        return all.max { $0.values.reduce(0, +) < $1.values.reduce(0, +) } ?? [:]
     }
 
     /// The one artist that `artist` names, as `pick` finds it.

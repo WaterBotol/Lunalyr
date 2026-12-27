@@ -35,7 +35,7 @@ final class FloatingLyricsTests: XCTestCase {
         let options = stores().options
         XCTAssertEqual(options.surface, .desktop, "off by default: existing users see no change")
         XCTAssertFalse(options.isFloating)
-        XCTAssertEqual(options.textSize, 93, "the November 2026 default")
+        XCTAssertEqual(options.textSize, 52, "the owner's, since 26 Dec 2026")
         XCTAssertEqual(options.placement, .bottom)
         XCTAssertTrue(options.fadesUnderPointer)
         XCTAssertEqual(options.display, "")
@@ -303,13 +303,13 @@ final class FloatingLyricsTests: XCTestCase {
 
     func testFloatingStyleIsSeededOnceFromTheDesktop() {
         let s = stores()
-        s.settings.lyricComposition = .echo
+        s.settings.lyricComposition = .cutout
         s.settings.lyricScale = 1.3
         s.settings.fontChoice = .serif
         s.colours.mode = .sungSweep
         s.highlights.mode = .album
         s.options.surface = .floating
-        XCTAssertEqual(s.settings.lyricComposition, .echo, "Floating starts from the desktop's style")
+        XCTAssertEqual(s.settings.lyricComposition, .cutout, "Floating starts from the desktop's style")
         XCTAssertEqual(s.settings.fontChoice, .serif)
         XCTAssertEqual(s.colours.mode, .sungSweep)
         XCTAssertEqual(s.highlights.mode, .album)
@@ -317,16 +317,16 @@ final class FloatingLyricsTests: XCTestCase {
 
         // Change the desktop's style: the floating one, already seeded, keeps its own.
         s.options.surface = .desktop
-        s.settings.lyricComposition = .portal
+        s.settings.lyricComposition = .carousel
         s.colours.mode = .standard
         s.options.surface = .floating
-        XCTAssertEqual(s.settings.lyricComposition, .echo, "seeding happens once")
+        XCTAssertEqual(s.settings.lyricComposition, .cutout, "seeding happens once")
         XCTAssertEqual(s.colours.mode, .sungSweep)
     }
 
     func testChangingFloatingNeverChangesTheDesktop() {
         let s = stores()
-        s.settings.lyricComposition = .echo
+        s.settings.lyricComposition = .cutout
         s.settings.lyricScale = 1.2
         s.settings.showInterludes = true
         s.colours.mode = .albumDrift
@@ -340,7 +340,7 @@ final class FloatingLyricsTests: XCTestCase {
         s.defaults.set(false, forKey: BackingVocals.settingKey)
 
         s.options.surface = .desktop
-        XCTAssertEqual(s.settings.lyricComposition, .echo)
+        XCTAssertEqual(s.settings.lyricComposition, .cutout)
         XCTAssertEqual(s.settings.lyricScale, 1.2)
         XCTAssertTrue(s.settings.showInterludes)
         XCTAssertEqual(s.settings.wordArrivalByStyle, ShippedDefaults.wordArrivalByStyle)
@@ -361,21 +361,21 @@ final class FloatingLyricsTests: XCTestCase {
     func testChangingTheDesktopNeverChangesFloating() {
         let s = stores()
         s.options.surface = .floating
-        s.settings.lyricComposition = .portal
+        s.settings.lyricComposition = .carousel
         s.options.surface = .desktop
         s.settings.lyricComposition = .hinge
-        s.settings.echoStrength = 0.4
+        s.settings.nextWordPreviewLead = 0.3
         s.options.surface = .floating
-        XCTAssertEqual(s.settings.lyricComposition, .portal)
-        XCTAssertEqual(s.settings.echoStrength, ShippedDefaults.echoStrength)
+        XCTAssertEqual(s.settings.lyricComposition, .carousel)
+        XCTAssertEqual(s.settings.nextWordPreviewLead, 0.25)
         s.options.surface = .desktop
         XCTAssertEqual(s.settings.lyricComposition, .hinge)
-        XCTAssertEqual(s.settings.echoStrength, 0.4)
+        XCTAssertEqual(s.settings.nextWordPreviewLead, 0.3)
     }
 
     func testStylesSurviveARelaunch() {
         let s = stores()
-        s.settings.lyricComposition = .mosaic
+        s.settings.lyricComposition = .road
         s.options.surface = .floating
         s.settings.lyricComposition = .torque
         // A relaunch reads the style in use from the ordinary keys.
@@ -384,12 +384,12 @@ final class FloatingLyricsTests: XCTestCase {
         let options = FloatingLyricsOptions(defaults: s.defaults) { settings.reloadLyricStyle() }
         XCTAssertEqual(options.surface, .floating)
         options.surface = .desktop
-        XCTAssertEqual(settings.lyricComposition, .mosaic)
+        XCTAssertEqual(settings.lyricComposition, .road)
     }
 
     func testProfileSwapIsANoOpForTheSameSurface() {
         let defaults = LunalyrTestEnvironment.isolatedDefaults("LunalyrTests.Floating")
-        defaults.set("echo", forKey: "lyricComposition")
+        defaults.set("cutout", forKey: "lyricComposition")
         let profiles = LyricStyleProfiles(defaults: defaults)
         XCTAssertFalse(profiles.switchSurface(from: .desktop, to: .desktop))
         XCTAssertNil(profiles.saved(.desktop))
@@ -735,5 +735,16 @@ final class FloatingLyricsTests: XCTestCase {
         XCTAssertEqual(LunalyrLink(URL(string: "lunalyr://floating")!), .command(.toggleFloating))
         XCTAssertNil(LunalyrLink(URL(string: "lunalyr://floating/on")!))
         XCTAssertFalse(LunalyrCommand.toggleFloating.doneText.isEmpty)
+    }
+
+    /// Book is paper, which hides what is under it: over other windows it is
+    /// a card in the middle of the window the see-through layouts fill.
+    func testBookFloatsOnACard() {
+        let window = CGSize(width: 1679, height: 428), card = LyricLayer.bookCard(in: window)
+        XCTAssertLessThan(card.width * card.height, window.width * window.height / 2)
+        XCTAssertEqual(BookCamera.Framing.automatic(stage: card), .paragraph)
+        // A window made small is used whole.
+        let small = CGSize(width: 420, height: 150)
+        XCTAssertEqual(LyricLayer.bookCard(in: small), small)
     }
 }

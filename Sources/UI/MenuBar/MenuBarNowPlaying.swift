@@ -189,7 +189,7 @@ struct MenuBarLyricLine: View {
             .accessibilityValue(Self.hiddenText)
         case .line:
             let models = models.resolved
-            TimelineView(.periodic(from: .now, by: playing.isPlaying ? 0.25 : 30)) { _ in
+            FrameTimeline(interval: playing.isPlaying ? 0.25 : 30) { _ in
                 MenuBarLyricQuote(now: models.lyricNow(models))
             }
         }

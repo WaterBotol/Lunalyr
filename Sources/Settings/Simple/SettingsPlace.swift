@@ -16,6 +16,8 @@ enum SettingsPlace: Hashable {
 
     /// The sidebar's rows, top to bottom; Advanced stands at its foot.
     static let rows: [SettingsPlace] = [.look, .song, .app, .advanced]
+    /// With the wallpaper alone there is no song to be about.
+    static func rows(alone: Bool) -> [SettingsPlace] { alone ? rows.filter { $0 != .song } : rows }
 
     /// The row it is under.
     var row: SettingsPlace { if case .page = self { return .advanced }; return self }
@@ -67,7 +69,7 @@ enum SettingsPlace: Hashable {
         case .wallpaper, .layout, .lyricStyle: self = .look
         case .timing: self = .song
         case .general, .menuBarAndShortcuts: self = .app
-        case .musicResponse, .animatedCovers, .readings, .performance, .players, .about: self = .page(SettingsPage(destination))
+        case .musicResponse, .animatedCovers, .readings, .performance, .players, .about, .sharing: self = .page(SettingsPage(destination))
         }
     }
 }
@@ -122,6 +124,7 @@ struct SettingsSidebar: View {
     let search: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focused: Bool
+    @ObservedObject private var alone = WallpaperOnly.shared
 
     static let width: CGFloat = 188
     /// Room for the window's buttons above the first row.
@@ -137,7 +140,9 @@ struct SettingsSidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            row(.look); row(.song); row(.app)
+            row(.look)
+            if !alone.isOn { row(.song) }
+            row(.app)
             Spacer(minLength: 12)
             row(.advanced)
         }
@@ -151,7 +156,7 @@ struct SettingsSidebar: View {
         .focused($focused)
         .focusEffectDisabled()
         .onKeyPress(keys: [.upArrow, .downArrow]) { press in
-            guard press.modifiers.isEmpty, let next = Self.page(from: place.row, by: press.key == .upArrow ? -1 : 1, in: SettingsPlace.rows) else { return .ignored }
+            guard press.modifiers.isEmpty, let next = Self.page(from: place.row, by: press.key == .upArrow ? -1 : 1, in: SettingsPlace.rows(alone: alone.isOn)) else { return .ignored }
             place = next
             return .handled
         }

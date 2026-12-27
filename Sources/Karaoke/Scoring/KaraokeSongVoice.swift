@@ -228,6 +228,7 @@ final class KaraokeSongVoice {
         let mean = vDSP.mean(mix), level = vDSP.rootMeanSquare(vDSP.add(-mean, mix))
         guard level > Self.silence, wanted(start..<(start + count)) else { return }
         let rest = [Float](repeating: 0, count: Self.segment - count)
+        QuietMoment.shared.wait()
         let began = ProcessInfo.processInfo.systemUptime
         let made = try model.vocal(left: vDSP.multiply(1 / level, vDSP.add(-mean, l)) + rest,
                                    right: vDSP.multiply(1 / level, vDSP.add(-mean, r)) + rest)

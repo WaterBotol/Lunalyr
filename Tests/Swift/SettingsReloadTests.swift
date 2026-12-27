@@ -51,8 +51,9 @@ final class SettingsReloadTests: XCTestCase {
         values["wordArrivalByStyle"] = String(describing: s.wordArrivalByStyle.sorted { $0.key < $1.key })
         values["nextWordPreviewByStyle"] = String(describing: s.nextWordPreviewByStyle.sorted { $0.key < $1.key })
         values["nextWordPreviewLead"] = String(s.nextWordPreviewLead)
+        values["layoutSpeeds"] = String(describing: s.layoutSpeeds.sorted { $0.key < $1.key })
+        values["entranceSpeeds"] = String(describing: s.entranceSpeeds.sorted { $0.key < $1.key })
         values["wordEntranceMix"] = s.wordEntranceMix.joined(separator: ",")
-        values["echoStrength"] = String(s.echoStrength)
         values["lyricScale"] = String(s.lyricScale)
         values["showInterludes"] = String(s.showInterludes)
         values["messageCards"] = String(s.messageCards)
@@ -89,7 +90,7 @@ final class SettingsReloadTests: XCTestCase {
         XCTAssertEqual(s.backgroundMode, .visualizer, label, line: line)
         XCTAssertEqual(s.audioVisualizerStyle, .starTrails, label, line: line)
         XCTAssertEqual(s.patternStyle, .hexGrid, label, line: line)
-        XCTAssertEqual(s.shaderStyle, .lightTrails, label, line: line)
+        XCTAssertEqual(s.shaderStyle, .flock, label, line: line)
         XCTAssertEqual(s.preferredScrimStrength, 0.77, accuracy: 1e-9, label, line: line)
         XCTAssertEqual(s.motionPlacement, .fit, label, line: line)
         XCTAssertFalse(s.useMotionArtwork, label, line: line)
@@ -232,7 +233,7 @@ final class SettingsReloadTests: XCTestCase {
     /// Settings edits it.
     func testAnUneditedMonitorKeepsANewInstallsWallpaper() {
         let s = stores([Self.a, Self.b])
-        s.edited.settings.lyricComposition = .echo
+        s.edited.settings.lyricComposition = .torque
         assertShippedWallpaper(s.styles.wallpaperStyle(for: Self.b), "B's copy")
         s.styles.reloadParked()
         assertShippedWallpaper(s.styles.wallpaperStyle(for: Self.b), "B's copy, reloaded")

@@ -24,9 +24,9 @@ final class MusicVideoFramingTests: XCTestCase {
 
     // MARK: Setting
 
-    func testDefaultsToFillSoNothingChanges() {
+    func testStartsWithTheGlowAndStoresNothing() {
         let settings = VersoCustom.Settings(defaults: defaults, notifications: NotificationCenter())
-        XCTAssertEqual(settings.musicVideoFraming, .fill)
+        XCTAssertEqual(settings.musicVideoFraming, .ambient)
         XCTAssertNil(defaults.object(forKey: MusicVideoFraming.youTubeKey))
     }
 
@@ -77,13 +77,13 @@ final class MusicVideoFramingTests: XCTestCase {
         XCTAssertFalse(LibraryVideoFramingRetirement.run(UserDefaults(suiteName: "LunalyrTests.\(UUID().uuidString)")!))
     }
 
-    func testUnknownStoredValuesFallBackToFill() {
-        XCTAssertEqual(MusicVideoFraming(stored: nil), .fill)
-        XCTAssertEqual(MusicVideoFraming(stored: "zoom"), .fill)
-        XCTAssertEqual(MusicVideoFraming(stored: 3), .fill)
+    func testUnknownStoredValuesFallBackToTheDefault() {
+        XCTAssertEqual(MusicVideoFraming(stored: nil), .ambient)
+        XCTAssertEqual(MusicVideoFraming(stored: "zoom"), .ambient)
+        XCTAssertEqual(MusicVideoFraming(stored: 3), .ambient)
         XCTAssertEqual(MusicVideoFraming(stored: "whole"), .whole)
         defaults.set("bogus", forKey: MusicVideoFraming.youTubeKey)
-        XCTAssertEqual(VersoCustom.Settings(defaults: defaults, notifications: NotificationCenter()).musicVideoFraming, .fill)
+        XCTAssertEqual(VersoCustom.Settings(defaults: defaults, notifications: NotificationCenter()).musicVideoFraming, .ambient)
     }
 
     func testTitles() {

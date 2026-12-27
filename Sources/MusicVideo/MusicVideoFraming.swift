@@ -43,9 +43,9 @@ enum MusicVideoFraming: String, CaseIterable, Identifiable, Sendable {
     /// Where the one choice is kept (named for YouTube, which it was first).
     static let youTubeKey = "custom.musicVideoFraming"
 
-    /// A stored value, or `.fill` (the look before the choice existed).
+    /// A stored value, or the one Lunalyr comes with.
     init(stored: Any?) {
-        self = (stored as? String).flatMap(Self.init(rawValue:)) ?? .fill
+        self = (stored as? String).flatMap(Self.init(rawValue:)) ?? ShippedDefaults.musicVideoFraming
     }
 
     /// YouTube's player is 16:9; other shapes are letterboxed inside it.

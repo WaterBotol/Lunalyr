@@ -50,7 +50,7 @@ extension Settings.BackgroundMode {
     var summary: String {
         switch self {
         case .auto: return "Each song picks a look to suit its energy and feel, with animated covers where Apple Music has them."
-        case .pattern: return "Line patterns in the album’s colours, the gentlest on power after Colour only."
+        case .pattern: return "Line patterns in the album’s colours."
         case .shader, .visualizer: return "Scenes in the album’s colours, from nebulae to a moonlit sea, that move with the music through System audio."
         case .colourOnly: return "The album’s colours alone, the lightest on power."
         case .desktop: return "Keep your own wallpaper and show lyrics and instrumental cues over it."

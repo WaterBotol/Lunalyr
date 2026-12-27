@@ -165,7 +165,9 @@ struct LookShare: Equatable {
             if hex == nil { highlight = .album }
         }
 
-        let values = LookValues(wallpaper: wallpaper ?? .auto, layout: layout, typeface: typeface, fontFamily: family,
+        // (A mix of layouts this version does not know comes in as Custom Mix.)
+        let turns = (fields["mix"] as? String).flatMap { LyricMix.title($0) == nil ? nil : $0 }
+        let values = LookValues(wallpaper: wallpaper ?? .auto, layout: layout, mix: turns, typeface: typeface, fontFamily: family,
                                 entrance: entrance, entranceMix: mix, highlight: highlight, highlightCustomHex: hex)
         return Entry(name: Self.name(fields["name"] as? String), values: values)
     }
@@ -196,6 +198,7 @@ struct LookShare: Equatable {
             var name: String
             var wallpaper: String
             var layout: String?
+            var mix: String?
             var typeface: String
             var fontFamily: String?
             var entrance: String?
@@ -211,7 +214,7 @@ struct LookShare: Equatable {
         init(_ share: LookShare) {
             looks = share.looks.map { entry in
                 let values = entry.values
-                return Entry(name: entry.name, wallpaper: values.wallpaper.rawValue, layout: values.layout?.rawValue,
+                return Entry(name: entry.name, wallpaper: values.wallpaper.rawValue, layout: values.layout?.rawValue, mix: values.mix,
                              typeface: values.typeface.rawValue, fontFamily: values.fontFamily,
                              entrance: values.entrance?.rawValue, entranceMix: values.entranceMix,
                              highlight: values.highlight.rawValue, highlightCustomHex: values.highlightCustomHex)

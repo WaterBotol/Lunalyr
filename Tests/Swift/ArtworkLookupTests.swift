@@ -10,6 +10,18 @@ enum FakeImages {
                                    colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
         return rep.representation(using: .png, properties: [:])!
     }()
+
+    /// A PNG of one colour.
+    static func plain(hue: CGFloat, side: Int = 60) -> Data {
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                   isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        NSColor(deviceHue: hue, saturation: 1, brightness: 1, alpha: 1).setFill()
+        NSRect(x: 0, y: 0, width: side, height: side).fill()
+        NSGraphicsContext.restoreGraphicsState()
+        return rep.representation(using: .png, properties: [:])!
+    }
 }
 
 /// Serves the catalogue and image requests these tests make. Nothing leaves the process.
@@ -115,6 +127,24 @@ final class ArtworkLookupTests: XCTestCase {
         let right = result("Yesterday", "The Beatles", album: "Help!", ms: 125_000)
         XCTAssertEqual(ArtworkProvider.bestMatch(in: others + [right], title: "Yesterday", artist: "The Beatles",
                                                  album: "Help!", duration: 125)?.artistName, "The Beatles")
+    }
+
+    /// The best of what was there used to do: a hits collection, a deluxe
+    /// edition, a song whose title only contains this one's.
+    func testACatalogueCoverMustBeTheSameAlbums() {
+        func match(_ results: [ArtworkProvider.Result], album: String?, _ seconds: Double = 201) -> String? {
+            ArtworkProvider.bestMatch(in: results, title: "Paper Petals", artist: "Fen & Fable", album: album, duration: seconds)?.collectionName
+        }
+        let hits = result("Paper Petals", "Fen & Fable", album: "Harbour Hits", ms: 201_000), deluxe = result("Paper Petals", "Fen & Fable", album: "Low Water (Deluxe)", ms: 201_000)
+        let own = result("Paper Petals (feat. Someone)", "Fen", album: "Low Water", ms: 205_000), longer = result("Paper Petals Reprise", "Fen & Fable", album: "Low Water", ms: 201_000)
+        XCTAssertEqual(match([hits, deluxe, longer, own], album: "Low Water"), "Low Water")
+        XCTAssertEqual(match([hits, own, deluxe], album: "low water (deluxe)"), "Low Water (Deluxe)")
+        XCTAssertNil(match([hits, deluxe], album: "Low Water"), "none, rather than another album's")
+        XCTAssertNil(match([longer], album: "Low Water"))
+        // Without an album to go by: this recording, while only one release has it.
+        XCTAssertEqual(match([hits, own], album: nil), "Harbour Hits")
+        XCTAssertNil(match([hits, deluxe], album: ""))
+        XCTAssertNil(match([hits], album: nil, 0), "and no length either: anyone's guess")
     }
 
     func testCollaboratorCreditsMatchButNameFragmentsDoNot() {

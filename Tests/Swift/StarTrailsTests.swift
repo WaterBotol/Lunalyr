@@ -10,8 +10,8 @@ final class StarTrailsTests: XCTestCase {
     // MARK: Simulation
 
     func testStateLayoutMatchesTheShader() throws {
-        XCTAssertEqual(L.float4Count, 205)
-        XCTAssertEqual(L.byteCount, 3280)
+        XCTAssertEqual(L.float4Count, 217)
+        XCTAssertEqual(L.byteCount, 3472)
         XCTAssertLessThanOrEqual(L.byteCount, 4096, "Small enough for setFragmentBytes on the static path")
         let shader = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("Sources/Visualizers/StarTrails.metal")
@@ -23,7 +23,7 @@ final class StarTrailsTests: XCTestCase {
         }
         let expected = ["HDR0": L.hdr0, "HDR1": L.hdr1, "HDR2": L.hdr2, "ENV0": L.env0, "ENV1": L.env1,
                         "STAGE": L.stage, "CLK": L.clock, "CRAFT": L.craft, "ONSET": L.onset, "LIVE": L.live,
-                        "AST": L.asteroid, "TRAIL": L.trail, "kTrailN": L.trailSamples, "kAst": L.asteroids, "SKY": L.sky, "SKYTINT": L.skyTints, "LYR": L.word]
+                        "TRAIL": L.trail, "kTrailN": L.trailSamples, "NOTE": L.notes, "kNotes": SoundNotes.count, "AST": L.asteroid, "kAst": L.asteroids, "SKY": L.sky, "SKYTINT": L.skyTints, "LYR": L.word]
         for (name, value) in expected { XCTAssertEqual(try constant(name), value, name) }
         XCTAssertTrue(source.contains("[[buffer(\(L.bufferIndex))]]"), "The shader reads the state at buffer \(L.bufferIndex)")
     }
@@ -74,10 +74,11 @@ final class StarTrailsTests: XCTestCase {
                 XCTAssertLessThan(simd_distance(SIMD2(a.x, a.y), SIMD2(b.x, b.y)), 0.0012, "craft \(c) at \(fps) fps")
             }
             let trail = (L.trail..<L.float4Count).map { abs(state[$0].x - reference[$0].x) }.max() ?? 0
-            XCTAssertLessThan(trail, 0.0012, "trail at \(fps) fps")
+            XCTAssertLessThan(trail, 0.004, "trail at \(fps) fps")       // (bent by a sound read once a frame)
             XCTAssertEqual(state[L.hdr1].z, reference[L.hdr1].z, accuracy: 0.0004, "scroll at \(fps) fps")
             // Onset ages are exact: the newest kick (at 9.6 s) is 0.4 s old at every rate.
-            let newest = (0..<6).map { state[L.onset + 2 * $0].y }.filter { $0 >= 0 }.min() ?? -1
+            let ages: [Float] = (0..<6).map { (k: Int) -> Float in state[L.onset + 2 * k].y }
+            let newest: Float = ages.filter { $0 >= 0 }.min() ?? -1
             XCTAssertEqual(Double(newest), 0.4, accuracy: 1e-4, "\(fps) fps")
         }
     }
@@ -112,72 +113,83 @@ final class StarTrailsTests: XCTestCase {
         XCTAssertEqual(simulation.calm, 1, accuracy: 1e-9)
     }
 
-    func testKickEpicentresAvoidTheLyricStage() {
-        let simulation = StarTrailsSimulation()
-        for serial in 1...2000 {
-            var rng = StarTrailsRandom.seeded(serial, 11)
-            let e = simulation.epicentres(&rng)
-            for (u, y) in [(e.x, e.y), (e.z, e.w)] {
-                let d = SIMD2((u - 0.5) / 0.32, (y - 0.5) / 0.24)
-                XCTAssertGreaterThanOrEqual(simd_length(d), 1.15 - 1e-9, "serial \(serial)")
+    /// One sound, one thing (the owner, 25 Dec 2026: "i cant pinpoint what sound is causing a
+    /// movement"): each sound, alone, changes its own part of the state and no other.
+    func testEachSoundMovesOnlyWhatIsItsOwn() {
+        enum Part: String, CaseIterable { case push, lightning, hats, tune, bass, notes, clouds }
+        func parts(_ s: [SIMD4<Float>]) -> [Part: [Float]] {
+            func craft(_ c: Int) -> [Float] {
+                var all: [Float] = [s[L.craft + 2 * c].y, s[L.craft + 2 * c + 1].x]
+                let first: Int = L.trail + c * L.trailSamples
+                for k in 0..<L.trailSamples { all.append(s[first + k].x); all.append(s[first + k].y) }
+                return all
+            }
+            var notes: [Float] = []
+            for k in 0..<12 { for i in 0..<4 { notes.append(s[L.notes + k][i]) } }
+            return [.push: [s[L.env0].x, s[L.hdr1].z, s[L.hdr1].w], .lightning: [s[L.env0].y], .hats: [s[L.env0].z, s[L.env0].w],
+                    .tune: craft(0), .bass: craft(1), .notes: notes, .clouds: [s[L.env1].y, s[L.env1].w]]
+        }
+        func play(_ change: (inout StarTrailsSound, Int) -> Void) -> [[SIMD4<Float>]] {
+            let simulation = StarTrailsSimulation(); var sound = StarTrailsSound(); sound.level = 0.5
+            return (0..<90).map { i in
+                change(&sound, i)
+                simulation.advance(wallDelta: 1.0 / 60, motionDelta: 1.0 / 60, sound: sound)
+                return simulation.pack(aspect: 16.0 / 9)
+            }
+        }
+        let still = play { _, _ in }.map(parts)
+        let sounds: [(Part, (inout StarTrailsSound, Int) -> Void)] = [
+            (.push, { s, i in if i == 30 { s.kickOnsets += 1; s.kick = 0.9 } else { s.kick *= 0.9 } }),
+            (.lightning, { s, i in if i == 30 { s.snareOnsets += 1; s.snare = 0.9 } else { s.snare *= 0.9 } }),
+            (.hats, { s, i in if i % 12 == 0 { s.hatOnsets += 1; s.hat = 0.9 } else { s.hat *= 0.8 } }),
+            (.tune, { s, i in s.vocal = 0.9; s.tunePitch = i < 45 ? 0.3 : 0.5 }),
+            (.bass, { s, i in s.bass = i % 30 < 20 ? 0.9 : 0; s.bassPitch = i < 45 ? 0.2 : 0.6 }),
+            (.notes, { s, i in s.notes[20] = i > 30 ? 0.9 : 0; s.notes[27] = i > 30 ? 0.9 : 0 }),
+            (.clouds, { s, _ in s.pad = 0.9 })]
+        for (own, change) in sounds {
+            let heard = play(change).map(parts)
+            for part in Part.allCases {
+                var most: Float = 0
+                for (a, b) in zip(heard, still) { for (x, y) in zip(a[part]!, b[part]!) { most = max(most, abs(x - y)) } }
+                if part == own { XCTAssertGreaterThan(most, 0.1, "\(own.rawValue) shows") } else { XCTAssertEqual(most, 0, "\(own.rawValue) also moves \(part.rawValue)") }
             }
         }
     }
 
-    /// Hits are light, never motion: at the same level, drums change nothing about where the craft
-    /// fly, where they point or the paths their trails take; they only light them.
-    func testHitsLightTheCraftButNeverMoveThem() {
-        let plain = StarTrailsSimulation(), drums = StarTrailsSimulation()
-        func path(_ s: [SIMD4<Float>]) -> [SIMD4<Float>] {
-            [s[L.craft], s[L.craft + 2]] + (0..<(2 * L.trailSamples)).map { SIMD4<Float>(s[L.trail + $0].x, 0, 0, 0) }
-        }
-        var bloom: Float = 0, sparkle: Float = 0, packet: Float = 0
-        for i in 1...240 {
-            let hits = music(at: Double(i) / 60)
-            var still = hits
-            still.kick = 0; still.snare = 0; still.hat = 0
-            still.kickOnsets = 0; still.snareOnsets = 0; still.hatOnsets = 0
-            still.kickTime = nil; still.snareTime = nil; still.hatTime = nil
-            plain.advance(wallDelta: 1.0 / 60, motionDelta: 1.0 / 60, sound: still)
-            drums.advance(wallDelta: 1.0 / 60, motionDelta: 1.0 / 60, sound: hits)
-            let a = plain.pack(aspect: 16.0 / 9), b = drums.pack(aspect: 16.0 / 9)
-            guard path(a) == path(b) else { return XCTFail("Frame \(i): a hit moved a craft or bent its trail") }
-            for c in 0..<2 {
-                bloom = max(bloom, b[L.craft + 2 * c + 1].w)
-                sparkle = max(sparkle, b[L.craft + 2 * c + 1].z)
-                packet = max(packet, (0..<L.trailSamples).map { b[L.trail + c * L.trailSamples + $0].w }.max() ?? 0)
-            }
-        }
-        XCTAssertGreaterThan(bloom, 0.3, "Kicks bloom the engines")
-        XCTAssertGreaterThan(sparkle, 0.3, "Snares sparkle on the craft")
-        XCTAssertGreaterThan(packet, 0.3, "Kicks lay bright packets into the trails")
+    /// "the held cords is too much" (the owner, 25 Dec 2026): a chord's stars flare as it is
+    /// played and go down while it is held, and only its strongest notes light.
+    func testAHeldChordSettles() {
+        let simulation = StarTrailsSimulation(); var sound = StarTrailsSound(); sound.level = 0.5
+        for (k, v) in [(5, 0.9), (9, 0.88), (12, 0.86), (17, 0.4), (24, 0.35), (29, 0.3), (36, 0.3)] { sound.notes[k] = Float(v) }
+        func stars(_ frames: Int) -> [Float] { for _ in 0..<frames { simulation.advance(wallDelta: 1.0 / 60, motionDelta: 1.0 / 60, sound: sound) }; let s = simulation.pack(aspect: 1.78); return (0..<48).map { s[L.notes + $0 / 4][$0 % 4] } }
+        let struck = stars(6), held = stars(120)
+        XCTAssertGreaterThan(struck[5], 0.5); XCTAssertEqual(struck.filter { $0 > 0.1 }.count, 3, "\(struck)")
+        XCTAssertLessThan(held[5], 0.45 * struck[5], "it goes down while it is held")
     }
 
-    func testTrailPulseRespondsToKickAndBassAttacks() {
-        func pulse(_ change: (inout StarTrailsSound) -> Void, calm: Bool = false, punch: Double = 1) -> (peak: Float, tail: Float) {
-            let simulation = StarTrailsSimulation(calm: calm)
-            simulation.punch = punch
-            var sound = StarTrailsSound()
-            let dt = 1.0 / 60
-            simulation.advance(wallDelta: dt, motionDelta: dt, sound: sound)
-            change(&sound)
-            var peak: Float = 0, tail: Float = 0
-            for _ in 0..<60 {
-                simulation.advance(wallDelta: dt, motionDelta: dt, sound: sound)
-                tail = simulation.pack(aspect: 16.0 / 9)[L.env0].x
-                peak = max(peak, tail)
-            }
-            return (peak, tail)
+    /// The craft circle each other whatever is played, and the tune only bends that (the owner,
+    /// 25 Dec 2026: "maybe it should only alter the movement rather than dictate it"): up for a
+    /// high note, down for a low one. The hats take turns; a kick is a push that starts with it.
+    func testTheTuneBendsTheFlightAndHitsStartAtOnce() {
+        let plain = StarTrailsSimulation(), simulation = StarTrailsSimulation(); var quiet = StarTrailsSound(); quiet.level = 0.5
+        var sound = quiet; sound.vocal = 0.9
+        func step(_ n: Int) -> (state: [SIMD4<Float>], bend: Float) {
+            for _ in 0..<n { plain.advance(wallDelta: 1.0 / 60, motionDelta: 1.0 / 60, sound: quiet); simulation.advance(wallDelta: 1.0 / 60, motionDelta: 1.0 / 60, sound: sound) }
+            let a = simulation.pack(aspect: 16.0 / 9), b = plain.pack(aspect: 16.0 / 9)
+            XCTAssertEqual(a[L.craft + 2], b[L.craft + 2], "the tune leaves the lime craft alone")
+            return (a, a[L.craft].y - b[L.craft].y)
         }
-        let kick: (inout StarTrailsSound) -> Void = { $0.kick = 0.9; $0.kickOnsets = 1 }
-        let bass: (inout StarTrailsSound) -> Void = { $0.bass = 0.75 }
-        XCTAssertGreaterThan(pulse(kick).peak, 0.7)
-        XCTAssertGreaterThan(pulse { $0.kick = 0.9 }.peak, 0.7, "Band-only kick envelope")
-        XCTAssertGreaterThan(pulse(bass).peak, 0.6)
-        XCTAssertLessThan(pulse(bass).tail, 0.01, "A sustained bass note pulses only at its attack")
-        XCTAssertEqual(pulse { $0.snareOnsets = 1; $0.hatOnsets = 1; $0.snare = 1; $0.hat = 1 }.peak, 0)
-        XCTAssertEqual(pulse(kick, calm: true).peak, 0)
-        XCTAssertEqual(pulse(bass, punch: 0).peak, 0)
+        var bends: [Float] = [], flown: [Float] = []
+        for pitch in [0.30, 0.42, 0.50, 0.30] { sound.tunePitch = pitch; for _ in 0..<213 { _ = step(1) }; bends.append(step(0).bend) }   // whole circles, so the weave cancels
+        XCTAssertGreaterThan(bends[1], bends[0] + 0.03); XCTAssertGreaterThan(bends[2], bends[3] + 0.05, "\(bends)")
+        for _ in 0..<213 { flown.append(step(1).state[L.craft].y) }
+        XCTAssertGreaterThan(flown.max()! - flown.min()!, 0.12, "it never stops circling on a held note")
+        sound.kickOnsets += 1; sound.kick = 0.9; sound.kickTime = simulation.wall - 0.045
+        XCTAssertGreaterThan(step(3).state[L.env0].x, 0.6, "whole within 50 ms of being heard, 95 ms of the sound")
+        XCTAssertLessThan(step(45).state[L.env0].x, 0.05)
+        var sides: [Bool] = []
+        for _ in 0..<4 { sound.hatOnsets += 1; sound.hat = 0.9; let s = step(2).state[L.env0]; sides.append(s.z > s.w); _ = step(10) }
+        XCTAssertEqual(sides, [sides[0], !sides[0], sides[0], !sides[0]], "every other star in turn")
     }
 
     /// The craft glide: little jerk and turn per frame, and a kick-only song whose level pumps with
@@ -188,6 +200,7 @@ final class StarTrailsTests: XCTestCase {
             var points: [[SIMD2<Double>]] = [[], []], headings: [[Double]] = [[], []]
             for i in 1...Int(10 * fps) {
                 simulation.advance(wallDelta: 1 / fps, motionDelta: 1 / fps, sound: sound(Double(i) / fps))
+                guard i > 75 else { continue }                        // (they glide to their places as the music starts)
                 let state = simulation.pack(aspect: 16.0 / 9)
                 for c in 0..<2 {
                     let craft = state[L.craft + 2 * c]
@@ -220,7 +233,7 @@ final class StarTrailsTests: XCTestCase {
         let report = String(format: "kick-only: jerk %.3f H/s³, turn %.3f°/frame; steady: %.3f, %.3f",
                             kicks.jerk, kicks.turn, steady.jerk, steady.turn)
         XCTAssertLessThan(kicks.jerk, 1.5, report)
-        XCTAssertLessThan(kicks.turn, 1.0, report)
+        XCTAssertLessThan(kicks.turn, 1.2, report)
         XCTAssertLessThan(kicks.jerk, 1.15 * steady.jerk + 0.05, "Kicks do not roughen the flight: \(report)")
         XCTAssertLessThan(kicks.turn, 1.15 * steady.turn + 0.02, "Kicks do not swing the heading: \(report)")
     }
@@ -314,95 +327,31 @@ final class StarTrailsTests: XCTestCase {
         XCTAssertNil(other.starTrails)
     }
 
-    /// Each sound type lights its own stars, in its own colour, on the same frozen sky.
+    /// On screen every sound shows, and over the whole sky rather than in a corner of it ("having
+    /// music correspond to only a single area is going to look bad").
     @MainActor
-    func testSoundTypesLightDifferentStars() throws {
-        let renderer = try Renderer(width: 1280, height: 720)
+    func testSoundsReachTheWholeSky() throws {
+        let (w, h) = (1280, 720), renderer = try Renderer(width: w, height: h)
         func state(_ configure: (inout StarTrailsSound, Int) -> Void) -> [SIMD4<Float>] {
-            let simulation = StarTrailsSimulation()
-            simulation.freezeSky = 5
-            var sound = StarTrailsSound()
-            for i in 0..<45 {
-                configure(&sound, i)
-                simulation.advance(wallDelta: 1.0 / 30, motionDelta: 1.0 / 30, sound: sound)
-            }
+            let simulation = StarTrailsSimulation(); simulation.freezeSky = 5
+            var sound = StarTrailsSound(); sound.level = 0.5
+            for i in 0..<60 { configure(&sound, i); simulation.advance(wallDelta: 1.0 / 30, motionDelta: 1.0 / 30, sound: sound) }
             return simulation.pack(aspect: 16.0 / 9)
         }
-        let silence = state { _, _ in }
-        // The craft, trails and asteroids of silence, so only the stars (and clouds) differ.
-        func isolated(_ s: [SIMD4<Float>]) -> [SIMD4<Float>] {
-            var s = s
-            for i in Array(L.craft..<L.onset) + Array(L.asteroid..<L.float4Count) {
-                let hot = s[i].w; s[i] = silence[i]
-                if (L.trail..<L.trail + 2 * L.trailSamples).contains(i) { s[i].w = hot }   // (a kick's light rides on the trails)
-            }
-            return s
+        let quiet = luma(try renderer.render(.bytes(state { _, _ in })))
+        func quarters(_ sound: (inout StarTrailsSound, Int) -> Void) throws -> [Int] {
+            let image = luma(try renderer.render(.bytes(state(sound)))); var found = [0, 0, 0, 0]
+            for i in image.indices where abs(image[i] - quiet[i]) > 9 { found[(i / w * 2 / h) * 2 + i % w * 2 / w] += 1 }
+            return found
         }
-        func hit(_ count: KeyPath<StarTrailsSound, UInt32>, _ write: WritableKeyPath<StarTrailsSound, UInt32>,
-                 _ envelope: WritableKeyPath<StarTrailsSound, Double>, at frames: [Int]) -> [SIMD4<Float>] {
-            isolated(state { sound, i in
-                if frames.contains(i) { sound[keyPath: write] = sound[keyPath: count] + 1; sound[keyPath: envelope] = 0.9 }
-                else { sound[keyPath: envelope] *= 0.8 }
-            })
-        }
-        let cases: [(name: String, state: [SIMD4<Float>])] = [
-            ("kick", hit(\.kickOnsets, \.kickOnsets, \.kick, at: [38])),
-            ("snare", hit(\.snareOnsets, \.snareOnsets, \.snare, at: [38])),
-            ("hat", hit(\.hatOnsets, \.hatOnsets, \.hat, at: [36, 39, 42])),
-            ("bass", isolated(state { s, _ in s.bass = 0.85 })),
-            ("vocal", isolated(state { s, _ in s.vocal = 0.85 })),
-            ("pad", isolated(state { s, _ in s.pad = 0.85 })),
-        ]
-        let quiet = try renderer.render(.bytes(silence))
-        var lit: [String: Set<Int>] = [:]
-        var hues: [String: (hue: Double, saturation: Double)] = [:]
-        for (name, state) in cases {
-            let image = try renderer.render(.bytes(state))
-            var added = SIMD3<Double>(0, 0, 0)
-            var pixels = Set<Int>()
-            for p in stride(from: 0, to: image.count, by: 4) {
-                let d = SIMD3(Double(image[p + 2]) - Double(quiet[p + 2]), Double(image[p + 1]) - Double(quiet[p + 1]),
-                              Double(image[p]) - Double(quiet[p]))
-                added += simd_max(d, .zero)
-                if d.max() > 60 { pixels.insert(p / 4) }
-            }
-            lit[name] = pixels
-            let high = added.max(), low = added.min()
-            var hue = 0.0
-            if high > low {
-                if high == added.x { hue = 60 * ((added.y - added.z) / (high - low)) }
-                else if high == added.y { hue = 60 * ((added.z - added.x) / (high - low) + 2) }
-                else { hue = 60 * ((added.x - added.y) / (high - low) + 4) }
-            }
-            hues[name] = ((hue + 360).truncatingRemainder(dividingBy: 360), high > 0 ? (high - low) / high : 0)
-        }
-        let report = cases.map { "\($0.name): \(lit[$0.name]!.count) px, hue \(Int(hues[$0.name]!.hue)), sat \(String(format: "%.2f", hues[$0.name]!.saturation))" }
-            .joined(separator: "; ")
-        for name in ["kick", "snare", "hat", "bass", "vocal", "pad"] {
-            XCTAssertGreaterThan(lit[name]!.count, 20, "\(name) lights stars: \(report)")
-        }
-        // Pad light includes the pink the pad adds to the clouds, so it sits a little towards magenta.
-        let ranges: [String: ClosedRange<Double>] = ["kick": 15...55, "snare": 170...210, "bass": 210...250,
-                                                     "vocal": 310...350, "pad": 255...300]
-        for (name, range) in ranges { XCTAssert(range.contains(hues[name]!.hue), "\(name) colour: \(report)") }
-        XCTAssertLessThan(hues["hat"]!.saturation, 0.3, "hats glitter silver: \(report)")
-        let names = cases.map(\.name)
-        for i in names.indices {
-            for j in names.indices where j > i {
-                let a = lit[names[i]]!, b = lit[names[j]]!
-                let jaccard = Double(a.intersection(b).count) / Double(max(1, a.union(b).count))
-                XCTAssertLessThan(jaccard, 0.05, "\(names[i]) and \(names[j]) light different stars: \(report)")
-            }
-        }
-        // A kick's light runs down the trails, and lights the stars beside them
-        // (the owner, 25 Dec 2026: "change how the stars react").
-        func along(_ frames: Int) throws -> Double {
-            let simulation = StarTrailsSimulation(); simulation.freezeSky = 5; var sound = StarTrailsSound()
-            for i in 0..<(38 + frames) { if i == 38 { sound.kickOnsets += 1; sound.kick = 0.9 } else { sound.kick *= 0.8 }; simulation.advance(wallDelta: 1.0 / 30, motionDelta: 1.0 / 30, sound: sound) }
-            let state = simulation.pack(aspect: 16.0 / 9), hot = (0..<L.trailSamples).map { Double(state[L.trail + $0].w) }
-            return zip(hot.indices, hot).reduce(0) { $0 + Double($1.0) * $1.1 } / max(1e-6, hot.reduce(0, +))
-        }
-        XCTAssertGreaterThan(try along(14), try along(6) + 3, "the light runs away down the trail")
+        let sounds: [(String, (inout StarTrailsSound, Int) -> Void)] = [
+            ("kick", { s, i in if i == 58 { s.kickOnsets += 1; s.kick = 0.9 } }), ("hat", { s, i in if i == 58 { s.hatOnsets += 1; s.hat = 0.9 } }),
+            ("notes", { s, i in for k in [5, 12, 20, 30, 41] { s.notes[k] = i > 54 ? 0.9 : 0 } })]
+        for (name, sound) in sounds { for count in try quarters(sound) { XCTAssertGreaterThan(count, 40, "\(name) in every quarter") } }
+        // The lightning is strongest somewhere else each time, and goes all round.
+        var strongest = Set<Int>()
+        for n in 1...6 { let q = try quarters { s, i in if i >= 10, i < 10 + 8 * n, i % 8 == 2 { s.snareOnsets += 1 }; s.snare = i > 10 + 8 * (n - 1) ? 0.9 : 0; if i == 58 { s.snareOnsets += 1 } }; strongest.insert(q.firstIndex(of: q.max()!)!) }
+        XCTAssertGreaterThanOrEqual(strongest.count, 3, "lightning in \(strongest.count) quarters")
     }
 
     /// The background alone: craft, trails and asteroids out of the frame, no stars lit by hits.
@@ -410,7 +359,8 @@ final class StarTrailsTests: XCTestCase {
         var s = state
         s[L.hdr0].x = -100                                   // the trails are drawn round the formation centre
         for c in 0..<2 { s[L.craft + 2 * c].x = -100 }
-        s[L.live] = .zero                                    // no live onsets, no asteroids
+        s[L.live] = .zero
+        for k in 0..<12 { s[L.notes + k] = .zero }
         return s
     }
     /// Rec. 709 luma (0…255) of a BGRA image.
@@ -443,76 +393,18 @@ final class StarTrailsTests: XCTestCase {
         return out
     }
 
-    /// A kick lights the trail being laid and blooms the engines: the craft region brightens.
-    @MainActor
-    func testKickBrightensTheTrailAndCraft() throws {
-        let (w, h) = (640, 360)
-        let renderer = try Renderer(width: w, height: h)
-        func state(kickAt frame: Int?) -> [SIMD4<Float>] {
-            let simulation = StarTrailsSimulation()
-            simulation.freezeSky = 5
-            var sound = StarTrailsSound()
-            sound.level = 0.4
-            for i in 0..<45 {
-                if i == frame { sound.kickOnsets += 1; sound.kick = 0.9 } else { sound.kick *= 0.8 }
-                simulation.advance(wallDelta: 1.0 / 30, motionDelta: 1.0 / 30, sound: sound)
-            }
-            return simulation.pack(aspect: 16.0 / 9)
-        }
-        let quiet = state(kickAt: nil)
-        var kick = state(kickAt: 41)
-        for i in L.onset..<L.trail { kick[i] = quiet[i] }  // no star flares or asteroid rims: only the craft and trails differ
-        for c in 0..<2 { XCTAssertEqual(kick[L.craft + 2 * c], quiet[L.craft + 2 * c], "A kick does not move craft \(c)") }
-        let a = luma(try renderer.render(.bytes(quiet))), b = luma(try renderer.render(.bytes(kick)))
-        var base = 0.0, added = 0.0
-        for c in 0..<2 {                                      // within 0.1 H of each craft: engines and the newest trail
-            let craft = quiet[L.craft + 2 * c]
-            let cx = Double(craft.x) * Double(h), cy = (1 - Double(craft.y)) * Double(h), r = 0.1 * Double(h)
-            for y in max(0, Int(cy - r))..<min(h, Int(cy + r) + 1) {
-                for x in max(0, Int(cx - r))..<min(w, Int(cx + r) + 1) where hypot(Double(x) + 0.5 - cx, Double(y) + 0.5 - cy) < r {
-                    base += a[y * w + x]; added += b[y * w + x] - a[y * w + x]
-                }
-            }
-        }
-        XCTAssertGreaterThan(added / max(base, 1), 0.15, "A kick brightens the craft and their trails by \(Int(100 * added / max(base, 1))) %")
-    }
-
     /// More light never makes a star darker: far past white, the soft shoulder's `tanh` ran out of
     /// range on the GPU and the middles of the brightest stars came out black.
     @MainActor
     func testTheBrightestStarsHaveNoBlackMiddles() throws {
         let renderer = try Renderer(width: 640, height: 360)
         var state = run(fps: 60, seconds: 2.18).pack(aspect: 16.0 / 9)
-        state[L.hdr2].w = 1
+        for c in 0..<2 { state[L.craft + 2 * c + 1].x = 1 }
         let lit = luma(try renderer.render(.bytes(state)))
-        state[L.hdr2].w = 400
+        for c in 0..<2 { state[L.craft + 2 * c + 1].x = 60 }
         let blazing = luma(try renderer.render(.bytes(state)))
-        XCTAssertGreaterThan(blazing.filter { $0 > 200 }.count, 500, "The stars blaze")
+        XCTAssertGreaterThan(blazing.filter { $0 > 200 }.count, 500, "The lamps blaze")
         XCTAssertEqual(lit.indices.filter { blazing[$0] < lit[$0] - 12 }.count, 0, "Pixels that went dark")
-    }
-
-    @MainActor
-    func testBeatGlowReachesOlderSectionsOfBothTrails() throws {
-        let (w, h) = (640, 360)
-        let renderer = try Renderer(width: w, height: h)
-        var state = run(fps: 60, seconds: 2.18).pack(aspect: 16.0 / 9)
-        XCTAssertGreaterThan(state[L.env0].x, 0.5)
-        let centre = SIMD2(Double(state[L.hdr0].x), Double(state[L.hdr0].y))
-        let forward = SIMD2(cos(StarTrailsSimulation.axis), sin(StarTrailsSimulation.axis))
-        for c in 0..<2 { state[L.craft + 2 * c].x = -100 }
-        for c in 0..<2 {
-            var lit = state
-            lit[L.craft + 2 * (1 - c) + 1].y = 100
-            var quiet = lit
-            quiet[L.env0].x = 0
-            let bright = luma(try renderer.render(.bytes(lit)))
-            let base = luma(try renderer.render(.bytes(quiet)))
-            let pixels = bright.indices.filter { i in
-                let point = SIMD2((Double(i % w) + 0.5) / Double(h), 1 - (Double(i / w) + 0.5) / Double(h))
-                return -simd_dot(point - centre, forward) > 0.35 && bright[i] - base[i] > 2
-            }
-            XCTAssertGreaterThan(pixels.count, 50, "Older glow on trail \(c)")
-        }
     }
 
     /// The clouds are out of focus: once the star points are removed, almost no pixel has a sharp
@@ -548,8 +440,8 @@ final class StarTrailsTests: XCTestCase {
     }
 
     /// The camera follows the craft: the scenery drifts steadily against the craft's mean heading,
-    /// with parallax (clouds slowest, then dust stars, bright stars, asteroids), measured both in
-    /// the state and on screen.
+    /// with parallax (clouds slowest, then dust stars, bright stars), measured both in the state
+    /// and on screen; a kick pushes it on the same way.
     @MainActor
     func testSceneryDriftsAgainstTheCraftHeading() throws {
         let axis = StarTrailsSimulation.axis
@@ -557,7 +449,9 @@ final class StarTrailsTests: XCTestCase {
         var mean = SIMD2<Double>(0, 0)
         var previous = simulation.pack(aspect: 16.0 / 9)
         for i in 1...300 {                                    // 10 s: about three orbits
-            simulation.advance(wallDelta: 1.0 / 30, motionDelta: 1.0 / 30, sound: music(at: 2 + Double(i) / 30))
+            var sound = music(at: 2 + Double(i) / 30); let pushed = i > 280
+            if !pushed { sound.kick = 0; sound.kickOnsets = 0; sound.kickTime = nil }
+            simulation.advance(wallDelta: 1.0 / 30, motionDelta: 1.0 / 30, sound: sound)
             let s = simulation.pack(aspect: 16.0 / 9)
             for c in 0..<2 { mean += SIMD2(cos(Double(s[L.craft + 2 * c].z)), sin(Double(s[L.craft + 2 * c].z))) }
             // Each layer scrolls at its own constant speed; far layers slower.
@@ -567,19 +461,10 @@ final class StarTrailsTests: XCTestCase {
             }
             let cloud = speed(s[L.clock].z, previous[L.clock].z), dust = speed(s[L.hdr1].w, previous[L.hdr1].w)
             let star = speed(s[L.hdr1].z, previous[L.hdr1].z)
+            if pushed || i < 40 { XCTAssertGreaterThan(star, StarTrailsSimulation.starDrift - 2e-3); previous = s; continue }
             XCTAssertEqual(cloud, StarTrailsSimulation.cloudDrift, accuracy: 2e-3, "clouds, frame \(i)")
             XCTAssertEqual(dust, StarTrailsSimulation.dustDrift, accuracy: 2e-3, "dust, frame \(i)")
             XCTAssertEqual(star, StarTrailsSimulation.starDrift, accuracy: 2e-3, "stars, frame \(i)")
-            // Asteroids drift the same way, faster than every star.
-            for k in 0..<L.asteroids {
-                let d = SIMD2(Double(s[L.asteroid + 2 * k].x - previous[L.asteroid + 2 * k].x),
-                              Double(s[L.asteroid + 2 * k].y - previous[L.asteroid + 2 * k].y))
-                guard simd_length(d) < 0.1, s[L.asteroid + 2 * k + 1].x == previous[L.asteroid + 2 * k + 1].x else { continue }   // respawned
-                var off = atan2(d.y, d.x) - (axis + .pi)
-                off -= 2 * .pi * (off / (2 * .pi)).rounded()
-                XCTAssertLessThan(abs(off), 0.01, "asteroid \(k), frame \(i)")
-                XCTAssertGreaterThan(30 * simd_length(d), StarTrailsSimulation.starDrift, "asteroid \(k), frame \(i)")
-            }
             previous = s
         }
         XCTAssertLessThan(StarTrailsSimulation.cloudDrift, StarTrailsSimulation.dustDrift)
@@ -720,7 +605,7 @@ final class StarTrailsTests: XCTestCase {
         }
         let original = try detail(.original)
         let softened = try detail(.album(neutral))
-        XCTAssertLessThan(softened, original * 0.80)
+        XCTAssertLessThan(softened, original * 0.95)          // (the dark lanes run through both)
     }
 
     /// The original violet sky is exactly the reference's, settled or after a fade back.

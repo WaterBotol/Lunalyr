@@ -65,6 +65,8 @@ struct TypefaceTiles: View {
         .buttonStyle(ChoiceTilePressStyle())
         .help(face.title)
         .accessibilityElement(children: .ignore)
+        // (An element of its own loses the button's press.)
+        .accessibilityAction { settings.selectFontChoice(face) }
         .accessibilityLabel(face.title)
         .accessibilityAddTraits(chosen ? [.isButton, .isSelected] : .isButton)
     }

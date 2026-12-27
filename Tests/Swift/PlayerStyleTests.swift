@@ -15,13 +15,13 @@ final class PlayerStyleTests: XCTestCase {
         return NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
     }
 
-    func testTheChoiceIsKeptAndStartsAutomatic() throws {
+    func testTheChoiceIsKeptAndStartsFramed() throws {
         let name = "LunalyrTests.\(UUID().uuidString)", defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         let options = DesktopOptions(defaults: defaults)
-        XCTAssertNil(options.playerStyle)
-        options.playerStyle = .framed
-        XCTAssertEqual(DesktopOptions(defaults: defaults).playerStyle, .framed)
+        XCTAssertEqual(options.playerStyle, .framed)
+        options.playerStyle = .book
+        XCTAssertEqual(DesktopOptions(defaults: defaults).playerStyle, .book)
         options.playerStyle = nil
         XCTAssertNil(DesktopOptions(defaults: defaults).playerStyle)
         defaults.set("something else", forKey: DesktopOptions.Keys.playerStyle)

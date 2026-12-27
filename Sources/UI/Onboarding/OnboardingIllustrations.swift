@@ -1,12 +1,11 @@
 import AppKit
 import SwiftUI
 
-// MARK: - Onboarding's illustrations
+// MARK: - Sample pictures
 //
 // Drawn in SwiftUI from a few gradients and the sample song the rest of the
-// GUI uses, so they need no wallpaper running yet, look the same in light and
-// dark mode (they are pictures of a desktop) and are hidden from VoiceOver:
-// the step's words say what they show.
+// GUI uses, for pictures of a desktop where no wallpaper runs. The same in
+// light and dark mode, and hidden from VoiceOver.
 
 /// A desktop in an album's colours: warm glows over a deep night gradient,
 /// dark enough for white lyrics.

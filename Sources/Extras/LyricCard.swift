@@ -48,9 +48,9 @@ enum CardFormat: String, CaseIterable, Identifiable {
     var title: String { rawValue.uppercased() }
     var detail: String {
         switch self {
-        case .mp4: return "Smooth video, full colour"
+        case .mp4: return "Smooth video"
         case .gif: return "Loops everywhere"
-        case .png: return "Crisp still image"
+        case .png: return "Still picture"
         }
     }
 }
@@ -495,7 +495,7 @@ enum LyricCard {
                     }
                     let frame = LyricCardFrame(size: content.size, animation: animation, backdrop: backdrop, stage: stage,
                                                time: time, ink: ink, reduceMotion: content.reduceMotion, textScale: content.textScale,
-                                               translation: clip.page.translation, reading: clip.page.reading, cover: content.artwork)
+                                               translation: clip.page.translation, reading: clip.page.reading)
                     let renderer = ImageRenderer(content: frame)
                     renderer.scale = gifScale
                     guard let image = renderer.cgImage else { return false }
@@ -596,8 +596,6 @@ private struct LyricCardFrame: View {
     var translation: String?
     /// A whole-line reading, over the translation in that band.
     var reading: String?
-    /// The song's cover, for Portal's window.
-    var cover: NSImage?
 
     var body: some View {
         let typeSize = LyricCard.Page.translationSize(animation.cardTypeSize)
@@ -617,14 +615,14 @@ private struct LyricCardFrame: View {
                             if let reading {
                                 Text(reading)
                                     .font(Settings.shared.lyricFont(size: typeSize * 1.1, hero: false, mood: animation.mood))
-                                    .foregroundStyle(ink.base.reading)
+                                    .foregroundStyle(ink.base.aside)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.5)
                             }
                             if let translation {
                                 Text(translation)
                                     .font(Settings.shared.lyricFont(size: typeSize, hero: false, mood: animation.mood))
-                                    .foregroundStyle(ink.base.reading)
+                                    .foregroundStyle(ink.base.aside)
                                     .multilineTextAlignment(.center)
                                     .lineLimit(2)
                                     .minimumScaleFactor(0.7)
@@ -640,6 +638,8 @@ private struct LyricCardFrame: View {
                 .position(x: stage.midX, y: stage.midY)
             }
             .environment(\.colorScheme, .dark)
+            // (The card has a background of its own.)
+            .environment(\.lyricGround, .none)
             .environment(\.lyricReduceMotion, reduceMotion)
             .environment(\.lyricInk, ink)
     }
@@ -656,7 +656,7 @@ private struct LyricCardFrame: View {
             if line.wordTimed {
                 LyricLineView(words: animation.words, time: time, stageSize: stage,
                     baseSize: rolls ? min(base, stage.height / rollingHeight) : base, mood: animation.mood,
-                    composition: style, seed: animation.seed, presence: pose.progress, readings: animation.readings,
+                    composition: style, seed: animation.seed, readings: animation.readings,
                     lineEnd: animation.end, glue: animation.glue,
                     rollingHeightInTypeSizes: rollingHeight, ordinals: animation.rolling?.ordinals ?? [:], parts: animation.rolling?.parts ?? [:],
                     accents: animation.accents)
@@ -861,7 +861,7 @@ struct LyricCardView: View {
             if let reading = shown.reading {
                 Text(reading)
                     .font(Settings.shared.lyricFont(size: LyricCard.Page.translationSize(point) * 1.1, hero: false, mood: .neutral))
-                    .foregroundStyle(ink.base.reading)
+                    .foregroundStyle(ink.base.aside)
                     .multilineTextAlignment(rightToLeft ? .trailing : .leading)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -869,7 +869,7 @@ struct LyricCardView: View {
             if let translation = shown.translation {
                 Text(translation)
                     .font(Settings.shared.lyricFont(size: LyricCard.Page.translationSize(point), hero: false, mood: .neutral))
-                    .foregroundStyle(ink.base.reading)
+                    .foregroundStyle(ink.base.aside)
                     .multilineTextAlignment(rightToLeft ? .trailing : .leading)
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)

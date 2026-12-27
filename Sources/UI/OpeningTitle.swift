@@ -64,6 +64,13 @@ enum OpeningTitle {
             func colour(_ hex: String) -> Color { LyricColourOptions.oklab(hex: hex).map { Perceptual.color($0) } ?? .white }
             return Colours(title: colour(title), artist: colour(artist), album: colour(album))
         }
+
+        /// White turned to ink, `amount` of the way, for a layout's own light paper.
+        static func inked(_ amount: Double) -> Colours {
+            guard amount > 0 else { return .white }
+            let ink = Perceptual.color(OKLab(l: 1 - 0.8 * min(1, amount), a: 0, b: 0))
+            return Colours(title: ink, artist: ink, album: ink)
+        }
     }
 
     /// The cover to draw: the wallpaper's own artwork for the song, when the
@@ -144,20 +151,24 @@ enum OpeningTitle {
     /// The card's box on a desktop of `size` (origin top left): as wide as
     /// a title may run, and as tall as a full card with a cover, at its
     /// scale; its lower-left corner where the user put it, kept on screen.
-    static func box(in size: CGSize, baseSize: CGFloat, placement: Placement) -> CGRect {
+    static func box(in size: CGSize, baseSize: CGFloat, placement: Placement, look: TitleCardStyle = .classic) -> CGRect {
         let scale = CGFloat(min(Placement.scales.upperBound, max(Placement.scales.lowerBound, placement.scale)))
-        let width = min(size.width * 0.46 * scale, max(1, size.width - 2 * edgeMargin))
-        let height = min(baseSize * scale * 2.3, max(1, size.height - edgeMargin - topMargin))
-        let leading = placement.corner.map { $0.x * size.width } ?? max(40, size.width * 0.058)
+        let whole = look.extent(in: size, unit: baseSize * scale, scale: scale)
+        let width = min(whole.width, max(1, size.width - 2 * edgeMargin))
+        let height = min(whole.height, max(1, size.height - edgeMargin - topMargin))
+        let leading = placement.corner.map { $0.x * size.width + (look.centred ? middle(size, width) : 0) } ?? (look.centred ? (size.width - width) / 2 : max(40, size.width * 0.058))
         let bottom = placement.corner.map { $0.y * size.height } ?? max(96, size.height * 0.13)
         let x = min(max(edgeMargin, leading), max(edgeMargin, size.width - width - edgeMargin))
         let lift = min(max(edgeMargin, bottom), max(edgeMargin, size.height - height - topMargin))
         return CGRect(x: x, y: size.height - lift - height, width: width, height: height)
     }
 
+    /// How much further right than others a card that stands across the middle is: in the middle, where they are at their usual place.
+    private static func middle(_ size: CGSize, _ width: CGFloat) -> CGFloat { (size.width - width) / 2 - (Placement.standard.corner?.x ?? 0) * size.width }
+
     /// The placement that puts the card's box at `box` on a desktop of `size`.
-    static func placement(for box: CGRect, in size: CGSize, scale: Double) -> Placement {
-        Placement(corner: CGPoint(x: box.minX / max(1, size.width), y: (size.height - box.maxY) / max(1, size.height)),
+    static func placement(for box: CGRect, in size: CGSize, scale: Double, look: TitleCardStyle = .classic) -> Placement {
+        Placement(corner: CGPoint(x: (box.minX - (look.centred ? middle(size, box.width) : 0)) / max(1, size.width), y: (size.height - box.maxY) / max(1, size.height)),
                   scale: min(Placement.scales.upperBound, max(Placement.scales.lowerBound, scale)))
     }
 
@@ -191,9 +202,9 @@ enum OpeningTitle {
     /// `stageFootInset` for the card where `placement` puts it, at the
     /// lyric's `baseSize`, with translations running `span` of the stage's width.
     static func stageFootInset(layer: CGSize, stage: CGSize, baseSize: CGFloat, placement: Placement,
-                               span: CGFloat) -> CGFloat {
+                               span: CGFloat, look: TitleCardStyle = .classic) -> CGFloat {
         let scale = CGFloat(min(Placement.scales.upperBound, max(Placement.scales.lowerBound, placement.scale)))
-        return stageFootInset(card: box(in: layer, baseSize: baseSize, placement: placement), layer: layer, stage: stage,
+        return stageFootInset(card: box(in: layer, baseSize: baseSize, placement: placement, look: look), layer: layer, stage: stage,
                               span: stage.width * span, gap: baseSize * scale * glowClearance)
     }
 
@@ -217,7 +228,7 @@ enum OpeningTitle {
     }
 
     @MainActor static func wantsMotionCover(_ styles: [LyricStyle]) -> Bool {
-        styles.contains { $0.openingTitle && $0.openingTitleCover }
+        styles.contains { $0.openingTitle && $0.openingTitleCover && $0.titleCard.hasCover }
     }
 
     // Type sizes, as shares of the title's own size (before a long title is
@@ -564,7 +575,7 @@ extension OpeningTitle {
 
     /// The start of the first line that is sung (credits and breaks are not).
     static func firstSung(_ lines: [LyricsFetcher.Line]) -> Double? {
-        lines.first { !$0.isInstrumental && $0.credit != true }?.start
+        lines.first { !$0.isInstrumental && $0.credit != true && !$0.isRest }?.start
     }
 
     /// Where the card is at `time`: nil before it starts and once it has gone.
@@ -587,7 +598,22 @@ extension OpeningTitle {
         /// The card's strength before its exit.
         /// A kept card rests at the user's Title strength; one staying for
         /// want of lyrics at `restOpacity`.
-        var opacity: Double { 1 - (1 - (kept ? OpeningTitle.keptStrength() : OpeningTitle.restOpacity)) * rest }
+        var opacity: Double { 1 - (1 - (kept ? strength ?? OpeningTitle.keptStrength() : OpeningTitle.restOpacity)) * rest }
+        /// The Title strength it was worked out with; nil reads the choice.
+        var strength: Double? = nil
+
+        /// This phase as the card is drawn from it: one that has come to rest
+        /// is the same on every frame, so the card (`OpeningTitleCard`, equal
+        /// to the last one) is passed by instead of being measured and laid
+        /// out again sixty times a second for the whole song.
+        var drawn: Phase {
+            var phase = self
+            phase.strength = kept ? OpeningTitle.keptStrength() : nil
+            // Entered: all of it is in (`Reveal`), and only the wait for a
+            // cover still counts its age (`reservesCover`).
+            if !moving { phase.age = age < OpeningTitle.coverWait ? OpeningTitle.fullEntrance : OpeningTitle.coverWait }
+            return phase
+        }
     }
 
     static func phase(_ schedule: Schedule?, at time: Double) -> Phase? {
@@ -618,10 +644,11 @@ extension OpeningTitle {
     /// The stage's clock while the card is up: every frame while it moves,
     /// and never stopped while it is held, so its exit is drawn. A card that
     /// stays with no exit due is only looked at, for its ease to rest.
-    static func pace(_ level: LyricPace.Level, phase: Phase?, playing: Bool) -> LyricPace.Level {
+    /// `ticks`: it shows how far the song is. (That often, or each second would leave a timer behind: `FrameTimeline.sees`.)
+    static func pace(_ level: LyricPace.Level, phase: Phase?, playing: Bool, ticks: Bool = false) -> LyricPace.Level {
         guard let phase else { return level }
-        if phase.moving { return playing ? (level == .turning ? .turning : .active) : (level == .resting ? .waiting : level) }
-        return level == .resting ? (playing && !phase.stays ? .still : .waiting) : level
+        if phase.moving { return playing ? .active : (level == .resting ? .waiting : level) }
+        return level == .resting ? (playing && (!phase.stays || ticks) ? .still : .waiting) : level
     }
 
     // MARK: Motion
@@ -815,12 +842,16 @@ final class OpeningTitleMemory: ObservableObject {
     /// its start, or once playback is back at its start. Playback sought
     /// back before that moment joins the song there instead, so a card
     /// (a kept one above all) is not missing until the old moment returns.
-    func joined(track: Int, at time: Double) -> Double {
+    /// `standing`: the song is paused and its card is kept. It was joined so
+    /// long before that the card is there: it would come in a moment after,
+    /// which a song standing still never gets to.
+    func joined(track: Int, at time: Double, standing: Bool = false) -> Double {
         if track != self.track {
             self.track = track
             joinedAt = time
         }
         if time < joinedAt { joinedAt = time }
+        if standing, joinedAt > 0 { joinedAt = max(0, min(joinedAt, time - OpeningTitle.joinLead - OpeningTitle.fullEntrance)) }
         if time < OpeningTitle.midSong { joinedAt = 0 }
         return joinedAt
     }
@@ -906,7 +937,7 @@ extension OpeningTitle {
     static func shadesCorner(karaoke: Bool) -> Bool { !karaoke }
 }
 
-struct OpeningTitleCard: View {
+struct OpeningTitleCard: View, Equatable {
     let phase: OpeningTitle.Phase
     let title: String
     let artist: String
@@ -936,6 +967,17 @@ struct OpeningTitleCard: View {
     var window = false
     /// The soft dark corner behind the card (`shadesCorner`).
     var cornerShade = true
+    /// Which of the cards it is, on the desktop; what those that tell the time say (whole seconds); the cover's colour.
+    var look = TitleCardStyle.classic
+    var played: Double? = nil, length = 0.0
+    var tint: SIMD3<Float>? = nil
+    /// 0...1: it lies on a layout's own light paper (Register), so white
+    /// letters turn to ink and need no shade. Colours the user chose stay.
+    var paper = 0.0
+    /// Where the user put it on the desktop, and how large (Settings ›
+    /// Look, Text), as chosen when this card was made: part of what makes
+    /// it equal to the last one, so a drag in Settings still moves it.
+    var place = OpeningTitle.Placement.stored()
     @SurfaceStyle private var style
     private var settings: Settings { style.settings }
     @Environment(\.lyricReduceMotion) private var reduceMotion
@@ -943,8 +985,20 @@ struct OpeningTitleCard: View {
     @AppStorage(OpeningTitle.titleColourKey) private var titleHex = OpeningTitle.whiteHex
     @AppStorage(OpeningTitle.artistColourKey) private var artistHex = OpeningTitle.whiteHex
     @AppStorage(OpeningTitle.albumColourKey) private var albumHex = OpeningTitle.whiteHex
+    private var inked: Double { customColours ? 0 : paper }
     private var colours: OpeningTitle.Colours {
-        .resolved(custom: customColours, title: titleHex, artist: artistHex, album: albumHex)
+        inked > 0 ? .inked(inked) : .resolved(custom: customColours, title: titleHex, artist: artistHex, album: albumHex)
+    }
+
+    /// Drawn the same. (Its colours, its face and Reduce Motion are watched
+    /// by the card itself, so a change there redraws an equal one.)
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.phase == rhs.phase && lhs.title == rhs.title && lhs.artist == rhs.artist && lhs.album == rhs.album
+            && lhs.reading == rhs.reading && lhs.cover === rhs.cover && lhs.motionCover == rhs.motionCover
+            && lhs.paused == rhs.paused && lhs.coverPending == rhs.coverPending && lhs.coverFade == rhs.coverFade
+            && lhs.baseSize == rhs.baseSize && lhs.mood == rhs.mood && lhs.floating == rhs.floating
+            && lhs.window == rhs.window && lhs.cornerShade == rhs.cornerShade && lhs.paper == rhs.paper && lhs.place == rhs.place
+            && lhs.look == rhs.look && lhs.played == rhs.played && lhs.length == rhs.length && lhs.tint == rhs.tint
     }
 
     var body: some View {
@@ -953,10 +1007,7 @@ struct OpeningTitleCard: View {
             let compact = floating || phase.size == .compact
             let reveal = OpeningTitle.Reveal.at(phase.age, size: compact ? .compact : .full, reduceMotion: reduceMotion)
             let leaving = Easing.smoothstep(phase.exit)
-            // Where the user put it on the desktop, and how large
-            // (Settings › Look, Text: `OpeningTitle.Placement`).
-            let place = OpeningTitle.Placement.stored()
-            let box = OpeningTitle.box(in: size, baseSize: baseSize, placement: place)
+            let box = OpeningTitle.box(in: size, baseSize: baseSize, placement: place, look: floating || window ? .classic : look)
             let unit = floating ? baseSize * 0.95 : (compact ? baseSize * 0.8 : baseSize) * CGFloat(place.scale)
             let colours = self.colours
             if window {
@@ -980,8 +1031,16 @@ struct OpeningTitleCard: View {
                 // Resizing across the line swaps the two with a short fade.
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: fit.stacked)
             } else {
-            let block = card(unit: unit, compact: compact, reveal: reveal, colours: colours,
-                             width: floating ? size.width * 0.9 : box.width)
+            let block = Group {
+                if floating || look == .classic {
+                    card(unit: unit, compact: compact, reveal: reveal, colours: colours, width: floating ? size.width * 0.9 : box.width)
+                } else {
+                    TitleCardFace(kind: look, title: title, artist: artist, album: album, reading: reading, cover: look.hasCover ? cover : nil, motion: animatedCover,
+                                  waits: look.hasCover && cover == nil && coverPending && OpeningTitle.reservesCover(age: phase.age, kept: phase.kept), coverFade: coverFade,
+                                  played: played, length: length, tint: tint, unit: baseSize * CGFloat(place.scale) * look.grown, size: box.size, compact: compact,
+                                  reveal: reveal, colours: colours, inked: inked, mood: mood, settings: settings, still: reduceMotion)
+                }
+            }
                 .opacity((1 - leaving) * phase.opacity)
                 .blur(radius: reduceMotion ? 0 : leaving * unit * 0.06)
                 .offset(y: reduceMotion ? 0 : -leaving * unit * 0.14)
@@ -993,15 +1052,15 @@ struct OpeningTitleCard: View {
                     // darkens softly towards the corner the card is in, like
                     // a film's grade, rather than a patch behind the words.
                     // Not in Karaoke (`shadesCorner`).
-                    let shade = Color.black.opacity(cornerShade ? 1 : 0)
+                    let shade = Color.black.opacity(!cornerShade || look == .player ? 0 : look == .classic ? 1 : 0.8)
                     EllipticalGradient(stops: [.init(color: shade.opacity(0.4), location: 0),
                                                .init(color: shade.opacity(0.28), location: 0.3),
                                                .init(color: shade.opacity(0.1), location: 0.65),
                                                .init(color: shade.opacity(0), location: 1)],
-                                       center: UnitPoint(x: (box.minX + box.width * 0.3) / max(1, size.width),
+                                       center: UnitPoint(x: (box.minX + box.width * (look.centred && !floating ? 0.5 : 0.3)) / max(1, size.width),
                                                          y: (box.maxY - box.height * 0.4) / max(1, size.height)),
                                        startRadiusFraction: 0, endRadiusFraction: 0.5)
-                        .opacity(max(reveal.title, reveal.rule) * (1 - leaving) * phase.opacity)
+                        .opacity(max(reveal.title, reveal.rule) * (1 - leaving) * phase.opacity * (1 - inked))
                     block
                         .padding(.leading, box.minX)
                         .padding(.bottom, size.height - box.maxY)
@@ -1065,7 +1124,7 @@ struct OpeningTitleCard: View {
             .minimumScaleFactor(0.6)
             .cardLine(artistMetrics, size: artistSize)
             .opacity(reveal.artist)
-            .modifier(OpeningTitleTypeShadow(glow: colours.artist, unit: unit))
+            .modifier(OpeningTitleTypeShadow(glow: colours.artist, unit: unit, strength: 1 - inked))
         let albumText = compact ? nil : album.map { album in
             Text(album)
                 .font(settings.uiFont(size: albumSize, mood: mood))
@@ -1074,11 +1133,11 @@ struct OpeningTitleCard: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .cardLine(albumMetrics, size: albumSize)
-                .modifier(OpeningTitleTypeShadow(glow: colours.album, unit: unit))
+                .modifier(OpeningTitleTypeShadow(glow: colours.album, unit: unit, strength: 1 - inked))
                 .padding(.top, step.line)
                 .opacity(reveal.album)
         }
-        let titleGlow = OpeningTitleTypeShadow(glow: colours.title, unit: unit)
+        let titleGlow = OpeningTitleTypeShadow(glow: colours.title, unit: unit, strength: 1 - inked)
         if slot {
             // A cover of one size for every title (`coverShare`): the
             // title and its reading from the cover's top, stepping down a
@@ -1091,10 +1150,16 @@ struct OpeningTitleCard: View {
                              spacing: side * OpeningTitle.blockGap, maximum: width) {
                 ZStack {
                     if let cover {
+                        // (Its light is a picture of its own, behind it: a
+                        // moving cover cannot be drawn into one.)
                         TitleCover(still: cover, motion: animatedCover)
                             .clipShape(RoundedRectangle(cornerRadius: nominal * 0.1, style: .continuous))
-                            .shadow(color: .black.opacity(0.45), radius: nominal * 0.12, y: nominal * 0.04)
-                            .shadow(color: colours.title.opacity(0.55), radius: nominal * 0.32)
+                            .background {
+                                RoundedRectangle(cornerRadius: nominal * 0.1, style: .continuous).fill(.black)
+                                    .modifier(OnePicture(lights: [
+                                        .init(colour: colours.title.opacity(0.55 * (1 - inked)), radius: nominal * 0.32),
+                                        .init(colour: .black.opacity(0.45), radius: nominal * 0.12, down: nominal * 0.04)], hollow: true))
+                            }
                             .scaleEffect(reduceMotion ? 1 : 0.9 + 0.1 * reveal.cover, anchor: .bottomLeading)
                             .opacity(reveal.cover * coverFade)
                     }
@@ -1331,20 +1396,61 @@ struct OpeningTitleTypeShadow: ViewModifier {
     let glow: Color
     let unit: CGFloat
     var row = false
+    /// None of it on paper.
+    var strength = 1.0
+
+    /// The furthest light first: a tight shadow over them that keeps the
+    /// letters' edges.
+    private var lights: [OnePicture.Light] {
+        row ? [.init(colour: glow.opacity(0.45), radius: unit * 0.3),
+               .init(colour: .black.opacity(0.5), radius: unit * 0.1, down: unit * 0.015)]
+            : [.init(colour: glow.opacity(0.45 * strength), radius: unit * 0.6),
+               .init(colour: glow.opacity(0.7 * strength), radius: unit * 0.18),
+               .init(colour: .black.opacity(0.45 * strength), radius: unit * 0.12, down: unit * 0.015)]
+    }
 
     func body(content: Content) -> some View {
-        if row {
-            content
-                .compositingGroup()
-                .shadow(color: .black.opacity(0.5), radius: unit * 0.1, y: unit * 0.015)
-                .shadow(color: glow.opacity(0.45), radius: unit * 0.3)
-        } else {
-            content
-                .compositingGroup()
-                .shadow(color: .black.opacity(0.45), radius: unit * 0.12, y: unit * 0.015)
-                .shadow(color: glow.opacity(0.7), radius: unit * 0.18)
-                .shadow(color: glow.opacity(0.45), radius: unit * 0.6)
-        }
+        content.modifier(OnePicture(lights: lights))
+    }
+}
+
+/// Drawn once with the light round it, and kept as one picture. A layer's
+/// shadow is worked out again by macOS each time anything behind it changes,
+/// which over a moving wallpaper is every frame: the title card's nine, over a
+/// visualiser on a Retina display, took what was left of a frame, and the
+/// whole screen missed one refresh in five (measured 25 Dec 2026, "it was
+/// lagging on the visualisers").
+struct OnePicture: ViewModifier {
+    struct Light {
+        var colour: Color
+        var radius: CGFloat
+        var down: CGFloat = 0
+    }
+    /// From the back to the front.
+    let lights: [Light]
+    /// Only the light: what casts it is drawn elsewhere, over it.
+    var hollow = false
+    /// How far the light goes.
+    private var reach: CGFloat { ((lights.map { $0.radius * 2.6 + abs($0.down) }.max() ?? 0) + 2).rounded(.up) }
+    /// Out of the picture.
+    private static let aside: CGFloat = 8000
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(hollow ? 0 : 1)
+            .background {
+                // Each light falls from the letters alone: one shadow on
+                // another, inside a picture, casts the first one's as well,
+                // and the glow came out half as strong again. (What casts it
+                // stands aside, out of the picture.)
+                ZStack {
+                    ForEach(lights.indices, id: \.self) { index in
+                        content.compositingGroup().offset(x: -Self.aside)
+                            .shadow(color: lights[index].colour, radius: lights[index].radius, x: Self.aside, y: lights[index].down)
+                    }
+                }
+            }
+            .padding(reach).drawingGroup().padding(-reach)
     }
 }
 

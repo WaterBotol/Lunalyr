@@ -132,7 +132,7 @@ final class LyricPhraseRunsTests: XCTestCase {
         let rolls = { (_: Int) in false }
         let held = { (row: Int) in StageCarry.heldUntil(self.carry(row, in: song), composition: .torque) }
         let handOver = StageMotion.torqueHandover(try! XCTUnwrap(carry(0, in: song)?.outgoing))
-        XCTAssertGreaterThanOrEqual(handOver, song[1].start)
+        XCTAssertLessThan(handOver, song[1].start, "it turns ahead of the voice")
         let during = handOver + 0.2
         XCTAssertFalse(LyricLayer.isLeaving(0, current: 1, lines: song, time: during, rolls: rolls),
                        "on its own the line left soon after its last word")
@@ -144,14 +144,14 @@ final class LyricPhraseRunsTests: XCTestCase {
         XCTAssertEqual(LyricLayer.renderedExitStart(0, in: song, handOver: song[1].start, rolls: false, fillsStage: true,
                                                     heldUntil: hold), hold)
         // Layouts that do not carry keep their own exits.
-        XCTAssertNil(StageCarry.heldUntil(carry(0, in: song), composition: .mosaic))
-        XCTAssertNil(StageCarry.heldUntil(carry(0, in: song), composition: .fable))
+        XCTAssertNil(StageCarry.heldUntil(carry(0, in: song), composition: .scattered))
+        XCTAssertNil(StageCarry.heldUntil(carry(0, in: song), composition: .spoken))
         // After a long gap nothing is held.
         let apart = lines(gaps: [6])
         XCTAssertNil(StageCarry.heldUntil(carry(0, in: apart), composition: .torque))
         XCTAssertNil(StageCarry.handoverStart(carry(0, in: apart), composition: .torque))
         // Text beside the stage (a translation) leaves as the hand-over starts.
-        for composition in [LyricComposition.torque, .hinge, .portal] {
+        for composition in [LyricComposition.torque, .hinge] {
             let start = try! XCTUnwrap(StageCarry.handoverStart(carry(0, in: song), composition: composition))
             XCTAssertLessThanOrEqual(start, try! XCTUnwrap(StageCarry.heldUntil(carry(0, in: song), composition: composition)))
         }
@@ -222,19 +222,17 @@ final class LyricPhraseRunsTests: XCTestCase {
 
     // MARK: Hinge
 
-    // MARK: Portal
-
-    // MARK: Echo
-
-    /// Echo's repeats drift on the run's path, so two lines of a run cross-
-    /// fade on the same drift instead of jumping to another.
-    func testEchoDriftsOnThePathOfItsRun() throws {
-        let song = lines(gaps: [0.4])
-        let a = try XCTUnwrap(carry(0, in: song)), b = try XCTUnwrap(carry(1, in: song))
-        XCTAssertEqual(a.seed, b.seed)
-        for slot in 0..<5 {
-            let wander = EchoBackdrop.wanderSeed(a.seed, slot: slot)
-            XCTAssertEqual(vc_noise2(wander, 12.0 * 0.09), vc_noise2(EchoBackdrop.wanderSeed(b.seed, slot: slot), 12.0 * 0.09))
+    /// The later line is on the stage as its hand-over begins, ahead of its
+    /// own start; so is Torque's.
+    func testTheLaterLineComesOnWithItsHandOver() {
+        for last in [3.8, 4.7, 4.95] {
+            let hand = StageCarry.Hand(boundary: .init(lastOnset: last, nextOnset: 5), laterStart: 5)
+            XCTAssertGreaterThan(StageMotion.hingeHandover(hand), last, "the last word has been sung")
+            XCTAssertLessThan(StageMotion.hingeHandover(hand), 5)
+            let carry = StageCarry(seed: 1, wordsBefore: 0, incoming: nil, outgoing: hand), next = StageCarry(seed: 1, wordsBefore: 3, incoming: hand, outgoing: nil)
+            XCTAssertEqual(StageCarry.comesOn(next, composition: .hinge), StageMotion.hingeHandover(hand))
+            XCTAssertEqual(StageCarry.comesOn(next, composition: .torque), StageMotion.torqueHandover(hand)); XCTAssertNil(StageCarry.comesOn(carry, composition: .hinge))
+            XCTAssertGreaterThan(StageCarry.heldUntil(carry, composition: .hinge)!, StageMotion.hingeHandover(hand))
         }
     }
 
@@ -261,7 +259,7 @@ final class LyricPhraseRunsTests: XCTestCase {
         for (label, song) in [("short", short), ("long", long)] {
         let outCarry = try XCTUnwrap(carry(0, in: song))
         let inCarry = try XCTUnwrap(carry(1, in: song))
-        for composition in [LyricComposition.torque, .hinge, .portal] {
+        for composition in [LyricComposition.torque, .hinge] {
             let hold = try XCTUnwrap(StageCarry.heldUntil(outCarry, composition: composition))
             let hand = try XCTUnwrap(outCarry.outgoing)
             let start: Double = try XCTUnwrap(StageCarry.handoverStart(outCarry, composition: composition))

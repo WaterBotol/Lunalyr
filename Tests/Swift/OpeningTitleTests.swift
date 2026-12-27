@@ -100,6 +100,20 @@ final class OpeningTitleTests: XCTestCase {
         XCTAssertEqual(memory.joined(track: 3, at: 0.1), 0)
     }
 
+    /// Lunalyr started under a song paused part-way: a card kept for the whole song never came.
+    @MainActor
+    func testAKeptCardIsThereOverASongThatStandsStill() throws {
+        for time in [2.6, 4, 73.0] {
+            let memory = OpeningTitleMemory(), joined = memory.joined(track: 1, at: time, standing: true)
+            let card = try XCTUnwrap(T.schedule(words: .timed(firstLine: 12), joined: joined, keep: true)), now = try XCTUnwrap(T.phase(card, at: time))
+            XCTAssertGreaterThanOrEqual(time + 1e-9, card.settled, "\(time)"); XCTAssertEqual(now.exit, 0)
+            // It stays as it is as the song goes on, and as it is paused again.
+            XCTAssertEqual(memory.joined(track: 1, at: time), joined); XCTAssertEqual(memory.joined(track: 1, at: time + 40, standing: true), joined)
+        }
+        // Paused before a card had come in: it is there at once. Playing, it comes in as ever.
+        let memory = OpeningTitleMemory(); XCTAssertEqual(memory.joined(track: 1, at: 50), 50); XCTAssertEqual(memory.joined(track: 1, at: 50.2, standing: true), 50.2 - T.joinLead - T.fullEntrance, accuracy: 1e-9)
+    }
+
     func testPhaseIsAPureFunctionOfTime() throws {
         let schedule = try XCTUnwrap(T.schedule(words: .timed(firstLine: 12)))
         for time in stride(from: 0.0, through: 12, by: 0.25) {
@@ -749,6 +763,6 @@ final class OpeningTitleTests: XCTestCase {
         XCTAssertEqual(SongTitleShowing(shows: false, keeps: true), .off)
         XCTAssertEqual(SongTitleShowing(shows: true, keeps: false), .atStart)
         XCTAssertEqual(SongTitleShowing(shows: true, keeps: true), .wholeSong)
-        XCTAssertEqual(SongTitleShowing.allCases.map(\.title), ["Off", "At the start", "Whole song"])
+        XCTAssertEqual(SongTitleShowing.allCases.map(\.title), ["Off", "At the start", "Always"])
     }
 }

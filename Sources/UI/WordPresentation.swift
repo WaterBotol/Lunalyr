@@ -5,7 +5,7 @@ struct TimedWordKey: Hashable {
     let start: Double
     let end: Double
     var visualSeed: UInt64 {
-        text.utf8.reduce(start.bitPattern ^ 1469598103934665603) { ($0 ^ UInt64($1)) &* 1099511628211 }
+        text.utf8.reduce(LyricTempo.original(start).bitPattern ^ 1469598103934665603) { ($0 ^ UInt64($1)) &* 1099511628211 }
     }
     init(_ word: LyricsFetcher.Word) { text = word.text; start = word.start; end = word.end }
 }
@@ -98,8 +98,8 @@ enum LyricReadingPairs {
     }
 
     /// `parts` over the tokens a line actually draws (`LyricRuns.visible`),
-    /// for the layouts that set a line by those runs (Scattered, Editorial,
-    /// Constellation, Echo, the rolling stages, lyric cards). A glued run's
+    /// for the layouts that set a line by those runs (Scattered, the rolling
+    /// stages, lyric cards). A glued run's
     /// shares written together read exactly as `match` writes the run's
     /// reading on its first token, so the run reads as before; each share
     /// can now show as its own token is sung (`LyricReadingInk.Share`).
@@ -171,12 +171,14 @@ struct LyricPhraseTiming {
     /// next line (`StageCarry.heldUntil`); it leaves no earlier than that.
     /// `leavesBy`: the latest the line may start to leave, whatever else it
     /// is held for (`LyricLayer.stageClearance`).
-    init(line: LyricsFetcher.Line, nextStart: Double, time: Double, heldUntil: Double? = nil, leavesBy: Double? = nil) {
+    /// `speed`: how fast its entrance plays (`Settings.entranceSpeed`), for a line that enters as one.
+    init(line: LyricsFetcher.Line, nextStart: Double, time: Double, heldUntil: Double? = nil, leavesBy: Double? = nil, speed: Double = 1) {
         let duration = max(0, min(line.end, nextStart) - line.start)
         let attack = line.wordTimed ? WallpaperMotion.lineAttack : min(0.32, max(0.12, duration * 0.18))
-        progress = vc_settle(time - line.start, attack)
+        let since = LyricTempo.entering(time, from: line.start, speed: speed) - line.start
+        progress = vc_settle(since, attack)
         let seed = Self.timeSeed(line.start) ^ 0x51ED_C0DE
-        arrival = vc_spring_step(time - line.start,
+        arrival = vc_spring_step(since,
             VCSpring(omega: 3.36 / max(0.14, attack * 1.6), zeta: 0.82 + 0.06 * vc_jitter(seed, 1)))
         exitStart = min(Self.exitStart(of: line, nextStart: nextStart, heldUntil: heldUntil), leavesBy ?? .infinity)
         exit = vc_settle(time - exitStart, Self.exitDuration)
@@ -185,7 +187,7 @@ struct LyricPhraseTiming {
     /// A seed from a time, by the millisecond. Never traps: a time too large
     /// for 64 bits (a malformed source's) or not a number gives 0 instead.
     static func timeSeed(_ seconds: Double) -> UInt64 {
-        UInt64(bitPattern: Int64(exactly: (seconds * 1000).rounded()) ?? 0)
+        UInt64(bitPattern: Int64(exactly: (LyricTempo.original(seconds) * 1000).rounded()) ?? 0)
     }
 
     /// A line starts to leave a quarter second before the next one, so the
@@ -237,6 +239,8 @@ struct LyricPhraseTiming {
 
     static func firstWordOnset(of line: LyricsFetcher.Line) -> Double? {
         guard !line.isInstrumental else { return nil }
+        // (The dots of a break are a line too: without an onset it had none before it and none after, and no layout handed over to them.)
+        if line.isRest { return line.start }
         guard let first = line.words.first(where: { $0.text.contains { $0.isLetter || $0.isNumber } }) else { return nil }
         return line.wordTimed ? first.start : line.start
     }
@@ -267,15 +271,17 @@ struct WordPresentation: Equatable {
     /// its layout sets it (a bubble's 夕焼けの帰り道, a rolling 窓辺に). It is
     /// previewed though it reads as more than one word: counted as a phrase,
     /// most of a Japanese song, and its romanisation, had no preview.
+    /// `motion`: the word's own at `time`, as far as its entrance has got
+    /// (`entering`). `tempo`: how fast the clock is that `time` is by (`LyricTempo`).
     @MainActor
     static func make(word: LyricsFetcher.Word, index: Int, nextIndex: Int?, time: Double,
                      composition: LyricComposition, motion: VCWordMotion? = nil,
                      eligibleSince: Double = -.infinity, inRuns: Bool = false,
-                     settings: Settings = .shared) -> WordPresentation {
+                     settings: Settings = .shared, tempo: Double = 1) -> WordPresentation {
         guard settings.revealsWords(in: composition) else {
             return .init(progress: 1, arrival: 1, opacity: 1, preview: false)
         }
-        let motion = motion ?? vc_word_motion(time, word.start, word.end, word.end - word.start,
+        let motion = motion ?? vc_word_motion(entering(word, at: time, composition: composition, settings: settings), word.start, word.end, word.end - word.start,
             .infinity, 0, word.presentationID.visualSeed, 0, 0)
         let ahead = settings.previewsNextWord(in: composition)
         let oneLabel = { LyricRuns.isPreviewWord(word.text) || (inRuns && LyricRuns.writtenWithoutSpaces(word.text)) }
@@ -284,7 +290,7 @@ struct WordPresentation: Equatable {
         let opacity: Double
         if time < word.start {
             let hint = vc_word_visibility(time, word.start, word.end, ahead ? 1 : 0,
-                index == nextIndex ? 1 : 0, settings.nextWordPreviewLead)
+                index == nextIndex ? 1 : 0, settings.nextWordPreviewLead * tempo)
                 * Easing.smoothstep((time - eligibleSince) / Self.previewRamp(start: word.start,
                                                                               eligibleSince: eligibleSince))
             opacity = hint > 0 && oneLabel() ? hint : 0
@@ -294,6 +300,12 @@ struct WordPresentation: Equatable {
         }
         return .init(progress: motion.reveal, arrival: motion.enter, opacity: opacity,
                      preview: time < word.start && opacity > 0)
+    }
+
+    /// The time `word`'s entrance is at, at the speed set for the entrances of `composition`.
+    @MainActor
+    static func entering(_ word: LyricsFetcher.Word, at time: Double, composition: LyricComposition, settings: Settings) -> Double {
+        LyricTempo.entering(time, from: word.start, speed: settings.entranceSpeed(in: composition))
     }
 
     /// How long the preview takes to ramp in: `WallpaperMotion.previewRamp`,

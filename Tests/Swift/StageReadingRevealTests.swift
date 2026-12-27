@@ -1,7 +1,7 @@
 import XCTest
 @testable import VersoCustom
 
-/// Stage layouts (Portal, Torque, Hinge, …) set a line run by run. With
+/// Stage layouts (Torque, Hinge, …) set a line run by run. With
 /// "Below lyrics", each run's reading must be its own and arrive with it,
 /// not the whole line's reading on the first run as soon as the line starts.
 @MainActor

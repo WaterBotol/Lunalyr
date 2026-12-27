@@ -46,6 +46,9 @@ struct MenuBarStripFeed: NSViewRepresentable {
         var available: Bool
         /// The fade into the wallpaper below the menu bar (`MenuBarCoverMotion`).
         var tail: CGFloat
+        /// Nothing else is drawn as high as macOS's own band behind the menu
+        /// bar (`MenuBarCover.shade`), so the strip can lie over all of it.
+        var deep = false
         var content: AnyView
 
         /// Above the chat screen's sidebar and header its window is black,

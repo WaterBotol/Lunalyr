@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 
 /// The guide's window. Optional by design: nothing opens it but the person,
-/// from Lunalyr Guide in the menu-bar panel, Help › Lunalyr Guide, Settings
-/// › General or the welcome's last step (`LunalyrNavigation.openGuide`).
+/// from Guide in the menu-bar panel, Help › Lunalyr Guide or Settings › App
+/// (`LunalyrNavigation.openGuide`).
 ///
 /// While it is up, Lunalyr is a regular app (Dock icon, working menu bar,
 /// the Help menu), as with Settings and Karaoke Controls; closing it returns
@@ -25,7 +25,7 @@ final class GuideWindowController: NSObject, NSWindowDelegate {
         // The pages carry their own titles; the bar stays, see-through.
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
-        window.backgroundColor = .black
+        window.backgroundColor = .windowBackgroundColor
         window.contentMinSize = GuideLayout.minimum
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
@@ -42,7 +42,7 @@ final class GuideWindowController: NSObject, NSWindowDelegate {
         guard !AppRuntime.isUnitTesting else { return }
         NSApp.setActivationPolicy(.regular)
         if window == nil { make(models: models ?? .live) }
-        if let topic { model?.open(topic) }
+        if let topic { model?.topic = topic }
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
     }

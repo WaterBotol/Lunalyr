@@ -586,35 +586,20 @@ struct LyricCardPopoutView: View {
     private typealias Spacing = LunalyrDesign.Spacing
     private typealias Radius = LunalyrDesign.Radius
 
-    private func levelRow(_ title: String, spoken: String? = nil, value: Binding<Double>,
-                          range: ClosedRange<Double> = 0...1.5) -> some View {
-        let percent = "\(Int((value.wrappedValue * 100).rounded()))%"
-        return HStack(spacing: Spacing.small) {
-            Text(title).frame(width: 110, alignment: .leading)
-                .accessibilityHidden(true)
-            Slider(value: value, in: range)
-                .accessibilityLabel(spoken ?? title)
-                .accessibilityValue(percent)
-            Text(percent)
-                .monospacedDigit().foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
-                .accessibilityHidden(true)
-        }
-        .controlSize(.small)
-    }
-
     /// A sound's level: the slider runs 0 to 150% and shows the gain in dB
     /// (0 dB is level with the other sounds; 150% is +12 dB).
     private func soundLevelRow<Title: View>(_ spoken: String, value: Binding<Double>,
                                             @ViewBuilder title: () -> Title) -> some View {
         let level = LyricCardMix.label(forLevel: value.wrappedValue)
         return HStack(spacing: Spacing.small) {
-            title().frame(width: 110, alignment: .leading)
+            title().font(LunalyrDesign.Studio.TypeScale.caption).foregroundStyle(Color.studio(.ink2))
+                .frame(width: 104, alignment: .leading)
                 .accessibilityHidden(true)
             Slider(value: value, in: 0...LyricCardMix.maximumLevel)
                 .accessibilityLabel(spoken)
                 .accessibilityValue(level)
-            Text(level)
-                .monospacedDigit().foregroundStyle(.secondary).frame(width: 52, alignment: .trailing)
+            Text(level).font(LunalyrDesign.Studio.TypeScale.caption)
+                .monospacedDigit().foregroundStyle(Color.studio(.ink2)).frame(width: 52, alignment: .trailing)
                 .help("\(Int((value.wrappedValue * 100).rounded()))%")
                 .accessibilityHidden(true)
         }
@@ -642,13 +627,15 @@ struct LyricCardPopoutView: View {
         var background: Bool
         var animatedBackground: Bool
         var stillLimit: Bool
+        var video: Bool
     }
 
     private var rowKey: Rows {
         Rows(useSong: model.useSong, clipChoice: model.clipPlan?.offersChoice == true, hasPlan: model.clipPlan != nil,
              backgroundSound: model.background?.hasAudio == true, sounds: model.soundFiles.count,
              background: model.background != nil, animatedBackground: model.background?.isAnimated == true,
-             stillLimit: model.formats.contains(.png) && model.selection.count > LyricCard.Content.stillLineLimit)
+             stillLimit: model.formats.contains(.png) && model.selection.count > LyricCard.Content.stillLineLimit,
+             video: model.formats.contains(.mp4))
     }
 
     private var reveal: AnyTransition { Motion.reveal(reduceMotion: reduceMotion) }
@@ -659,20 +646,25 @@ struct LyricCardPopoutView: View {
                 .frame(minWidth: 300, idealWidth: 340)
             Divider()
             options
-                .frame(width: 330)
+                .frame(width: Self.optionsWidth)
         }
-        .frame(minHeight: 600)
+        .frame(minHeight: 560)
         .styledCanvas()
         // Blue, as in Settings and the menu-bar panel.
         .tint(Color.studio(.accentText))
     }
 
+    static let optionsWidth: CGFloat = 392
+    /// The window's content when it is first opened.
+    static let windowSize = CGSize(width: 760, height: 700)
+
     private var lyricsList: some View {
         VStack(alignment: .leading, spacing: Spacing.small) {
             VStack(alignment: .leading, spacing: Spacing.hairline) {
-                Text(model.title.isEmpty ? "Nothing playing" : model.title).lunalyrText(.emphasis).lineLimit(1)
+                Text(model.title.isEmpty ? "Nothing playing" : model.title)
+                    .font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.studio(.ink)).lineLimit(1)
                 if !model.artist.isEmpty {
-                    Text(model.artist).lunalyrText(.body).foregroundStyle(.secondary).lineLimit(1)
+                    Text(model.artist).font(.system(size: 13)).foregroundStyle(Color.studio(.ink2)).lineLimit(1)
                 }
             }
             .padding([.horizontal, .top], Spacing.large)
@@ -693,9 +685,10 @@ struct LyricCardPopoutView: View {
                         Text("\(model.selection.count) of \(model.rows.count) lines")
                             .lunalyrText(.caption)
                         Spacer()
-                        Button("Whole song") { model.selectAll() }.controlSize(.small)
+                        Button("Whole song") { model.selectAll() }.buttonStyle(SimpleButtonStyle())
                     }
-                    .padding([.horizontal, .bottom], Spacing.large)
+                    .padding(.horizontal, Spacing.large)
+                    .frame(height: Self.barHeight)
                 }
                 // The lines can't change under a card or recording being made.
                 .disabled(model.isBusy)
@@ -704,30 +697,38 @@ struct LyricCardPopoutView: View {
         }
     }
 
+    /// Save and Copy, and the line's count beside them.
+    private static let barHeight: CGFloat = 56
+
     private var options: some View {
-        VStack(alignment: .leading, spacing: Spacing.medium) {
+        VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: Spacing.medium) {
+                VStack(alignment: .leading, spacing: 14) {
                     previewTile
                     settings
                 }
-                // Clear of the scroller.
-                .padding(.trailing, Spacing.small)
+                .padding(Spacing.large)
                 .animation(animation(Motion.standard), value: rowKey)
             }
             .scrollIndicators(.automatic)
-            footer
-            HStack {
-                Button("Save…") { model.save() }.disabled(!model.canMake)
-                Spacer()
-                Button("Copy") { model.copy() }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Color.studio(.accent))
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(!model.canMake)
+            Rectangle().fill(Color.studio(.separator)).frame(height: 1)
+            VStack(spacing: 0) {
+                if model.progress != nil || !model.status.isEmpty {
+                    footer.padding(.top, Spacing.medium).transition(reveal)
+                }
+                HStack {
+                    Button("Save…") { model.save() }.buttonStyle(SimpleButtonStyle()).disabled(!model.canMake)
+                    Spacer()
+                    Button("Copy") { model.copy() }
+                        .buttonStyle(SimpleButtonStyle(main: true))
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(!model.canMake)
+                }
+                .frame(height: Self.barHeight)
             }
+            .padding(.horizontal, Spacing.large)
+            .animation(animation(Motion.quick), value: model.progress == nil && model.status.isEmpty)
         }
-        .padding(Spacing.large)
     }
 
     private var previewTile: some View {
@@ -769,130 +770,163 @@ struct LyricCardPopoutView: View {
         }
     }
 
+    /// What most cards need first: its shape and what to make of it, then
+    /// how it looks; what only a video has is there when one is made.
     @ViewBuilder private var settings: some View {
         let locked = model.isBusy
         Group {
-            ChoiceMenu("Layout", selection: $model.layout, selectedTitle: { $0?.title ?? "Follow wallpaper" }) {
-                Text("Follow wallpaper").tag(Optional<LyricComposition>.none)
-                LyricCompositionOptions()
-            }
-
-            Text("Background").lunalyrText(.groupTitle)
-            HStack(spacing: Spacing.small) {
-                Text(model.background?.name ?? "Album colours")
-                    .lineLimit(1).truncationMode(.middle)
-                    .foregroundStyle(model.background == nil ? .secondary : .primary)
-                Spacer(minLength: 0)
-                if model.background != nil {
-                    Button("Remove") { model.clearBackground() }.controlSize(.small).transition(.opacity)
-                }
-                Button("Choose…") { model.chooseBackground() }.controlSize(.small)
-            }
-            if let background = model.background, background.isAnimated {
-                Text("Plays behind the lyrics and loops. PNG uses its first frame.").lunalyrText(.caption).transition(reveal)
-            } else if model.background == nil {
-                Text("Pick or drop a picture, GIF or video.").lunalyrText(.caption).transition(reveal)
-            }
-            Text("Clip length (MP4)").lunalyrText(.groupTitle)
-            if model.clipPlan?.offersChoice == true {
-                Picker("Clip length", selection: $model.clipLength) {
-                    ForEach(ClipLength.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented).labelsHidden().controlSize(.small)
-                .transition(reveal)
-            }
-            Toggle("Max 60 s", isOn: $model.capsLength).toggleStyle(.checkbox)
-            if let plan = model.clipPlan {
-                Text(plan.summary).lunalyrText(.caption).transition(reveal)
-            }
-            Text("Sound (MP4 only)").lunalyrText(.groupTitle)
-            Toggle("The song", isOn: $model.useSong).toggleStyle(.checkbox)
-        }
-        .disabled(locked)
-        if model.useSong {
-            songRow.transition(reveal)
-            Group {
-                soundLevelRow("Song level", value: $model.soundVolume) { Text("Song level") }
-                if model.background?.hasAudio == true {
-                    Toggle("Duck the song under the video’s sound", isOn: $model.duckSong).toggleStyle(.checkbox)
-                }
-                HStack(alignment: .firstTextBaseline, spacing: Spacing.xSmall) {
-                    Text("Without a file of its own, the song plays once to be recorded.").lunalyrText(.caption)
-                    ThemedInfoButton(text: "Uses the song’s own file when it has one. Otherwise it plays the selected lines once and records them, which takes as long as they last. You’ll hear it, and macOS may ask to allow audio recording.",
-                                     label: "the song’s sound")
-                }
-            }
-            .disabled(locked)
-            .transition(reveal)
-        }
-        Group {
-            if model.background?.hasAudio == true {
-                soundLevelRow("Background video level", value: $model.backgroundVolume) { Text("Background video") }.transition(reveal)
-            }
-            ForEach($model.soundFiles) { $file in
-                HStack(spacing: Spacing.small) {
-                    soundLevelRow("\(file.url.lastPathComponent) level", value: $file.volume) {
-                        Text(file.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
-                    }
-                    Button { model.removeSound(file.id) } label: { Image(systemName: "minus.circle") }
-                        .buttonStyle(.borderless).accessibilityLabel("Remove \(file.url.lastPathComponent)")
-                }
-                .controlSize(.small)
-                .transition(reveal)
-            }
-            HStack {
-                Button("Add audio or video sound…") { model.chooseSound() }.controlSize(.small)
-                Spacer(minLength: 0)
-            }
-            Text("You can also drop audio files on the preview.").lunalyrText(.caption)
-
-            Text("Text size").lunalyrText(.groupTitle)
-            levelRow("Lyrics", spoken: "Lyrics text size", value: $model.textScale, range: 0.5...1.1)
-            Text("Applies to every layout.").lunalyrText(.caption)
-
-            Text("Shape").lunalyrText(.groupTitle)
-            HStack(spacing: Spacing.small) {
+            heading("Shape") {
                 ForEach(CardAspect.allCases) { aspect in
-                    let on = model.aspect == aspect
-                    Button { model.aspect = aspect } label: {
-                        VStack(spacing: Spacing.hairline) {
-                            Text(aspect.title).font(LunalyrTextStyle.emphasis.font)
-                            Text(aspect.detail).font(LunalyrTextStyle.footnote.font)
-                        }
-                        .foregroundStyle(on ? Color.white : Color.primary)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                    }
-                    .buttonStyle(CardTileStyle(selected: on))
-                    .accessibilityAddTraits(on ? .isSelected : [])
+                    tile(aspect.title, aspect.detail, on: model.aspect == aspect) { model.aspect = aspect }
                 }
             }
             .animation(animation(Motion.quick), value: model.aspect)
-
-            Text("Make").lunalyrText(.groupTitle)
-            HStack(spacing: Spacing.small) {
-                ForEach(CardFormat.allCases) { format in
-                    let on = model.formats.contains(format)
-                    Button { model.toggle(format) } label: {
-                        VStack(spacing: Spacing.hairline) {
-                            Text(format.title).font(LunalyrTextStyle.emphasis.font)
-                            Text(format.detail).font(LunalyrTextStyle.footnote.font).multilineTextAlignment(.center)
-                        }
-                        .foregroundStyle(on ? Color.white : Color.primary)
-                        .frame(maxWidth: .infinity, minHeight: 52)
+            VStack(alignment: .leading, spacing: Spacing.small) {
+                heading("Make", "One or more") {
+                    ForEach(CardFormat.allCases) { format in
+                        tile(format.title, format.detail, on: model.formats.contains(format)) { model.toggle(format) }
                     }
-                    .buttonStyle(CardTileStyle(selected: on))
-                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+                .animation(animation(Motion.quick), value: model.formats)
+                if model.formats.contains(.png) && model.selection.count > LyricCard.Content.stillLineLimit {
+                    note("The PNG shows the first \(LyricCard.Content.stillLineLimit) lines. MP4 and GIF play them all.").transition(reveal)
                 }
             }
-            .animation(animation(Motion.quick), value: model.formats)
-
-            if model.formats.contains(.png) && model.selection.count > LyricCard.Content.stillLineLimit {
-                Text("The PNG shows the first \(LyricCard.Content.stillLineLimit) lines. MP4 and GIF play them all.")
-                    .lunalyrText(.caption)
-                    .transition(reveal)
+            SimpleCard {
+                SimpleRow(title: "Layout") {
+                    Menu {
+                        Picker("Layout", selection: $model.layout) {
+                            Text("Follow wallpaper").tag(Optional<LyricComposition>.none)
+                            LyricCompositionOptions()
+                        }.pickerStyle(.inline)
+                    } label: { ThemedPopUpLabel(model.layout?.title ?? "Follow wallpaper") }
+                        .menuStyle(.button).buttonStyle(ThemedPopUpButtonStyle()).menuIndicator(.hidden)
+                        .accessibilityLabel("Layout").accessibilityValue(model.layout?.title ?? "Follow wallpaper")
+                }
+                SimpleRow(title: "Text size") { textSize }
+                SimpleRow(title: "Background", note: backgroundNote, last: true) {
+                    HStack(spacing: Spacing.small) {
+                        if model.background != nil {
+                            Button("Remove") { model.clearBackground() }.buttonStyle(SimpleButtonStyle()).transition(.opacity)
+                        }
+                        Button("Choose…") { model.chooseBackground() }.buttonStyle(SimpleButtonStyle())
+                    }
+                }
             }
         }
         .disabled(locked)
+        if model.formats.contains(.mp4) { video(locked: locked).transition(reveal) }
+    }
+
+    private var backgroundNote: String {
+        guard let background = model.background else { return "Album colours, or a picture or video" }
+        return background.isAnimated ? "\(background.name), looping" : background.name
+    }
+
+    private var textSize: some View {
+        let percent = "\(Int((model.textScale * 100).rounded()))%"
+        return HStack(spacing: Spacing.small) {
+            Slider(value: $model.textScale, in: 0.5...1.1).frame(width: 150)
+                .accessibilityLabel("Lyrics text size").accessibilityValue(percent)
+            Text(percent).font(LunalyrDesign.Studio.TypeScale.caption).monospacedDigit().foregroundStyle(Color.studio(.ink2))
+                .frame(width: 38, alignment: .trailing).accessibilityHidden(true)
+        }
+        .controlSize(.small)
+    }
+
+    /// The MP4's own: its sound, and how long it may be.
+    private func video(locked: Bool) -> some View {
+        SimpleCard {
+            // (The song's row stays usable while the rest is locked: its Cancel is there.)
+            SimpleSwitch(title: "The song’s sound", note: "In the MP4", last: model.useSong, isOn: $model.useSong).disabled(locked)
+            if model.useSong {
+                VStack(alignment: .leading, spacing: Spacing.small) {
+                    songRow
+                    Group {
+                        soundLevelRow("Song level", value: $model.soundVolume) { Text("Song level") }
+                        if model.background?.hasAudio == true {
+                            Toggle("Duck the song under the video’s sound", isOn: $model.duckSong).toggleStyle(.checkbox)
+                        }
+                        HStack(alignment: .firstTextBaseline, spacing: Spacing.xSmall) {
+                            note("Without a file of its own, the song plays once to be recorded.")
+                            ThemedInfoButton(text: "Uses the song’s own file when it has one. Otherwise it plays the selected lines once and records them, which takes as long as they last. You’ll hear it, and macOS may ask to allow audio recording.", label: "the song’s sound")
+                        }
+                    }
+                    .disabled(locked)
+                }
+                .padding(.horizontal, 14)
+                .padding(.bottom, Spacing.medium)
+                .transition(reveal)
+                separator
+            }
+            Group {
+                if model.background?.hasAudio == true || !model.soundFiles.isEmpty {
+                    VStack(alignment: .leading, spacing: Spacing.small) {
+                        if model.background?.hasAudio == true {
+                            soundLevelRow("Background video level", value: $model.backgroundVolume) { Text("Background video") }.transition(reveal)
+                        }
+                        ForEach($model.soundFiles) { $file in
+                            HStack(spacing: Spacing.small) {
+                                soundLevelRow("\(file.url.lastPathComponent) level", value: $file.volume) {
+                                    Text(file.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                                }
+                                Button { model.removeSound(file.id) } label: { Image(systemName: "minus.circle") }
+                                    .buttonStyle(.borderless).accessibilityLabel("Remove \(file.url.lastPathComponent)")
+                            }
+                            .transition(reveal)
+                        }
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, Spacing.medium)
+                    separator
+                }
+                SimpleRow(title: "Another sound", note: "Or drop a sound file on the picture") {
+                    Button("Add…") { model.chooseSound() }.buttonStyle(SimpleButtonStyle())
+                        .accessibilityLabel("Add audio or video sound")
+                }
+                if model.clipPlan?.offersChoice == true {
+                    SimpleRow(title: "Length") {
+                        Picker("Clip length", selection: $model.clipLength) {
+                            ForEach(ClipLength.allCases) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.segmented).labelsHidden().controlSize(.small)
+                    }
+                    .transition(reveal)
+                }
+                SimpleSwitch(title: "Max 60 s", note: model.clipPlan?.summary, last: true, isOn: $model.capsLength)
+            }
+            .disabled(locked)
+        }
+    }
+
+    private var separator: some View { Rectangle().fill(Color.studio(.separator)).frame(height: 1).padding(.leading, 14) }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(LunalyrDesign.Studio.TypeScale.caption).foregroundStyle(Color.studio(.ink2)).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func heading<Tiles: View>(_ title: String, _ detail: String? = nil, @ViewBuilder tiles: () -> Tiles) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.small) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.studio(.ink)).accessibilityAddTraits(.isHeader)
+                if let detail { note(detail) }
+            }
+            HStack(spacing: Spacing.small) { tiles() }
+        }
+    }
+
+    private func tile(_ title: String, _ detail: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: Spacing.hairline) {
+                Text(title).font(.system(size: 13, weight: .semibold))
+                Text(detail).font(LunalyrDesign.Studio.TypeScale.caption).lineLimit(1).minimumScaleFactor(0.85)
+                    .opacity(on ? 0.9 : 0.72)
+            }
+            .foregroundStyle(on ? Color.white : Color.primary)
+            .padding(.horizontal, Spacing.xSmall)
+            .frame(maxWidth: .infinity, minHeight: 46)
+        }
+        .buttonStyle(CardTileStyle(selected: on))
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     /// Getting the song's sound: a spinner while the song starts, then a bar
@@ -939,8 +973,8 @@ struct LyricCardPopoutView: View {
         .animation(animation(Motion.quick), value: model.recording == nil)
     }
 
-    /// One fixed-height slot under the options: the bar with Cancel while a
-    /// card is made, otherwise the last result. Nothing below it moves.
+    /// Over Save and Copy: the bar with Cancel while a card is made, then
+    /// the result.
     private var footer: some View {
         ZStack(alignment: .leading) {
             if let progress = model.progress {
@@ -1061,7 +1095,7 @@ final class LyricCardPopoutController {
             let window = NSWindow(contentViewController: host)
             window.title = "Lyric Card"
             window.styleMask = [.titled, .closable, .resizable]
-            window.setContentSize(NSSize(width: 700, height: 680))
+            window.setContentSize(LyricCardPopoutView.windowSize)
             window.isReleasedWhenClosed = false
             window.center()
             self.window = window

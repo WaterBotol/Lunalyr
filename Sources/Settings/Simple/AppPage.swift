@@ -51,6 +51,7 @@ struct AppPage: View {
         static let player = "Player on the desktop"
         static let hideMenuBar = "Hide the menu bar"
         static let shortcuts = "Keyboard shortcuts"
+        static let wallpaperOnly = "Wallpaper only"
         static let all = [place, player, hideMenuBar, shortcuts, "Lyrics in the menu bar", "Guide and help"]
     }
 
@@ -61,21 +62,60 @@ struct AppPage: View {
     @Model(\.extras) private var extras
     @Model(\.desktop) private var desktop
     @Model(\.players) private var players
+    @ObservedObject private var alone = WallpaperOnly.shared
 
-    var body: some View {
+    @ViewBuilder var body: some View { if alone.isOn { wallpaperOnly } else { everything } }
+
+    /// Lunalyr as just a wallpaper: what is left to set.
+    private var wallpaperOnly: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Just the wallpaper").font(.system(size: 18, weight: .bold)).foregroundStyle(Color.studio(.ink)).accessibilityAddTraits(.isHeader)
+                SimpleCard { onlySwitch }
+                SimpleCard {
+                    SimpleSwitch(title: "Move to the music", note: "Listens to your Mac’s sound. macOS asks the first time.", isOn: Binding(get: { alone.hearsMusic }, set: { $0 ? models.resolved.audio.start() : models.resolved.audio.stop() }))
+                    SimpleRow(title: "Smoothness", note: alone.frameRate == .balanced ? "30 frames a second is easy on your battery" : alone.frameRate == .smooth ? "Uses about twice the power of 30" : "Uses the least power") {
+                        Menu {
+                            Picker("Smoothness", selection: $alone.frameRate) { ForEach(Settings.AnimationRate.allCases) { Text($0.title).tag($0) } }.pickerStyle(.inline)
+                        } label: { ThemedPopUpLabel(alone.frameRate.title) }
+                            .menuStyle(.button).buttonStyle(ThemedPopUpButtonStyle()).menuIndicator(.hidden).accessibilityLabel("Smoothness").accessibilityValue(alone.frameRate.title)
+                    }
+                    SimpleSwitch(title: "Save battery when unplugged", note: s.onBattery == .full ? nil : s.onBattery.title, isOn: battery)
+                    SimpleSwitch(title: "Pause the wallpaper", last: true, isOn: $extras.wallpaperPaused)
+                }
+                SimpleCard {
+                    SimpleSwitch(title: Name.hideMenuBar, note: "When no windows are open", isOn: $desktop.hidesMenuBar)
+                    SimpleSwitch(title: "Open when I log in", note: s.launchAtLoginError, isOn: $s.launchAtLogin)
+                    SimpleRow(title: "Guide and help", last: true) { Button("Open") { models.resolved.navigation.openGuide() }.buttonStyle(SimpleButtonStyle()) }
+                }
+            }
+            .padding(.horizontal, 26).padding(.top, 26).padding(.bottom, 24)
+            .frame(maxWidth: 560, alignment: .leading)
+            .holdsColumnWidth()
+        }
+        .background(Color.studio(.window))
+    }
+
+    private var onlySwitch: some View {
+        SimpleSwitch(title: Name.wallpaperOnly, note: alone.isOn ? "Turn it off and your lyrics come back as you had them" : "No lyrics, just a moving background", last: true, isOn: $alone.isOn)
+    }
+
+    private var battery: Binding<Bool> { Binding(get: { s.onBattery != .full }, set: { s.onBattery = $0 ? .lightEffects : .full }) }
+
+    private var everything: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text(Name.place).font(.system(size: 18, weight: .bold)).foregroundStyle(Color.studio(.ink)).accessibilityAddTraits(.isHeader)
                 PlaceTiles(options: floatingOverride ?? .shared)
                 if AutomationStatusBanner.content(for: models.resolved.nowPlaying) != nil { AutomationStatusBanner() }
                 HStack(alignment: .top, spacing: 14) {
-                    VStack(spacing: 14) { music; screen }.frame(maxWidth: .infinity)
+                    VStack(spacing: 14) { music; screen; SimpleCard { onlySwitch } }.frame(maxWidth: .infinity)
                     VStack(spacing: 14) { friends; mac }.frame(maxWidth: .infinity)
                 }
             }
             .padding(.horizontal, 26).padding(.top, 26).padding(.bottom, 24)
             .frame(maxWidth: 940, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .holdsColumnWidth()
         }
         .background(Color.studio(.window))
     }
@@ -115,6 +155,7 @@ struct AppPage: View {
             }
             SimpleSwitch(title: "Lyrics in the menu bar", isOn: $extras.showsMenuBarLine)
             SimpleSwitch(title: Name.hideMenuBar, note: "When no windows are open", isOn: $desktop.hidesMenuBar)
+            SimpleSwitch(title: DesktopInteractionRows.edgeLightTitle, note: "In the song's colours, over your windows", isOn: $desktop.lightsEdges)
             SimpleSwitch(title: "Hide the lyrics", note: "Leaves the background", isOn: $extras.lyricsHidden).disabled(extras.karaoke)
             SimpleSwitch(title: "Pause the wallpaper", last: true, isOn: $extras.wallpaperPaused)
         }
@@ -126,15 +167,14 @@ struct AppPage: View {
             if extras.listenAlongAvailable {
                 SimpleSwitch(title: "Listen along with friends", last: true, isOn: $extras.listenSharing)
             } else {
-                SimpleRow(title: "Listen along with friends", note: "Needs setting up once", last: true) { Button("Set up…") { open(.share) }.buttonStyle(SimpleButtonStyle()) }
+                SimpleRow(title: "Listen along with friends", note: "Needs setting up once", last: true) { Button("Set up…") { models.resolved.navigation.openRelaySetup() }.buttonStyle(SimpleButtonStyle()) }
             }
         }
     }
 
     private var mac: some View {
         SimpleCard {
-            SimpleSwitch(title: "Save battery when unplugged", note: s.onBattery == .full ? nil : s.onBattery.title, isOn: Binding(get: { s.onBattery != .full }, set: { s.onBattery = $0 ? .lightEffects : .full }))
-            SimpleSwitch(title: "Full power when plugged in", isOn: $s.pluggedInBoost)
+            SimpleSwitch(title: "Save battery when unplugged", note: s.onBattery == .full ? nil : s.onBattery.title, isOn: battery)
             SimpleSwitch(title: Name.shortcuts, note: "From any app", isOn: $extras.shortcutsEnabled)
             SimpleSwitch(title: "Open when I log in", note: s.launchAtLoginError, isOn: $s.launchAtLogin)
             SimpleRow(title: "Guide and help", last: true) { Button("Open") { models.resolved.navigation.openGuide() }.buttonStyle(SimpleButtonStyle()) }
@@ -151,12 +191,11 @@ private struct PlaceTiles: View {
     var body: some View {
         let current = LyricPlace.current(options, displays: displays)
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 14) {
-                ForEach(LyricPlace.allCases) { place in
-                    ChoiceTile(name: place.name, chosen: current == place, size: CGSize(width: 156, height: 92), radius: 10, nameFont: 12.5, action: { place.choose(options, displays: displays) }) { PlacePicture(place: place) }
-                }
+            // Four of the larger are wider than the smallest windows' page.
+            ViewThatFits(in: .horizontal) {
+                tiles(CGSize(width: 156, height: 92), current: current)
+                tiles(CGSize(width: 138, height: 82), current: current)
             }
-            .padding(4)
             if current == nil {
                 Text(displays.count > 1 ? "Your monitors show different things now. Choosing here sets them all; Look sets each one." : "Lyrics are off on this screen.")
                     .font(LunalyrDesign.Studio.TypeScale.caption).foregroundStyle(Color.studio(.ink2))
@@ -164,6 +203,15 @@ private struct PlaceTiles: View {
         }
         .accessibilityElement(children: .contain).accessibilityLabel("Where should lyrics show?")
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in displays = FloatingDisplayChoice.connected().map(\.key) }
+    }
+
+    private func tiles(_ size: CGSize, current: LyricPlace?) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            ForEach(LyricPlace.allCases) { place in
+                ChoiceTile(name: place.name, chosen: current == place, size: size, radius: 10, nameFont: 12.5, action: { place.choose(options, displays: displays) }) { PlacePicture(place: place) }
+            }
+        }
+        .padding(4)
     }
 }
 

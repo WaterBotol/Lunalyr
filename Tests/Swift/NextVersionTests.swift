@@ -73,14 +73,14 @@ final class NextVersionTests: XCTestCase {
         XCTAssertEqual(LyricsFetcher.choose(values, query: query, options: options)?.source, .netEase)
     }
     @MainActor
-    func testForcedLowPowerUsesLightWallpaperAndThirtyFPS() {
+    func testForcedLowPowerKeepsTheWallpaperAtThirtyFPS() {
         let s = Settings.shared
         let mode = s.backgroundMode, rate = s.animationRate, follows = s.respectLowPower, low = s.lowPowerModeOverride
         defer { s.backgroundMode = mode; s.animationRate = rate; s.respectLowPower = follows; s.lowPowerModeOverride = low }
         s.respectLowPower = true; s.lowPowerModeOverride = true; s.animationRate = .smooth
         for background in [Settings.BackgroundMode.auto, .shader, .visualizer] {
             s.backgroundMode = background
-            XCTAssertEqual(s.effectiveBackgroundMode, .pattern)
+            XCTAssertEqual(s.effectiveBackgroundMode, background)
             XCTAssertEqual(s.effectiveAnimationRate, .balanced)
         }
     }

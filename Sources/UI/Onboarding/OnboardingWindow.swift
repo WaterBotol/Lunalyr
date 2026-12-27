@@ -1,11 +1,12 @@
 import AppKit
 import SwiftUI
 
-/// Onboarding's window: six steps that explain Lunalyr, ask for what it
-/// needs only when the person continues, and let them pick a look while
-/// seeing it. On first run the app delegate shows it before anything can
-/// raise macOS's permission prompt; Settings › General shows it again
-/// (`LunalyrNavigation.openOnboarding()`), when finishing just closes.
+/// The welcome's window: five short steps that say what Lunalyr does, ask
+/// for what it needs only when the person continues, and let them pick a
+/// look. On first run the app delegate shows it before anything can raise
+/// macOS's permission prompt; Settings › Advanced › General and shortcuts
+/// shows it again (`LunalyrNavigation.openOnboarding()`), when finishing
+/// just closes.
 ///
 /// While it is up, Lunalyr is a regular app (Dock icon, working menu bar),
 /// and opening Settings or Lunalyr again brings it forward instead
@@ -15,7 +16,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     static let shared = OnboardingWindowController()
 
     static let styleMask: NSWindow.StyleMask = [.titled, .closable, .fullSizeContentView]
-    static let title = OnboardingCopy.welcomeTitle
+    static let title = OnboardingFlow.Step.welcome.title
 
     /// Everything about the window except its content and frame; the UI
     /// snapshot harness draws onboarding in a window configured by this too.
@@ -34,7 +35,6 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
 
     private var window: NSWindow?
     private var flow: OnboardingFlow?
-    private var previewDisplay: SettingsPreviewDisplay?
     private var onFinish: ((OnboardingEnding) -> Void)?
     /// How the person ended it, once they have; nil means the close button.
     private var ending: OnboardingEnding?
@@ -47,7 +47,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     /// window closes, with how it ended -- never when Lunalyr quits with it
     /// open, so a first run that wasn't finished shows again next launch.
     /// `models` defaults to the app's own (`LunalyrModels.live`).
-    func present(firstRun: Bool, models: LunalyrModels? = nil,
+    func present(firstRun: Bool, steps: [OnboardingFlow.Step]? = nil, models: LunalyrModels? = nil,
                  onFinish: @escaping (OnboardingEnding) -> Void = { _ in }) {
         // A regular app while it is up, like Settings: key, and in the Dock.
         NSApp.setActivationPolicy(.regular)
@@ -59,26 +59,22 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         let models = models ?? .live
         self.onFinish = onFinish
         ending = nil
-        let flow = OnboardingFlow(models: models, firstRun: firstRun) { [weak self] ending in
+        let flow = OnboardingFlow(models: models, firstRun: firstRun, steps: steps ?? (firstRun ? OnboardingFlow.new : OnboardingFlow.usual)) { [weak self] ending in
             self?.end(ending)
         }
-        let display = SettingsPreviewDisplay()
-        display.activate()
         let window = OnboardingWindow(contentRect: NSRect(origin: .zero, size: LunalyrDesign.Layout.onboarding),
                                       styleMask: Self.styleMask, backing: .buffered, defer: false)
         Self.configure(window)
         // Created in code: released on close otherwise, while still referenced.
         window.isReleasedWhenClosed = false
-        let hosting = NSHostingView(rootView: OnboardingView(flow: flow, previewDisplay: display).lunalyrModels(models))
+        let hosting = NSHostingView(rootView: OnboardingView(flow: flow).lunalyrModels(models))
         // The window is the size; the view fills it, title bar included.
         hosting.sizingOptions = []
         window.contentView = hosting
         window.setContentSize(LunalyrDesign.Layout.onboarding)
         window.delegate = self
         window.center()
-        display.follow(window.screen)
         self.flow = flow
-        self.previewDisplay = display
         self.window = window
         observeOtherWindows()
         window.makeKeyAndOrderFront(nil)
@@ -102,26 +98,23 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     }
 
     /// The first run's last word, however it ended: it counts as done, the
-    /// players are followed (silently, if the music step was never reached)
+    /// players are followed (silently, if the permissions were never reached)
     /// and Open Settings opens Settings.
     static func completeFirstRun(_ ending: OnboardingEnding, models: LunalyrModels,
                                  defaults: UserDefaults = .standard) {
         models.settings.hasOnboarded = true
         OnboardingRevision.markSeen(in: defaults)
+        // Just wallpapers: what lyrics need is explained if they are ever wanted.
+        WallpaperOnly.shared.skippedLyrics = WallpaperOnly.shared.isOn
+        // System audio is optional: not asked for on the permissions page, it
+        // stays off until “Listen to my Mac’s sound” is turned on, rather than
+        // macOS asking out of the blue at the first song.
+        if models.soundAccess.undecided { models.settings.audioReactiveEnabled = false }
         models.nowPlaying.start()
         if ending == .openSettings { models.navigation.openSettings() }
     }
 
     // MARK: NSWindowDelegate
-
-    func windowDidChangeScreen(_ notification: Notification) {
-        previewDisplay?.follow(window?.screen)
-    }
-
-    /// Picks up a desktop picture changed in System Settings meanwhile.
-    func windowDidBecomeKey(_ notification: Notification) {
-        previewDisplay?.refresh()
-    }
 
     func windowWillClose(_ notification: Notification) {
         guard let closing = notification.object as? NSWindow, closing === window else { return }
@@ -132,8 +125,6 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         DispatchQueue.main.async { [weak self] in
             closing.contentView = nil
             guard let self else { return }
-            self.previewDisplay?.deactivate()
-            self.previewDisplay = nil
             self.flow = nil
             self.window = nil
             self.observers.forEach(NotificationCenter.default.removeObserver)

@@ -1,9 +1,9 @@
 import CoreText
 import SwiftUI
 
-// Shared by Mosaic, Portal and Hinge: type measured before it is set, words
+// Shared by Hinge and Carousel: type measured before it is set, words
 // pinned by their baselines, and letters drawn one by one (macOS 15) with a
-// place of their own in the row, the strip or the wheel.
+// place of their own on the wheel or the drum.
 
 /// A word's extent at 100 points: its advance, and its ink about the pen's
 /// start on the baseline (y up).
@@ -72,6 +72,8 @@ struct StagePins: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         for (index, child) in subviews.enumerated() where pins.indices.contains(index) {
             let pin = pins[index], size = child.dimensions(in: .unspecified)
+            // (A place that is no number would stop the app.)
+            guard pin.x.isFinite, pin.y.isFinite, pin.scaleX.isFinite, pin.scaleY.isFinite else { continue }
             child.place(at: CGPoint(x: bounds.minX + pin.x - size.width / 2 * pin.scaleX,
                                     y: bounds.minY + pin.y - size[.firstTextBaseline] * pin.scaleY),
                         anchor: .topLeading, proposal: .unspecified)
@@ -130,14 +132,13 @@ extension StageLyricView {
                                                   opacity: WordSymbolMark.opacity(elapsed: time - run.start))
     }
 
-    /// One word as Mosaic, Portal and Hinge set it: at rest, with the sung
+    /// One word as Hinge and Carousel set it: at rest, with the sung
     /// colour crossing it, its action's letters in both. `drawn` places the
     /// letters (`StageLetters`).
-    func stageWord(_ run: StageRun, of count: Int, size: CGFloat, waiting: Double, white: Bool = false,
-                   letters: StageLetters?) -> some View {
+    func stageWord(_ run: StageRun, of count: Int, size: CGFloat, waiting: Double, letters: StageLetters?) -> some View {
         let sample = sample(run, of: count), tile = tiled(run)
-        let swept = white || tile ? nil : sweep(run, sample)
-        let base: Color = white ? .white : tile ? tileRest(run, sample, ink.tileText) : settled(run, sample)
+        let swept = tile ? nil : sweep(run, sample)
+        let base: Color = tile ? tileRest(run, sample, ink.tileText) : settled(run, sample)
         let whole = (swept ?? 0) >= 1
         return ZStack {
             waitingText(run, whole ? sample.sung : base, waiting: waiting, size: size)
@@ -154,20 +155,19 @@ extension StageLyricView {
         .background { if tile { tileBackground(true, size: size, run: run).opacity(waiting + (1 - waiting) * Easing.smoothstep((time - run.start + 0.04) / 0.12)) } }
     }
 
-    /// The reading under a word in the three layouts, or nothing.
+    /// The reading under a word in the two layouts, or nothing.
     @ViewBuilder
-    func stageReading(_ run: StageRun, of count: Int, size: CGFloat, maxWidth: CGFloat, waiting: Double, white: Bool = false,
+    func stageReading(_ run: StageRun, of count: Int, size: CGFloat, maxWidth: CGFloat, waiting: Double,
                       letters: StageLetters?) -> some View {
         if let text = Self.reading(of: run, in: readings) {
-            let line = Self.readingSize(size, ratio: Self.stageReadingRatio), colour = white ? Color.white.opacity(0.85) : sample(run, of: count).reading
+            let line = Self.readingSize(size, ratio: Self.stageReadingRatio), colour = sample(run, of: count).reading
             Text(text).font(readingFont(size, id: run.id, ratio: Self.stageReadingRatio))
                 .foregroundStyle(colour.opacity(waiting + (1 - waiting) * Easing.smoothstep((time - run.start + 0.04) / 0.16)))
                 .modifier(StageLetterHook(letters: letters))
                 .lineLimit(1).minimumScaleFactor(0.5).frame(maxWidth: maxWidth).frame(height: line * 1.25)
         }
     }
-    /// A reading's size against its word's: a little over Fable's, as these
-    /// layouts' words are smaller (Mosaic's most of all, on their tiles).
+    /// A reading's size against its word's.
     static let stageReadingRatio: CGFloat = 0.42
     /// The room it takes under the word's line.
     static func stageReadingSlot(_ size: CGFloat) -> CGFloat { readingSlot(size, ratio: stageReadingRatio) }
@@ -181,21 +181,10 @@ extension StageLyricView {
 
 /// Where a layout puts each letter of a word.
 enum StageLetters {
-    /// Mosaic: up into the row from under it, one behind the other.
-    case rise(StageRise)
     /// Hinge: on the wheel.
     case roll(HingeRoll)
     /// Carousel: round the drum.
     case turn(CarouselSpot)
-}
-
-struct StageRise {
-    /// Seconds since the word began to arrive, and from one letter to the next.
-    var age: Double, step: Double, pace: Double
-    /// Where a letter comes from, in points.
-    var from: CGSize
-    /// The row's ink over and under the baseline: nothing shows outside it.
-    var up: CGFloat, down: CGFloat
 }
 
 struct StageLetterHook: ViewModifier {
@@ -210,9 +199,6 @@ struct StageLetterHook: ViewModifier {
 extension StageLetters {
     var padding: EdgeInsets {
         switch self {
-        case .rise(let rise):
-            let side = abs(rise.from.width) + 8, tall = rise.up * 0.4 + 8
-            return EdgeInsets(top: tall, leading: side, bottom: tall, trailing: side)
         case .roll(let roll): return EdgeInsets(top: roll.wheel.height * 1.7, leading: 90, bottom: roll.wheel.height * 1.7, trailing: 90)
         case .turn(let spot): let room = spot.drum.size * 0.9; return EdgeInsets(top: room, leading: room, bottom: room, trailing: room)
         }
@@ -222,11 +208,10 @@ extension StageLetters {
     /// or the drum; `middle`: the word's. False when nothing of it is seen.
     func place(_ rect: CGRect, baseline: CGFloat, middle: CGFloat, in c: inout GraphicsContext) -> Bool {
         switch self {
-        case .rise: return true
         case .roll(let roll):
             let local = CGPoint(x: rect.midX, y: baseline - roll.lift0)
             let x = Double(roll.x + local.x - middle), y = Double(roll.baseline - roll.lift0)
-            let off = roll.off(at: x), seen = HingeWheel.seen(off)
+            let off = roll.off(at: x), seen = roll.wheel.seen(off)
             guard seen > 0.004 else { return false }
             let place = roll.wheel.affine(x: x, y: y, off: off, raised: roll.raised)
             c.opacity *= seen
@@ -257,21 +242,7 @@ struct StageLetterRenderer: TextRenderer {
 
     func draw(layout: Text.Layout, in context: inout GraphicsContext) {
         let slices = layout.flatMap { line in line.flatMap { run in Array(run) } }
-        guard let first = slices.first else { return }
-        if case .rise(let rise) = letters {
-            let base = first.typographicBounds.origin.y
-            if rise.age < 0.9 {
-                context.clip(to: Path(CGRect(x: -4000, y: base - rise.up, width: 8000, height: rise.up + rise.down)))
-            }
-            for (index, slice) in slices.enumerated() {
-                let come = StageCurve.spring(rise.age - Double(index) * rise.step, rise.pace)
-                guard come > 0 else { continue }
-                var c = context
-                c.translateBy(x: rise.from.width * (1 - come), y: rise.from.height * (1 - come))
-                c.draw(slice, options: come < 1 ? .disablesSubpixelQuantization : [])
-            }
-            return
-        }
+        guard !slices.isEmpty else { return }
         let rects = slices.map(\.typographicBounds.rect), middle = ((rects.map(\.minX).min() ?? 0) + (rects.map(\.maxX).max() ?? 0)) / 2
         for (slice, rect) in zip(slices, rects) {
             var c = context

@@ -3,13 +3,13 @@ import Foundation
 /// Which word entrances a layout actually shows, for the Animation page.
 ///
 /// The stage layouts move word-timed lyrics their own way
-/// (`StageLyricView`). Mosaic, Portal, Hinge and Carousel show every chosen
-/// entrance where they have put the word (`StageReveal`); Torque and Fable
-/// every one except Soft focus (their own default); Road none. Every stage
-/// layout still draws Cutout · Highlight's tiles. Lyrics timed only by the
-/// line enter as a whole with any entrance, in every layout. In Torque and
-/// Fable an entrance the layout ignores is marked; Road, which ignores all
-/// but three, lists only those three (and whatever is chosen already, marked).
+/// (`StageLyricView`). Hinge and Carousel show every chosen entrance where
+/// they have put the word (`StageReveal`); Torque every one except Soft focus
+/// (its own default); Road and the layouts of moving type (`PosterLayout`) none. Every stage layout still draws Cutout ·
+/// Highlight's tiles. Lyrics timed only by the line enter as a whole with any
+/// entrance, in every layout. In Torque the entrance it ignores is marked;
+/// Road, which ignores all but three, lists only those three (and whatever is
+/// chosen already, marked).
 enum EntranceSupport {
     /// Whether `layout` shows `arrival` on lyrics timed word by word.
     static func appliesToSungWords(_ arrival: WordArrival, in layout: LyricComposition) -> Bool {
@@ -20,12 +20,12 @@ enum EntranceSupport {
         default: break
         }
         switch layout {
-        case .road: return false
-        case .hinge, .portal, .mosaic, .carousel: return true
-        case .torque, .fable: return arrival != .fade
+        case .road, .swell, .squeeze, .heavy, .dive, .rise, .corner, .strobe, .crossword, .finePrint, .shadow, .bothWays, .shear, .pour, .spill, .register, .slant, .typeset, .elbowRoom, .freshPaint, .everyLine, .dynamic: return false
+        case .hinge, .carousel: return true
+        case .torque: return arrival != .fade
         // Book prints its words on the page and moves only its highlighter:
         // no entrance is left out, none is drawn.
-        case .scattered, .echo, .spoken, .cutout, .textMessages, .book:
+        case .scattered, .spoken, .cutout, .textMessages, .book:
             return true
         }
     }
@@ -35,10 +35,14 @@ enum EntranceSupport {
     /// line (all but three; until 27 Nov 2026 they were listed and marked).
     static func hidesWholeLineEntrances(_ layout: LyricComposition) -> Bool {
         switch layout {
-        case .road: return true
+        case .road, .swell, .squeeze, .heavy, .dive, .rise, .corner, .strobe, .crossword, .finePrint, .shadow, .bothWays, .shear, .pour, .spill, .register, .slant, .typeset, .elbowRoom, .freshPaint, .everyLine, .dynamic: return true
         default: return false
         }
     }
+
+    /// Whether `layout` plays the entrance chosen for it on words as they are sung, so that how fast it plays is worth setting.
+    /// (Book moves only its highlighter.)
+    static func playsEntrances(_ layout: LyricComposition) -> Bool { layout != .book && !hidesWholeLineEntrances(layout) }
 
     /// The entrances the menu lists for `layout` (nil for Custom Mix, which
     /// lists every one). A hidden entrance that is already chosen stays

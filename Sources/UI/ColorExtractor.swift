@@ -72,6 +72,55 @@ enum ColorExtractor {
         }
     }
 
+    /// A cover's nine cells (`extractPalette`) with more than one colour in
+    /// them, whatever the cover: a wallpaper is never all grey, all white or
+    /// all of one hue (the owner, 26 Dec 2026: "never let any wallpaper only
+    /// be one colour such as gray or white"). A cover with next to no colour
+    /// gets a very light blue with aqua and lilac beside it, as light or as
+    /// dark as it is itself; one of a single hue goes on to its neighbours on
+    /// the wheel. A cover with colours of its own is left as it is, and there
+    /// is no step between the three. `plain`: how much of the first it is.
+    static func varied(_ palette: [SIMD3<Double>]) -> (grid: [SIMD3<Double>], plain: Double) {
+        guard palette.count == gridSide * gridSide else { return (palette, 0) }
+        let labs = palette.map { Perceptual.oklab(sRGB: rgb($0)) }
+        // (Its strongest cell counts as well: a black cover with a red heart has a colour.)
+        let strongest = labs.map(\.chroma).max() ?? 0, mean = labs.reduce(0) { $0 + $1.chroma } / Double(labs.count)
+        let plain = (1 - Easing.smoothstep((mean - 0.012) / 0.030)) * (1 - Easing.smoothstep((strongest - 0.05) / 0.06))
+        let middle = labs.reduce(0) { $0 + $1.l } / Double(labs.count)
+        let sum = labs.reduce(SIMD2<Double>.zero) { $0 + SIMD2($1.a, $1.b) }, main = atan2(sum.y, sum.x)
+        func apart(_ lab: OKLab) -> Double { remainder(lab.hue - main, 2 * .pi) }
+        let weight = max(1e-6, labs.reduce(0) { $0 + $1.chroma })
+        let spread = (labs.reduce(0) { $0 + apart($1) * apart($1) * $1.chroma } / weight).squareRoot()
+        let alike = (1 - Easing.smoothstep((spread - 0.15) / 0.55)) * (1 - plain)
+        // Past yellow lies olive: gold goes to orange and rose instead, and only a little towards green.
+        let gold = 1 - Easing.smoothstep((abs(remainder(main - 1.55, 2 * .pi)) - 0.15) / 0.60)
+        let grid = labs.indices.map { i -> SIMD3<Double> in
+            let lab = labs[i], way = leans[i] * (leans[i] > 0 ? 1 - 1.5 * gold : 1 + 0.25 * gold) * alike
+            let rich = lab.chroma * (1 + alike * (max(1, 0.6 * strongest / max(0.01, lab.chroma)) - 1) * 0.7)
+            // (A deep red turned towards orange is brown: it goes the other way.)
+            var turned = OKLab(l: lab.l, chroma: rich, hue: lab.hue + way)
+            if way > 0.02, rich > 0.04, LyricHighlight.isMuddy(turned), !LyricHighlight.isMuddy(lab) || lab.l < 0.62 && abs(remainder(lab.hue - 0.45, 2 * .pi)) < 0.35 { turned = OKLab(l: lab.l, chroma: rich, hue: lab.hue - way * 0.8) }
+            // As light as it is, with steps of its own, and never so light or so dark that no colour shows.
+            let light = min(0.86, max(0.30, middle + (lab.l - middle) * 0.7 + steps[i]))
+            let iced = OKLab(l: light, chroma: ices[i].1, hue: ices[i].0)
+            return hsb(Perceptual.sRGB(Perceptual.clipped(Perceptual.mix(turned, iced, plain))))
+        }
+        return (plain + alike > 0.001 ? grid : palette, plain)
+    }
+    /// By cell: which way a single hue turns, how much lighter or darker a
+    /// colourless one stands than the rest, and the hue and strength it gets.
+    private static let leans: [Double] = [0, 0.30, 0.55, -0.45, -0.75, 0.20, -0.45, 0.75, 0.75]
+    private static let steps: [Double] = [-0.08, 0.04, 0.09, -0.02, 0.05, -0.11, 0.02, 0.10, -0.05]
+    private static let ices: [(Double, Double)] = [(4.35, 0.085), (4.05, 0.075), (3.60, 0.070), (4.70, 0.080), (4.30, 0.070), (5.20, 0.085), (5.35, 0.080), (4.20, 0.060), (4.55, 0.095)]
+
+    private static func rgb(_ hsb: SIMD3<Double>) -> SIMD3<Double> {
+        func channel(_ offset: Double) -> Double {
+            let k = (hsb.x * 6 + offset).truncatingRemainder(dividingBy: 6)
+            return hsb.z * (1 - hsb.y * max(0, min(k, 4 - k, 1)))
+        }
+        return SIMD3(channel(5), channel(3), channel(1))
+    }
+
     static func accent(in palette: [SIMD3<Double>]) -> SIMD3<Double> {
         let stops = AlbumWallpaperPalette.sampleIndices.compactMap { palette.indices.contains($0) ? palette[$0] : nil }
         return stops.max { $0.y * $0.z < $1.y * $1.z } ?? fallbackHSBPalette[2]

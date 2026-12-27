@@ -459,6 +459,7 @@ final class QueueScriptCompileTests: XCTestCase {
             .write(to: app.appendingPathComponent("Contents/Info.plist"))
 
         let bodies: [String: String] = [
+            "read": AppleMusicSearch.queueBody,
             "prepare": AppleMusicSearch.prepareQueue(persistentID: "AB12", index: 7, leftovers: ["0A1B", "2C3D"]),
             "prepare, no position": AppleMusicSearch.prepareQueue(persistentID: "AB12", index: nil, leftovers: []),
             "make": AppleMusicSearch.makeQueue(),

@@ -287,15 +287,17 @@ struct WavefieldModes {
     }
 
     private static func ambient(at time: Float) -> WavefieldFrame {
+        // (One shape after another comes up and goes, slowly: it stood all but
+        // still with no song.)
         let shimmer = 0.5 + 0.5 * sin(time * 0.42)
         let modes = atlas[4..<16].enumerated().map { index, resonance -> WavefieldModeUniforms in
-            let rate: Float = 0.08 + resonance.frequencyNorm * 0.18
+            let rate: Float = 0.30 + resonance.seed * 0.26
             let offset: Float = Float(index) * 0.73
-            let wave: Float = 0.5 + 0.5 * sin(time * rate + offset)
-            let phase: Float = resonance.seed * 2 * .pi
+            let wave: Float = 0.5 + 0.5 * sin(time * rate + offset * 3)
+            let phase: Float = resonance.seed * 2 * .pi + time * (0.10 + resonance.frequencyNorm * 0.16)
             let coherence: Float = 0.42 + resonance.frequencyNorm * 0.28
             let layer: Float = index % 3 == 0 ? 1 : 0
-            return uniforms(resonance, weight: 0.16 + wave * 0.08, phase: phase,
+            return uniforms(resonance, weight: 0.04 + wave * wave * 0.30, phase: phase,
                 coherence: coherence, layer: layer, excitation: 0.18 + wave * 0.08, pulse: 0.08 + wave * 0.08)
         }
         let onset = 0.02 + shimmer * 0.01

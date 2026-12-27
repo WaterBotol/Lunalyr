@@ -78,13 +78,14 @@ body:
       options:
         - Not related to typography
         - Scattered
-        - Constellation
-        - Constellation + Editorial
-        - Echo
-        - Editorial
         - Spoken
-        - Cascade
         - Cutout
+        - Hinge
+        - Torque
+        - Road
+        - Carousel
+        - Text messages
+        - Book
         - Not sure
   - type: dropdown
     id: wallpaper

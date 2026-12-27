@@ -34,7 +34,7 @@ struct WhatsNewNotes: Equatable {
              detail: "Twelve new ones, from a neon city to swimming jellyfish, each part moved by its own instrument.",
              symbol: "waveform"),
         Item(title: "Layouts, brought to life",
-             detail: "Carousel is new; Mosaic, Portal, Hinge and Echo are redrawn, and Book opens on a title page.",
+             detail: "Carousel is new, Hinge is redrawn, and Book opens on a title page.",
              symbol: "textformat"),
         Item(title: "Sixty-six action words",
              detail: "Rain ripples, a rocket takes off, a secret is written in invisible ink.",

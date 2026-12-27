@@ -38,7 +38,8 @@ enum WordPresence {
     static func entrance(_ p: Double) -> Double { 1 + 0.8 * extra(p) }
     static func exit(_ p: Double) -> Double { 1 + 0.8 * extra(p) }
     /// A held word's swell (above 1) and drift; a rolling focus word's pose.
-    static func hold(_ p: Double) -> Double { 1 + 0.7 * extra(p) }
+    /// The same at any strength: a word arrives strongly and is then still.
+    static func hold(_ p: Double) -> Double { 1 }
     /// A held word's glow: its alpha and the radius term.
     static func glow(_ p: Double) -> Double { 1 + 0.35 * extra(p) }
 
@@ -84,7 +85,7 @@ enum WordPresence {
             * (1 - Easing.smoothstep((time - max(end, start + 0.15)) / 0.35))
         var pose = StagePose()
         pose.dy = 0.32 * extra * remaining - 0.26 * extra * l
-        pose.scale = (1 - 0.12 * extra * remaining) * (1 + 0.06 * extra * sung) * (1 - 0.04 * extra * l)
+        pose.scale = (1 - 0.12 * extra * remaining) * (1 + 0.02 * extra * sung) * (1 - 0.04 * extra * l)
         // The spring overshoots (a > 1): never a negative blur.
         pose.blur = max(0, 2 * extra * remaining) + 2.4 * extra * l
         return pose

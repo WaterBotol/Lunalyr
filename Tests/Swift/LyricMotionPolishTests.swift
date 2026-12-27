@@ -359,7 +359,7 @@ final class LyricMotionPolishTests: XCTestCase {
 
     func testARepeatedShortcutKeepsItsNoteUpAndSwapsOnlyTheWords() {
         let memory = LyricNoteMemory()
-        let first = LunalyrExtras.Note(text: "Layout: Echo", symbol: "textformat", at: 100)
+        let first = LunalyrExtras.Note(text: "Layout: Hinge", symbol: "textformat", at: 100)
         let chain = memory.observe(first)
         XCTAssertEqual(LyricNoteView.presence(first, chain: chain, wall: 100), 0)
         let second = LunalyrExtras.Note(text: "Layout: Hinge", symbol: "textformat", at: 100.8)
@@ -392,14 +392,6 @@ final class LyricMotionPolishTests: XCTestCase {
         let c = WallpaperNoteLayer(size: CGSize(width: 800, height: 600), mood: .neutral, interval: 1.0 / 60)
         XCTAssertEqual(a, b)
         XCTAssertNotEqual(a, c)
-    }
-
-    func testANoteWhilePausedGetsAClockThatEnds() {
-        let note = LunalyrExtras.Note(text: "Wallpaper paused", symbol: "pause", at: 50)
-        let frames = LyricNoteView.frames(for: note, from: 50.01, interval: 1.0 / 60)
-        XCTAssertGreaterThan(frames.count, 100)
-        XCTAssertLessThanOrEqual(frames.last?.timeIntervalSinceReferenceDate ?? 0, 50 + WallpaperMotion.toastLife + 0.03)
-        XCTAssertTrue(LyricNoteView.frames(for: note, from: 60, interval: 1.0 / 60).isEmpty)
     }
 
     // MARK: W22

@@ -253,7 +253,7 @@ enum BookShaders {
                        ShaderLibrary.wlBookLeaf(nothing, four, nothing, four, four),
                        ShaderLibrary.wlBookBurn(nothing, four, four, four)]
         let layers = [ShaderLibrary.wlBookLens(nothing, nothing, nothing, nothing, nothing, two, four, .float3(1, 1, 1), four, two, two),
-                      ShaderLibrary.wlBookSettle(nothing, nothing, nothing, nothing, nothing, nothing, nothing)]
+                      ShaderLibrary.wlBookSettle(nothing, nothing, nothing, nothing, nothing, two, nothing)]
         Task(priority: .utility) {
             for shader in colours { try? await shader.compile(as: .colorEffect) }
             for shader in layers { try? await shader.compile(as: .layerEffect) }

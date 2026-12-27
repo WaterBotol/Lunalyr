@@ -4,7 +4,8 @@ import XCTest
 final class TestIsolationTests: XCTestCase {
     func testHostUsesTheDebugPreferencesDomain() {
         // UserDefaults.standard belongs to the host app's bundle identifier.
-        XCTAssertEqual(Bundle.main.bundleIdentifier, "local.verso.custom.debug")
+        // (A copy that runs a part of the suite beside others has one of its own after it: `local.verso.custom.debug.2`.)
+        XCTAssertEqual(Bundle.main.bundleIdentifier?.hasPrefix("local.verso.custom.debug"), true)
         XCTAssertNotEqual(Bundle.main.bundleIdentifier, LunalyrTestEnvironment.releaseBundleIdentifier)
     }
 

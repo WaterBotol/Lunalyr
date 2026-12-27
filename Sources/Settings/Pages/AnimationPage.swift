@@ -2,8 +2,7 @@ import SwiftUI
 
 /// The Layout inspector, beside the layouts to choose from: how words enter (and, under More options, how
 /// early the next word's preview appears), the dots in instrumental breaks,
-/// word symbols and action words, and Echo's own
-/// control while that layout is in use. Like Text, it edits the Desktop or
+/// word symbols and action words. Like Text, it edits the Desktop or
 /// the Floating style, as the switch under the picture says; word controls
 /// are kept per layout, chosen under the picture.
 @MainActor
@@ -26,6 +25,11 @@ struct AnimationPage: View {
         LookInspectorForm {
             InspectorTitle(title: "Layout",
                            subtitle: floating.isFloating ? "The Floating style. The desktop keeps its own." : nil)
+            InspectorSection("Speed") {
+                speed("Layout speed", $s.layoutSpeeds, s.layoutSpeedKey)
+                    .help("How fast the layout's own moves play")
+                InspectorCaption("\(s.lyricComposition?.title ?? LyricMix.title(s.lyricMix) ?? "Custom Mix") only: every layout keeps its own speed. Words still land as they are sung.")
+            }
             wordEntrances
             InspectorSection("Instrumental breaks") {
                 Toggle("Show typing dots during instrumental breaks", isOn: $s.showInterludes)
@@ -49,20 +53,6 @@ struct AnimationPage: View {
         .lunalyrReveal(EntranceSupport.note(selected: s.arrival(in: style), layout: s.lyricComposition, mix: chosenMix))
     }
 
-    /// What Word entrances' More options is called while it holds
-    /// Echo's slider, a layout setting, not an entrance (N10): it says so
-    /// rather than "More options".
-    static func tuningTitle(preview: Bool, layouts: Bool) -> String? {
-        guard layouts else { return nil }
-        return preview ? "Preview and layout fine-tuning" : "Layout fine-tuning"
-    }
-
-    /// Echo's own fine-tuning, under Word entrances' More options (a
-    /// section of its own until 26 Nov 2026). Custom Mix can pick Echo, so
-    /// it stays reachable there. (Constellation's Spread and Links went
-    /// with it when it was merged into Scattered, 27 Nov 2026.)
-    private var showsEcho: Bool { style == .echo || automatic }
-
     private func layoutHeader(_ title: String) -> some View {
         Text(title)
             .font(.system(size: 12, weight: .semibold))
@@ -70,15 +60,12 @@ struct AnimationPage: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    @ViewBuilder private var layoutTuning: some View {
-        if showsEcho {
-            layoutHeader("Echo")
-            ValueSlider("Repeats", value: $s.echoStrength, in: 0...1.8, step: 0.01,
-                        format: SettingsFormat.percent)
-        }
-        if automatic {
-            InspectorCaption("Echo uses this when Custom Mix picks it.")
-        }
+    /// A speed kept by layout or by entrance; at 1 none is kept.
+    private func speed(_ title: String, _ speeds: Binding<[String: Double]>, _ key: String) -> some View {
+        ValueSlider(title, value: Binding(get: { LyricTempo.kept(speeds.wrappedValue[key]) },
+                                          set: { let speed = LyricTempo.kept($0); speeds.wrappedValue[key] = speed == 1 ? nil : speed }),
+                    in: LyricTempo.range, step: LyricTempo.step, minimumLabel: "Slower", maximumLabel: "Faster",
+                    format: SettingsFormat.multiplier, spoken: { $0.formatted(.number.precision(.fractionLength(0...2))) + " times" })
     }
 
     private var wordEntrances: some View {
@@ -119,6 +106,11 @@ struct AnimationPage: View {
                 }
                 }
             }
+            if EntranceSupport.playsEntrances(style) {
+                speed("Entrance speed", $s.entranceSpeeds, s.entranceSpeedKey(in: style))
+                    .help("How fast a word makes its entrance, on top of the layout's speed")
+                    .revealRow()
+            }
             // Checkboxes, as every other on/off row on this page (22 Nov #18).
             Toggle("Reveal sung words", isOn: Binding(get: { s.revealsWords(in: style) },
                                                        set: { s.wordRevealByStyle[s.wordControlsKey] = $0 }))
@@ -136,17 +128,12 @@ struct AnimationPage: View {
             }
             InspectorCaption(automatic ? "Reveal and preview apply to every layout Custom Mix picks; a layout you choose keeps its own."
                                        : "Reveal and preview apply to this layout only; each layout keeps its own.")
-            if previews || showsEcho {
-                MoreOptions(Self.tuningTitle(preview: previews,
-                                             layouts: showsEcho)) {
-                    if previews {
-                        ValueSlider("Preview lead", value: $s.nextWordPreviewLead, in: 0.15...1.25, step: 0.05,
-                                    format: SettingsFormat.seconds,
-                                    spoken: { SettingsFormat.spokenSeconds($0) + " before the next word" })
-                            .help("How long before each word its faint preview appears")
-                            .revealRow()
-                    }
-                    layoutTuning
+            if previews {
+                MoreOptions {
+                    ValueSlider("Preview lead", value: $s.nextWordPreviewLead, in: 0.15...1.25, step: 0.05,
+                                format: SettingsFormat.seconds,
+                                spoken: { SettingsFormat.spokenSeconds($0) + " before the next word" })
+                        .help("How long before each word its faint preview appears")
                 }
                 .revealRow()
             }

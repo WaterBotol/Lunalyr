@@ -22,10 +22,10 @@ struct MenuBarFooter: View {
                 .help("\(LunalyrExtras.Titles.settings) (⌘,)")
             Button { models.resolved.navigation.openGuide() } label: { Label("Guide", systemImage: "questionmark.circle") }
                 .keyboardShortcut("?", modifiers: .command)
-                .help("Every feature, explained: layouts, Karaoke, readings, shortcuts and help (⌘?)")
+                .help("How to do things, and what to do if something’s wrong (⌘?)")
             Button { anchor.popUp(items) } label: { Label("More", systemImage: "ellipsis.circle") }
                 .background(MenuPanelMenuAnchor(handle: anchor))
-                .help("The player to follow, Discord and updates")
+                .help(WallpaperOnly.shared.isOn ? "Updates" : "The player to follow, Discord and updates")
                 .accessibilityHint("Opens a menu of choices")
             Spacer(minLength: 0)
             Button("Quit") { NSApplication.shared.terminate(nil) }
@@ -39,6 +39,10 @@ struct MenuBarFooter: View {
     }
 
     private var items: [MenuPanelMenuItem] {
+        // Wallpaper only has no player and no song to show.
+        if WallpaperOnly.shared.isOn {
+            return Array(Self.items(players: [], discord: false, toggleDiscord: {}, canUpdate: !updates.buttonDisabled, update: { updates.check() }).suffix(1))
+        }
         let choices = PlayerOptions.Choice.offered(installed: Set(models.resolved.installedPlayers), current: players.choice,
                                                    webPlayers: players.followsWebPlayers, localPlayers: players.followsLocalPlayers)
         return Self.items(players: choices.map { choice in ("\(choice)", choice.title, players.choice == choice, { players.choice = choice }) },

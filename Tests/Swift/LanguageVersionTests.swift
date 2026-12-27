@@ -292,6 +292,56 @@ final class LanguageVersionTests: XCTestCase {
         XCTAssertEqual(Catalogue.asked.count, 4, "searched here and in Japan, but no entry of that length")
     }
 
+    /// THE BOOK 2 has one number in Australia and another in Japan: asked for
+    /// by the first, Japan's storefront has nothing (the owner, 25 Dec 2026,
+    /// of English words under a Japanese song: "did it turn translation to
+    /// replace japanese").
+    func testAnAlbumWithAnotherNumberInJapanIsSearchedForThere() async {
+        func song(_ id: Int, _ name: String, _ album: String, _ seconds: Int) -> String {
+            #"{"trackId":\#(id),"artistName":"YOASOBI","trackName":"\#(name)","collectionName":"\#(album)","trackTimeMillis":\#(seconds * 1000)}"#
+        }
+        func reply(_ songs: String...) -> Data { Data(#"{"resultCount":\#(songs.count),"results":[\#(songs.joined(separator: ","))]}"#.utf8) }
+        var playing = query("Falling Star"); playing.album = "Second Book"; playing.duration = 213
+        Catalogue.search = reply(song(1, "Falling Star (English Version)", "English Side", 214), song(2, "Falling Star", "Second Book", 213))
+        Catalogue.lookup = reply()
+        Catalogue.searchJP = reply(song(1, "Falling Star (English Version)", "English Side", 214), song(8, "流れ星", "流れ星 - Single", 215),
+                                   song(9, "流れ星", "Second Book", 213))
+        let found = await titles.original(for: playing)
+        XCTAssertEqual(found, OriginalTitles.Found(title: "流れ星", album: "Second Book"))
+        XCTAssertEqual(Catalogue.asked.count, 3)
+
+        // The English version, on an album of its own that names no version, keeps its name.
+        var english = query("Romance"); english.album = "English Side 2"; english.duration = 167
+        Catalogue.search = reply(song(3, "Romance", "English Side 2", 167))
+        Catalogue.searchJP = reply(song(8, "大正", "Second Book", 166), song(9, "Romance", "English Side 2", 167))
+        let none = await titles.original(for: english)
+        XCTAssertNil(none)
+    }
+
+    func testAnOldNoneIsAskedAgainAndAnOldTitleIsKept() async throws {
+        func stored(_ version: String, _ found: String) -> String {
+            #""\#(version)|racing into the night|yoasobi||258":{\#(found)"storedAt":\#(Date().timeIntervalSinceReferenceDate - 60)}"#
+        }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent("OriginalTitles.json"), playing = query("Racing into the Night")
+        XCTAssertEqual(OriginalTitles.key(playing), "v4|racing into the night|yoasobi||258")
+        try Data("{\(stored("v3", ""))}".utf8).write(to: file)
+        var asks = await titles.asksAgain(playing)
+        XCTAssertTrue(asks)
+        let found = await titles.original(for: playing)
+        XCTAssertEqual(found?.title, "夜に駆ける")
+        asks = await titles.asksAgain(playing)
+        XCTAssertFalse(asks)
+
+        try Data("{\(stored("v3", #""found":{"title":"夜に駆ける"},"#))}".utf8).write(to: file)
+        let reopened = OriginalTitles(folder: folder, session: session(), storefront: "us", spacing: 0), before = Catalogue.asked.count
+        let kept = await reopened.original(for: playing)
+        XCTAssertEqual(kept?.title, "夜に駆ける")
+        asks = await reopened.asksAgain(playing)
+        XCTAssertFalse(asks)
+        XCTAssertEqual(Catalogue.asked.count, before)
+    }
+
     func testFallbackSearchesUnderTheJapaneseTitle() async throws {
         nonisolated(unsafe) var asked: [String] = []
         let playing = query("Racing into the Night")

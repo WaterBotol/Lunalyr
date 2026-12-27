@@ -434,6 +434,21 @@ final class VisualiserRenderTests: XCTestCase {
 
     // MARK: - The renderer
 
+    /// The tunnel reaches the sides of a screen twice as wide as usual (it was black for a quarter of it at either end).
+    @MainActor
+    func testTheTunnelFillsAVeryWideScreen() async throws {
+        let renderer = try VisualiserRenderer(); var settings = VisualiserRenderSettings()
+        settings.width = 320; settings.height = 90; settings.preroll = 0.5; settings.seconds = 0.2; settings.fps = 10; settings.fullResolution = true
+        var last: RenderedFrame?
+        try await renderer.render(.tunnel, music: Self.music(.fullMix), settings: settings) { last = $0 }
+        let image = try XCTUnwrap(last).image
+        for columns in [24..<56, 264..<296] {
+            var sum = 0.0
+            for y in 0..<image.height { for x in columns { for c in 0..<3 { sum += Double(image.pixels[(y * image.width + x) * 4 + c]) } } }
+            XCTAssertGreaterThan(sum / Double(image.height * columns.count * 3), 2, "black at \(columns)")
+        }
+    }
+
     /// A few frames through the production coordinator, kept in memory.
     @MainActor
     func testHarnessDrawsThroughTheProductionRenderer() async throws {

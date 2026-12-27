@@ -16,7 +16,7 @@ struct AdvancedPage: View {
     static let pages: [(page: SettingsPage, title: String, about: String)] = [
         (.wallpaper, "Wallpaper", "Visualisers, music videos, patterns"),
         (.typography, "Text and colour", "Fonts, sweep colours, shadows, titles"),
-        (.animation, "Word effects", "Entrances, symbols, action words"),
+        (.animation, "Word effects", "Speed, entrances, symbols, action words"),
         (.lyrics, "Timing and sources", "Where lyrics come from, offsets"),
         (.readings, "Readings and translation", "Languages, tone marks"),
         (.covers, "Animated covers", "Moving album art from Apple Music"),
@@ -35,7 +35,7 @@ struct AdvancedPage: View {
             }
             .padding(.horizontal, 26).padding(.top, 26).padding(.bottom, 24)
             .frame(maxWidth: 940, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .holdsColumnWidth()
         }
         .background(Color.studio(.window))
         .onAppear { if searchRequest > 0 { searching = true } }

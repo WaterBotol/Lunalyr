@@ -109,6 +109,7 @@ final class BookTagPath {
         var end: Double?
         var rests: [BookPage.Rest]
         var view: CGSize
+        var tempo: Double
     }
     private var key: Key?
     private var stops: [BookCamera.Stop] = []
@@ -117,7 +118,7 @@ final class BookTagPath {
     /// `em`: points an em, on a stage 1118 high.
     func swing(at time: Double, page: BookPage, view: CGSize, em: Double) -> Swing {
         let now = Key(places: page.places.count, first: page.places.first?.frame, last: page.places.last?.frame,
-                      end: page.places.last?.end, rests: page.rests, view: view)
+                      end: page.places.last?.end, rests: page.rests, view: view, tempo: page.tempo)
         if key != now {
             key = now
             stops = BookCamera.stops(page, view: view, framing: .closeUp)
@@ -184,6 +185,7 @@ struct BookTagView: View {
     let swing: BookTagPath.Swing
     let level: Double
     let stage: CGSize
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         let scale = BookTag.scale(on: stage), rest = BookTag.rest(held.place, on: stage)
@@ -200,8 +202,7 @@ struct BookTagView: View {
                 .position(x: hole.x, y: hole.y + (BookTag.size.height / 2 - BookTag.eyelet) * scale)
             // The half of the loop behind the card.
             thread(from: CGPoint(x: top.x + 3 * scale, y: top.y), to: CGPoint(x: up.x + 4.5 * scale, y: up.y + 6 * scale), bow: bow, scale: scale)
-            BookTagCard(held: held, cover: cover, coverLevel: coverLevel)
-                .equatable()
+            card(scale: scale * displayScale)
                 .frame(width: BookTag.size.width, height: BookTag.size.height)
                 .scaleEffect(scale)
                 .rotationEffect(.degrees(swing.turn), anchor: UnitPoint(x: 0.5, y: 0.5 + (BookTag.eyelet / BookTag.size.height - 0.5) * scale))
@@ -215,23 +216,87 @@ struct BookTagView: View {
         .allowsHitTesting(false)
     }
 
-    /// Plain linen thread, its thin shadow on the page beside it.
-    private func thread(from top: CGPoint, to end: CGPoint, bow: CGFloat, scale: CGFloat) -> some View {
-        Canvas { context, _ in
-            var path = Path()
-            path.move(to: top)
-            path.addQuadCurve(to: end, control: CGPoint(x: (top.x + end.x) / 2 + bow, y: (top.y + end.y) / 2))
-            for (width, strength) in [(7.0, 0.05), (4.6, 0.09), (2.6, 0.13)] {
-                context.stroke(path.offsetBy(dx: 5 * scale, dy: 7 * scale), with: .color(.black.opacity(strength)),
-                               style: StrokeStyle(lineWidth: width * scale, lineCap: .round))
-            }
-            context.stroke(path, with: .color(Color(red: 0.42, green: 0.36, blue: 0.29)), style: StrokeStyle(lineWidth: 2.3 * scale, lineCap: .round))
-            context.stroke(path.offsetBy(dx: -0.35 * scale, dy: 0), with: .color(Color(red: 0.74, green: 0.67, blue: 0.56)),
-                           style: StrokeStyle(lineWidth: 1.1 * scale, lineCap: .round))
+    /// Its picture, and until there is one, or while its cover comes in, the
+    /// card itself.
+    @ViewBuilder
+    private func card(scale: CGFloat) -> some View {
+        if let picture = BookTagPictures.shared.picture(held, cover: cover, coverLevel: coverLevel, scale: scale) {
+            Image(decorative: picture, scale: 1).resizable().interpolation(.low)
+        } else {
+            BookTagCard(held: held, cover: cover, coverLevel: coverLevel).equatable()
         }
-        .frame(width: stage.width, height: stage.height)
     }
 
+    /// Plain linen thread, its thin shadow on the page beside it
+    /// (`wlBookThread`): five strokes of it as paths, twice over, were as much
+    /// work in every frame as the lines of the page.
+    private func thread(from top: CGPoint, to end: CGPoint, bow: CGFloat, scale: CGFloat) -> some View {
+        let box = Self.box(from: top, to: end, bow: bow, scale: scale)
+        return Rectangle()
+            .fill(ShaderLibrary.wlBookThread(.float4(top.x - box.minX, top.y - box.minY, end.x - box.minX, end.y - box.minY),
+                                             .float3(bow, scale, 1 / max(displayScale, 1))))
+            .frame(width: box.width, height: box.height)
+            .offset(x: box.minX, y: box.minY)
+    }
+
+    /// Where a thread and its shadow are: half as far out as `bow` pulls it
+    /// at the most, and its shadow down and to the right.
+    static func box(from top: CGPoint, to end: CGPoint, bow: CGFloat, scale: CGFloat) -> CGRect {
+        let middle = (top.x + end.x) / 2 + bow, room = 4 * scale + 1
+        let left = min(top.x, end.x, middle) - room, right = max(top.x, end.x, middle) + 5 * scale + room
+        let high = min(top.y, end.y) - room, low = max(top.y, end.y) + 7 * scale + room
+        return CGRect(x: left.rounded(.down), y: high.rounded(.down), width: (right - left).rounded(.up) + 1, height: (low - high).rounded(.up) + 1)
+    }
+}
+
+/// Pictures of the last few cards. A card is the same in every frame, wherever
+/// it swings, but was set, printed and cut afresh for each: a fifth of what
+/// Book asked of the processor.
+@MainActor
+final class BookTagPictures {
+    static let shared = BookTagPictures()
+    private struct Key: Equatable {
+        let held: BookTag.Held
+        let cover: NSImage?
+        let scale: CGFloat
+        static func == (a: Self, b: Self) -> Bool { a.held == b.held && a.cover === b.cover && a.scale == b.scale }
+    }
+    private var made: [(key: Key, picture: CGImage)] = []
+    /// Being waited for: one for each screen, where there are two.
+    private var wanted: [Key] = []
+    static let kept = 3
+    /// Drawn this much larger than it is shown, and read plainly
+    /// (`Image.Interpolation.low`): turned on its thread, its small print is as
+    /// sharp as set. Smoothed down from twice its size it was a little soft,
+    /// which shows on a display that is not Retina.
+    static let over: CGFloat = 3
+    /// How long a card has hung before its picture is made, and the longest
+    /// that waits for nothing to be moving (s): it takes a few milliseconds.
+    static let settled = 0.8, patience = 12.0
+
+    /// The card's picture, once there is one; `scale`, its pixels to a point.
+    func picture(_ held: BookTag.Held, cover: NSImage?, coverLevel: Double, scale: CGFloat) -> CGImage? {
+        guard cover == nil || coverLevel >= 1 else { return nil }
+        let key = Key(held: held, cover: cover, scale: scale)
+        if let known = made.first(where: { $0.key == key }) { return known.picture }
+        guard !wanted.contains(key) else { return nil }
+        wanted = (wanted + [key]).suffix(Self.kept)
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(Self.settled * 1e9))
+            let until = ProcessInfo.processInfo.systemUptime + Self.patience
+            while self?.wanted.contains(key) == true, !QuietMoment.shared.isQuiet(), ProcessInfo.processInfo.systemUptime < until { try? await Task.sleep(nanoseconds: 100_000_000) }
+            guard let self, self.wanted.contains(key) else { return }
+            self.wanted.removeAll { $0 == key }
+            if let picture = Self.draw(held, cover: cover, scale: scale) { self.made = [(key, picture)] + self.made.prefix(Self.kept - 1) }
+        }
+        return nil
+    }
+
+    static func draw(_ held: BookTag.Held, cover: NSImage?, scale: CGFloat) -> CGImage? {
+        let renderer = ImageRenderer(content: BookTagCard(held: held, cover: cover, coverLevel: 1))
+        renderer.scale = min(8, scale * over)
+        return renderer.cgImage
+    }
 }
 
 /// The card's shadow on the page. It hangs a little off the paper, its foot

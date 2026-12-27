@@ -127,6 +127,13 @@ final class LyricsFetcher {
             return report
         }
     }
+    /// Lyrics in Latin script only, saved while the song's original title was
+    /// wrongly said to be the listed one (`OriginalTitles.asksAgain`): they
+    /// may be its English version's. (Offline they are better than none.)
+    private func chosenInTheWrongLanguage(_ candidate: LyricCandidate, query: LyricQuery) async -> Bool {
+        guard OriginalTitles.enabled, isOnline(), LyricLanguage.script(of: candidate) == .latin else { return false }
+        return await OriginalTitles.shared.asksAgain(query)
+    }
     private func run(_ query: LyricQuery, force: Bool, saves: Bool, options given: LyricSourceOptions.Snapshot?,
                      onUpdate: (@Sendable (LyricLookupReport) async -> Void)?) async -> LyricLookupReport {
         let options: LyricSourceOptions.Snapshot
@@ -150,7 +157,8 @@ final class LyricsFetcher {
         var offered: [LyricCandidate] = []
         var states: [LyricSourceID: String] = [:]
         if !force, !online.isEmpty {
-            if let candidate = SavedLyrics.readCandidate(key, in: cacheFolder), online.contains(candidate.source) {
+            if let candidate = SavedLyrics.readCandidate(key, in: cacheFolder), online.contains(candidate.source),
+               await !chosenInTheWrongLanguage(candidate, query: query) {
                 saved = candidate
                 for id in online { states[id] = id == candidate.source ? "Saved match" : "Not checked: a saved match was used" }
                 LyricTrace.emit(LyricTraceEvent(kind: .cache, message: "saved automatic choice used; no online source asked",

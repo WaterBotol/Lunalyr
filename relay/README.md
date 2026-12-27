@@ -11,12 +11,28 @@ It runs on [Cloudflare Workers](https://developers.cloudflare.com/workers/) with
 - `PROTOCOL.md`: the wire format shared with the macOS app
 - `test/`: tests that run in the real Workers runtime (`npm test`)
 - `scripts/smoke.mjs`: a quick end-to-end check against a running relay
+- `scripts/bundle.mjs`: makes the copy of the relay that Lunalyr carries and can set up itself; run it after changing `src` or `wrangler.toml`
+- `scripts/bundle-check.mjs`: runs that copy against small stand-ins for the Workers runtime
 
 Lunalyr shows no listen-along controls until you enter a relay URL, so nothing connects anywhere until you have deployed your own relay.
 
-## Deploy your own relay
+## Set it up from Lunalyr
 
-You do this once. It takes about ten minutes.
+This is the short way, and needs no Terminal.
+
+1. In Lunalyr, open **Settings > App** and click **Set up…** next to **Listen along with friends**.
+2. Click **Open Cloudflare**. Sign in, or make a free account; if it's new, click the link in the email Cloudflare sends to confirm your address. The page for making an API token opens with a name and one permission filled in (Workers Scripts, Edit). Click **Continue to summary**, then **Create token**, and copy the token.
+3. Paste it into Lunalyr and click **Set up**.
+
+Lunalyr then does what the steps further down do by hand: it takes a `workers.dev` name for your account if it has none (`listen-` and eight random characters; you can change it in the dashboard), uploads the Worker with its Durable Object class and rate limit, turns its address on, waits until `/health` answers and fills in **Relay**. It turns no sharing on.
+
+The token goes to `api.cloudflare.com` over https and nowhere else. Lunalyr keeps it in memory while the window is open and never saves it, so you can delete it in the dashboard (**My Profile > API Tokens**) as soon as the relay is there.
+
+To update the relay later, click **Update Relay…** in **Settings > Advanced > Discord & lyric card** and do the same again. The address stays the same, and a relay deployed by hand under the name `lunalyr-relay` is updated too.
+
+## Deploy it by hand
+
+You do this once. It takes about ten minutes. (Set up from Lunalyr instead, above, unless you want to change something in the relay.)
 
 ### 1. What you need
 
@@ -76,7 +92,7 @@ In Lunalyr, open **Settings > Share**, paste the URL (for example `https://lunal
 
 ### Updating later
 
-When a new version of the relay comes with Lunalyr, run `npm install` and `npx wrangler deploy` again in this folder. The URL stays the same.
+When a new version of the relay comes with Lunalyr, use **Update Relay…** (above), or run `npm install` and `npx wrangler deploy` again in this folder. The URL stays the same.
 
 ### Removing it
 
@@ -142,6 +158,8 @@ The free plan includes one rate-limiting rule. Keep the relay's own limit in pla
 npm install
 npm test            # vitest in the Workers runtime (Miniflare)
 npm run typecheck   # tsc
+node scripts/bundle.mjs         # after a change: the copy in Lunalyr (Node 22.13 or later)
+node scripts/bundle-check.mjs   # runs that copy
 npx wrangler dev    # local relay on http://localhost:8787
 node scripts/smoke.mjs          # against the local relay
 ```

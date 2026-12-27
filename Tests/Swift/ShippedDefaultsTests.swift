@@ -29,17 +29,19 @@ final class ShippedDefaultsTests: XCTestCase {
         XCTAssertEqual(s.backgroundMode, .visualizer)
         XCTAssertEqual(s.audioVisualizerStyle, .starTrails)
         XCTAssertEqual(s.patternStyle?.rawValue, 9)
-        XCTAssertEqual(s.shaderStyle?.rawValue, "lightTrails")
+        XCTAssertEqual(s.shaderStyle?.rawValue, "flock")
         XCTAssertEqual(s.preferredScrimStrength, 0.77, accuracy: 1e-9)
         XCTAssertEqual(s.motionPlacement, .fit)
         XCTAssertFalse(s.useMotionArtwork)
         XCTAssertTrue(s.audioReactiveEnabled)
         XCTAssertEqual(s.audioSensitivity, 3.0)
         XCTAssertEqual(s.noLyrics, .trackName)
-        XCTAssertEqual(s.onBattery, .colourOnly)
+        XCTAssertEqual(s.onBattery, .lightEffects, "the wallpaper stays on battery, at 30 frames a second")
         XCTAssertEqual(s.animationRate, .smooth)
+        XCTAssertEqual(s.effectSpeed, 0.95)
+        XCTAssertEqual(s.musicVideoFallback, .shader); XCTAssertEqual(s.musicVideoDim, 0.14); XCTAssertEqual(s.musicVideoBlur, 6); XCTAssertEqual(s.musicVideoFraming, .ambient)
+        XCTAssertFalse(s.musicVideoOnline, "looking for videos online is asked for")
         // Unchanged, and the owner's too.
-        XCTAssertEqual(s.effectSpeed, 1.0)
         XCTAssertEqual(s.patternOpacity, 0.85)
         XCTAssertEqual(s.vividness, 1.0)
         XCTAssertEqual(s.motionBlur, 5.0)
@@ -57,11 +59,11 @@ final class ShippedDefaultsTests: XCTestCase {
         // The same through `reloadLyricStyle`, after a style with other values.
         let other = suite()
         let reloaded = settings(other)
-        other.set("echo", forKey: "lyricComposition")
+        other.set("torque", forKey: "lyricComposition")
         other.set(0.9, forKey: "lyricScale")
         other.set("slab", forKey: "fontChoice")
         reloaded.reloadLyricStyle()
-        XCTAssertEqual(reloaded.lyricComposition, .echo)
+        XCTAssertEqual(reloaded.lyricComposition, .torque)
         for key in LyricStyleProfiles.keys { other.removeObject(forKey: key) }
         reloaded.reloadLyricStyle()
         assertOwnersDesktopStyle(reloaded, LyricColourOptions(defaults: other), LyricHighlightOptions(defaults: other), other)
@@ -71,19 +73,18 @@ final class ShippedDefaultsTests: XCTestCase {
                                           _ highlights: LyricHighlightOptions, _ d: UserDefaults,
                                           line: UInt = #line) {
         XCTAssertEqual(s.fontChoice, .appleMusic, line: line)
-        XCTAssertNil(s.lyricComposition, "Custom Mix", line: line)
+        XCTAssertEqual(s.lyricComposition, .book, line: line)
         XCTAssertEqual(s.lyricScale, 1.5, line: line)
-        XCTAssertEqual(s.echoStrength, 1.2, line: line)
-        XCTAssertEqual(s.nextWordPreviewLead, 0.45, line: line)
-        XCTAssertEqual(s.wordEntranceMix, ["cutoutHighlight", "orbit", "lift", "fade"], line: line)
+        XCTAssertEqual(s.nextWordPreviewLead, 0.25, line: line)
+        XCTAssertEqual(s.wordEntranceMix, ["satinRibbon", "domino", "drop"], line: line)
         XCTAssertTrue(s.wordEntranceMix.allSatisfy { WordArrival(rawValue: $0) != nil }, line: line)
         XCTAssertEqual(s.wordArrivalByStyle["cutout"], "cutoutSlide", line: line)
         XCTAssertEqual(s.wordArrivalByStyle["automatic"], "automatic", line: line)
         XCTAssertNil(s.wordArrivalByStyle["constellation"], "merged into Scattered", line: line)
         XCTAssertEqual(s.wordArrivalByStyle.count, 6, line: line)
         XCTAssertTrue(s.wordArrivalByStyle.values.allSatisfy { WordArrival(rawValue: $0) != nil }, line: line)
-        XCTAssertEqual(s.wordRevealByStyle, ["scattered": true, "echo": true], line: line)
-        XCTAssertEqual(s.nextWordPreviewByStyle, ["cutout": true, "scattered": true, "echo": true], line: line)
+        XCTAssertEqual(s.wordRevealByStyle, ["scattered": true], line: line)
+        XCTAssertEqual(s.nextWordPreviewByStyle, ["cutout": true, "scattered": true], line: line)
         // Every entry names a layout there is (or Custom Mix's "automatic").
         let named = Set(s.wordArrivalByStyle.keys).union(s.wordRevealByStyle.keys).union(s.nextWordPreviewByStyle.keys)
         XCTAssertEqual(named.filter { $0 != "automatic" && LyricComposition(rawValue: $0) == nil }, [], line: line)
@@ -109,7 +110,7 @@ final class ShippedDefaultsTests: XCTestCase {
     func testANewInstallStartsWithTheOwnersOtherStores() {
         let d = suite()
         let visualizer = VisualizerPreferences(defaults: d)
-        XCTAssertEqual(visualizer.punch, 1.0, "Beat punch starts mid-range")
+        XCTAssertEqual(visualizer.punch, 2.0)
         XCTAssertEqual(visualizer.starTrailsColours, .album)
         XCTAssertTrue(visualizer.heavyScenesOnMainDisplayOnly)
 
@@ -117,14 +118,17 @@ final class ShippedDefaultsTests: XCTestCase {
         XCTAssertFalse(desktop.automaticTextBacking)
         XCTAssertEqual(desktop.textBacking, 0.0)
         XCTAssertTrue(desktop.showsControlsOnHover)
+        XCTAssertEqual(desktop.playerStyle, .framed); XCTAssertTrue(desktop.hidesMenuBar)
+        desktop.playerStyle = nil
+        XCTAssertNil(DesktopOptions(defaults: d).playerStyle, "by the layout under it, once chosen, is kept")
 
         let floating = FloatingLyricsOptions(defaults: d)
-        XCTAssertEqual(floating.textSize, 93.0)
+        XCTAssertEqual(floating.textSize, 52.0)
         XCTAssertEqual(floating.backdrop, 0.0)
 
         let extras = LunalyrExtras(defaults: d)
-        XCTAssertEqual(extras.lyricCardComposition, .fable)
-        XCTAssertFalse(extras.showsMenuBarLine)
+        XCTAssertEqual(extras.lyricCardComposition, .torque)
+        XCTAssertTrue(extras.showsMenuBarLine); XCTAssertEqual(extras.menuBarLength, 64)
         XCTAssertTrue(extras.hidesWhileMirroring)
         XCTAssertTrue(extras.showsTranslations)
 
@@ -133,17 +137,17 @@ final class ShippedDefaultsTests: XCTestCase {
         let rotation = LyricLayoutRotation(defaults: d)
         XCTAssertEqual(rotation.count(for: .spoken), 3, "with Cascade's song since the merge")
         XCTAssertEqual(rotation.count(for: .torque), 2)
-        XCTAssertEqual(rotation.count(for: .fable), 2)
-        XCTAssertEqual(rotation.count(for: .portal), 0)
-        XCTAssertEqual(rotation.count(for: .echo), 0)
+        XCTAssertEqual(rotation.count(for: .scattered), 2)
         XCTAssertEqual(rotation.count(for: .cutout), 1)
-        XCTAssertEqual(rotation.count(for: .mosaic), 1, "a layout the owner's counts leave out gets 1")
+        XCTAssertEqual(rotation.count(for: .hinge), 1)
+        XCTAssertEqual(rotation.count(for: .road), 0)
+        XCTAssertEqual(rotation.sequence.count, 9, "songs a round")
 
         XCTAssertTrue(OpeningTitle.keeps(in: d))
         XCTAssertEqual(OpeningTitle.keptStrength(d), 1.0)
         let place = OpeningTitle.Placement.stored(d)
-        XCTAssertEqual(Double(place.corner?.x ?? -9), 0.03317977241847826, accuracy: 1e-9)
-        XCTAssertEqual(Double(place.corner?.y ?? -9), 0.045021890096618396, accuracy: 1e-9)
+        XCTAssertEqual(Double(place.corner?.x ?? -9), 0.06243578529434372, accuracy: 1e-9)
+        XCTAssertEqual(Double(place.corner?.y ?? -9), 0.08067447569994231, accuracy: 1e-9)
         XCTAssertEqual(place.scale, 0.8931764417736521, accuracy: 1e-9)
         XCTAssertTrue(place.isStandard)
 
@@ -227,9 +231,71 @@ final class ShippedDefaultsTests: XCTestCase {
         XCTAssertEqual(floating.highlights.mode, .album)
         XCTAssertEqual(floating.settings.fontChoice, .appleMusic)
         let desktop = both.style(for: .desktop)
-        XCTAssertNil(desktop.settings.lyricComposition)
+        XCTAssertEqual(desktop.settings.lyricComposition, .book)
         XCTAssertEqual(desktop.settings.lyricScale, 1.5)
         XCTAssertFalse(desktop.colours.pastel)
+    }
+
+    /// Book is for new installs only (25 Dec 2026). One from before, which
+    /// never chose a layout and has nothing stored for it, goes on showing
+    /// Custom Mix: on the style in use, both kept ones and every monitor's.
+    func testAnInstallFromBeforeBookKeepsItsLayoutEverywhere() {
+        let d = suite()
+        d.set("new", forKey: DefaultsMigration.doneKey) // 2.5.0's, a new install then
+        d.set(true, forKey: "hasOnboarded")
+        d.set(["lyricScale": 1.2], forKey: LyricStyleProfiles.storeKey(.desktop))
+        d.set(["lyricComposition": "hinge"], forKey: LyricStyleProfiles.storeKey(.floating))
+        let second = MonitorLookSlots.storeKey(LookSlot(display: "second", surface: .desktop))
+        let third = MonitorLookSlots.storeKey(LookSlot(display: "third", surface: .desktop))
+        d.set(["backgroundMode": "pattern"], forKey: second)
+        d.set(["lyricComposition": "torque"], forKey: third)
+        XCTAssertFalse(DefaultsMigration.run(d))
+        XCTAssertNil(settings(d).lyricComposition)
+        XCTAssertEqual(d.dictionary(forKey: LyricStyleProfiles.storeKey(.desktop))?["lyricComposition"] as? String, "automatic")
+        XCTAssertEqual(d.dictionary(forKey: LyricStyleProfiles.storeKey(.floating))?["lyricComposition"] as? String, "hinge")
+        XCTAssertEqual(d.dictionary(forKey: second)?["lyricComposition"] as? String, "automatic")
+        XCTAssertEqual(d.dictionary(forKey: third)?["lyricComposition"] as? String, "torque")
+        // Once: a layout taken away later by hand reads as a new install's.
+        d.removeObject(forKey: "lyricComposition")
+        XCTAssertFalse(DefaultsMigration.run(d))
+        XCTAssertNil(d.object(forKey: "lyricComposition"))
+
+        let chosen = suite()
+        chosen.set("new", forKey: DefaultsMigration.doneKey)
+        chosen.set("torque", forKey: "lyricComposition")
+        DefaultsMigration.run(chosen)
+        XCTAssertEqual(settings(chosen).lyricComposition, .torque)
+    }
+
+    /// The owner's look of 26 Dec 2026 is for new installs only: one from
+    /// before goes on as it was, what it had chosen and what it never had.
+    func testAnInstallFromBeforeTheOwnersLookKeepsItsOwn() {
+        let d = suite()
+        d.set("new", forKey: DefaultsMigration.doneKey); d.set("started", forKey: DefaultsMigration.bookKey) // 2.5.0's
+        d.set(0.6, forKey: "custom.nextWordPreviewLead")
+        let second = MonitorLookSlots.storeKey(LookSlot(display: "second", surface: .desktop)), third = MonitorLookSlots.storeKey(LookSlot(display: "third", surface: .floating))
+        d.set(["effectSpeed": 1.4], forKey: second); d.set(["lyricScale": 1.0], forKey: third)
+        DefaultsMigration.run(d)
+        let s = settings(d), desktop = DesktopOptions(defaults: d), extras = LunalyrExtras(defaults: d)
+        XCTAssertEqual(s.shaderStyle, .lightTrails); XCTAssertEqual(s.effectSpeed, 1); XCTAssertEqual(s.nextWordPreviewLead, 0.6); XCTAssertEqual(s.musicVideoDim, 0.35); XCTAssertEqual(s.musicVideoFraming, .fill)
+        XCTAssertEqual(s.wordEntranceMix, ["cutoutHighlight", "orbit", "lift", "fade"]); XCTAssertEqual(s.wordArrivalByStyle["spoken"], "fade")
+        XCTAssertNil(desktop.playerStyle); XCTAssertFalse(desktop.hidesMenuBar); XCTAssertFalse(extras.showsMenuBarLine); XCTAssertEqual(extras.menuBarLength, 36); XCTAssertEqual(extras.lyricCardComposition, .scattered); XCTAssertEqual(FloatingLyricsOptions(defaults: d).textSize, 93); XCTAssertEqual(VisualizerPreferences(defaults: d).punch, 1)
+        XCTAssertEqual(d.dictionary(forKey: second)?["effectSpeed"] as? Double, 1.4); XCTAssertEqual(d.dictionary(forKey: second)?["shaderStyle"] as? String, "lightTrails")
+        XCTAssertEqual(d.dictionary(forKey: third)?["custom.nextWordPreviewLead"] as? Double, 0.45); XCTAssertNil(d.dictionary(forKey: third)?["shaderStyle"], "a lyric style holds no wallpaper")
+        // Once: and a new install is never given the old ones.
+        d.removeObject(forKey: "effectSpeed"); DefaultsMigration.run(d); XCTAssertNil(d.object(forKey: "effectSpeed"))
+        let new = suite(); DefaultsMigration.run(new); new.set(true, forKey: "hasOnboarded"); DefaultsMigration.run(new)
+        XCTAssertNil(new.object(forKey: "shaderStyle")); XCTAssertEqual(settings(new).shaderStyle, .flock)
+    }
+
+    /// A new install stays one on its second launch.
+    func testANewInstallStaysOnBook() {
+        let d = suite()
+        DefaultsMigration.run(d)
+        d.set(true, forKey: "hasOnboarded")
+        DefaultsMigration.run(d)
+        XCTAssertNil(d.object(forKey: "lyricComposition"))
+        XCTAssertEqual(settings(d).lyricComposition, .book)
     }
 
     // MARK: - Existing installs
@@ -288,7 +354,6 @@ final class ShippedDefaultsTests: XCTestCase {
         XCTAssertEqual(s.fontChoice, .manrope, line: line)
         // Constellation, read as Scattered since the merge (27 Nov 2026).
         XCTAssertEqual(s.lyricComposition, .scattered, line: line)
-        XCTAssertEqual(s.echoStrength, 1.0, line: line)
         XCTAssertEqual(s.wordEntranceMix, ["fade", "lift", "cutoutFold"], line: line)
         XCTAssertEqual(s.wordArrivalByStyle, [:], line: line)
         XCTAssertEqual(s.wordRevealByStyle, [:], line: line)
@@ -371,7 +436,7 @@ final class ShippedDefaultsTests: XCTestCase {
         XCTAssertNotEqual(s.backgroundMode, .musicVideo)
         let extras = LunalyrExtras(defaults: d)
         XCTAssertFalse(extras.showsDiscordPresence)
-        XCTAssertFalse(extras.showsMenuBarLine)
+        // (The menu bar's lyric is on since 26 Dec 2026: it is drawn here and goes nowhere.)
         // On-device: Apple's Translation, installed language pairs only.
         XCTAssertTrue(MachineTranslationOptions(defaults: d).enabled)
         XCTAssertTrue(MachineTranslationCopy.about.contains("Lyrics are never sent anywhere to be translated"))
@@ -382,5 +447,7 @@ final class ShippedDefaultsTests: XCTestCase {
 
     func testTheMigrationKeyIsCatalogued() {
         XCTAssertNotNil(SettingsCatalogue.excludedKeys[DefaultsMigration.doneKey])
+        XCTAssertNotNil(SettingsCatalogue.excludedKeys[DefaultsMigration.bookKey])
+        XCTAssertNotNil(SettingsCatalogue.excludedKeys[DefaultsMigration.lookKey])
     }
 }

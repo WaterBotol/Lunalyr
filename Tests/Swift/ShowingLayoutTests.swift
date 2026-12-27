@@ -11,11 +11,11 @@ final class ShowingLayoutTests: XCTestCase {
     @MainActor
     func testANoteArrivesOnceAndLater() {
         let showing = ShowingLayout()
-        showing.note(.portal)
+        showing.note(.torque)
         XCTAssertNil(showing.layout, "never published inside a view update")
         let done = expectation(description: "published")
         DispatchQueue.main.async { done.fulfill() }
         wait(for: [done], timeout: 1)
-        XCTAssertEqual(showing.layout, .portal)
+        XCTAssertEqual(showing.layout, .torque)
     }
 }

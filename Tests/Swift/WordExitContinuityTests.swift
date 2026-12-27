@@ -98,7 +98,7 @@ final class WordExitContinuityTests: XCTestCase {
         return result
     }
 
-    // MARK: Flow layouts (Scattered, Editorial, Constellation x2, Echo)
+    // MARK: Scattered
 
     /// Every run as `ScatteredLyricText` draws it: its opacity (reveal and
     /// exit), its swell, its vocal gesture and its glow.
@@ -138,7 +138,7 @@ final class WordExitContinuityTests: XCTestCase {
         return result
     }
 
-    // MARK: Stage layouts (Hinge, Portal, Mosaic, Torque, Fable)
+    // MARK: Stage layouts (Hinge, Torque)
 
     static func runs(_ words: [Word]) -> [StageRun] {
         StageRun.make(words, glue: [Bool](repeating: false, count: words.count))
@@ -166,48 +166,19 @@ final class WordExitContinuityTests: XCTestCase {
         return result
     }
 
-    /// Fable: each word's page turning away, its landing and its liveness.
-    static func fable(_ words: [Word], at time: Double) -> [Int: Sample] {
-        let runs = runs(words)
-        let plan = StageLyricView.fablePlan(runs)
-        var result: [Int: Sample] = [:]
-        for (index, page) in plan.pages.enumerated()
-        where StageLyricView.fablePageShown(index, plan: plan, at: time, exitStart: .infinity) {
-            let turn = StageLyricView.fablePageTurn(index, plan: plan, at: time, exitStart: .infinity)
-            for id in page.runs where time >= runs[id].start - StageMotion.lead {
-                let run = runs[id]
-                let pose = StageLyricView.fablePose(run, role: plan.roles[id],
-                    landing: FableLanding.forPhrase(plan.phraseOfRun[id], seed: 3), lineTimed: plan.lineTimed,
-                    clock: plan.clocks[id], at: time)
-                result[id] = ["opacity": 1 - turn, "fold": turn, "lift": pose.lift, "scale": pose.scale,
-                              "spin": pose.spin / 90, "live": StageLyricView.torqueLive(run, runs: runs, at: time)]
-            }
-        }
-        return result
-    }
-
-    /// Mosaic: each tile's place as the others are let in.
-    static func mosaic(_ words: [Word], at time: Double) -> [Int: Sample] {
-        let runs = runs(words), aspects = runs.map { MosaicPlan.aspect(CGFloat($0.text.count) * 0.55) }, plan = MosaicPlan.make(aspects, closes: true, shape: 1.7)
-        let steps = (0...runs.count).map { plan.frames($0, aspects: aspects, width: 900, height: 520, gap: 8) }, comes = runs.map { $0.start - StageMotion.mosaicLead }
-        return Dictionary(uniqueKeysWithValues: runs.map { run in
-            let place = StageLyricView.mosaicPlace(run.id, steps: steps, comes: comes, at: time)
-            return (run.id, ["x": Double(place.midX) / 500, "y": Double(place.midY) / 500, "scale": Double(place.height) / 500, "stand": StageCurve.hold(run, at: time)])
-        })
-    }
-
-    /// Portal: how far the strip has gone, in words.
-    static func portal(_ words: [Word], at time: Double) -> [Int: Sample] {
-        let runs = runs(words)
-        let strip = StageLyricView.portalStrip(runs, widths: runs.map { CGFloat($0.text.count) * 50 }, gap: 90, backwards: false, at: time)
-        return Dictionary(uniqueKeysWithValues: runs.map { ($0.id, ["x": Double(strip.along(strip.middles)) / 500, "place": strip.place]) })
+    /// The line's pace, as `StageLyricView.lineSpeed` works it out.
+    static func speed(_ runs: [StageRun]) -> Double {
+        let starts = runs.map(\.start).sorted()
+        let gaps = zip(starts, starts.dropFirst()).map { $1 - $0 }.filter { $0 > 0.02 }.sorted()
+        guard !gaps.isEmpty else { return 1 }
+        return min(3, max(1, 0.5 / max(gaps[gaps.count / 2], 0.1)))
     }
 
     /// Hinge: how far round the wheel is.
     static func hinge(_ words: [Word], at time: Double) -> [Int: Sample] {
         let runs = runs(words)
         let place = StageMotion.hingePosition(starts: StagePhrases.phrasing(runs).phrases.map(\.start), at: time,
-                                              speed: PortalLayoutTests.speed(runs), carry: nil)
+                                              speed: speed(runs), carry: nil)
         return Dictionary(uniqueKeysWithValues: runs.map { ($0.id, ["place": place, "stand": StageCurve.hold($0, at: time)]) })
     }
 
@@ -297,9 +268,9 @@ final class WordExitContinuityTests: XCTestCase {
     }
 
     static let rollingLayouts: [LyricComposition] = [.spoken, .cutout]
-    static let flowLayouts: [LyricComposition] = [.scattered, .echo]
+    static let flowLayouts: [LyricComposition] = [.scattered]
 
-    /// Every layout's sampler, by name: all fourteen.
+    /// The layouts' samplers, by name.
     static var samplers: [(name: String, sample: ([Word], Double) -> [Int: Sample])] {
         var result: [(name: String, sample: ([Word], Double) -> [Int: Sample])] = []
         for composition in rollingLayouts {
@@ -308,8 +279,7 @@ final class WordExitContinuityTests: XCTestCase {
         for composition in flowLayouts {
             result.append((composition.rawValue, { flow($0, composition: composition, at: $1) }))
         }
-        result += [("torque", torque), ("fable", fable), ("mosaic", mosaic), ("portal", portal),
-                   ("hinge", hinge)]
+        result += [("torque", torque), ("hinge", hinge)]
         return result
     }
 
@@ -446,8 +416,5 @@ final class WordExitContinuityTests: XCTestCase {
         }
         XCTAssertEqual(RollingTokenState.recede(1, composition: .spoken), 0.74, accuracy: 1e-9)
         XCTAssertEqual(RollingTokenState.recede(2, composition: .spoken), 0.58, accuracy: 1e-9)
-        XCTAssertEqual(StageMotion.softUnit(0.5), 0.5)
-        XCTAssertEqual(StageMotion.softUnit(-1), 0)
-        XCTAssertEqual(StageMotion.softUnit(2), 1)
     }
 }

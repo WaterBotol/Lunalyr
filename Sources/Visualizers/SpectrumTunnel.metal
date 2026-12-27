@@ -197,7 +197,9 @@ fragment float4 tunnelFragment(FSQuadOut in [[stage_in]],
     // tone map (c/(1+c)) so the additive pile-up rolls smoothly into 0...1
     // instead of clipping at white, and finish with a gentle S-curve — the
     // deepened shadows and richer primaries keep the cave from going muddy
-    col *= smoothstep(4.5, 0.8, dot(suv, suv));
+    // (As dark at the sides of a very wide screen as at those of a 16 to 9 one, not black.)
+    float2 edge = suv * float2(min(1.0, (16.0 / 9.0) * u.resolution.y / max(u.resolution.x, 1.0)), 1.0);
+    col *= smoothstep(4.5, 0.8, dot(edge, edge));
     float luma = dot(col, float3(0.299, 0.587, 0.114));
     col = max(mix(float3(luma), col, 1.5 * u.p[15]), 0.0);
     col = col / (1.0 + col);

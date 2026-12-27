@@ -271,18 +271,6 @@ final class OrganicMotionTests: XCTestCase {
         XCTAssertEqual(still.x, 0); XCTAssertEqual(still.y, 0); XCTAssertEqual(still.scale, 1)
     }
 
-    func testEchoRevealIsContinuousAcrossOnsets() {
-        var last = EchoBackdrop.revealed(second.words, at: 11.5)
-        XCTAssertEqual(last, 0)
-        for step in 1...2500 {
-            let value = EchoBackdrop.revealed(second.words, at: 11.5 + Double(step) / 1000)
-            XCTAssertGreaterThanOrEqual(value, last - 1e-12)
-            XCTAssertLessThan(value - last, 0.02)
-            last = value
-        }
-        XCTAssertEqual(last, 1, accuracy: 0.0001)
-    }
-
     func testInterludeDotsMoveSmoothlyAndKeepMoving() throws {
         let gap = VCVocalGap(start: 30, end: 46, nextVocal: 4)
         func pose(_ time: Double) throws -> InterludeDots.Pose {

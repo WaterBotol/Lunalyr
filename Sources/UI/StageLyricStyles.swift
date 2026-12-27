@@ -2,21 +2,21 @@ import SwiftUI
 
 // MARK: - Layouts that set the whole stage themselves
 //
-// Hinge, Portal, Mosaic, Torque and Fable each build a line on a
+// Hinge, Torque, Road and Carousel each build a line on a
 // stage of their own. This file holds what they share: the runs a line is
-// cut into (`StageRun`), the shared timing (`StageMotion`), a measuring
-// layout (`StageLayout`), and `StageLyricView` itself -- its inputs, the
+// cut into (`StageRun`), the shared timing (`StageMotion`), and
+// `StageLyricView` itself -- its inputs, the
 // shared helpers (type, colour, readings, tiles, entrances) and the
 // dispatcher that hands the line to one layout. Each layout lives in its own
 // file under StageLayouts/ (`<Name>Layout.swift`) with its own entry point
-// (`hingeBody(runs:shown:)` and so on), its own motion constants and its own
-// Reduce Motion choice (`<name>OwnsReduceMotion`), so one layout can be
-// rebuilt without touching another. Written for Lunalyr; the looks are
-// inspired by other lyric apps' motion but no code or assets are shared.
+// (`hingeBody(runs:shown:)` and so on) and its own motion constants, so one
+// layout can be rebuilt without touching another. Written for Lunalyr; the
+// looks are inspired by other lyric apps' motion but no code or assets are
+// shared.
 
 extension LyricComposition {
     /// Layouts drawn by `StageLyricView`.
-    var fillsStage: Bool { [.hinge, .portal, .mosaic, .torque, .fable, .road, .carousel].contains(self) }
+    var fillsStage: Bool { [.hinge, .torque, .road, .carousel].contains(self) || isPoster }
 }
 
 /// One glued run of a line: "beau" "ti" "ful" is a single run, shown
@@ -48,6 +48,31 @@ struct StageRun: Equatable, Identifiable {
     /// first (`wordGlue`), and a Korean line is spaced at its own, so a
     /// run is cut further only when the system could not part it at all.
     static func make(_ words: [LyricsFetcher.Word], glue: [Bool]) -> [StageRun] {
+        memo.runs(of: words, glue: glue) { parted(words, glue: glue) }
+    }
+
+    /// The last lines' runs: every word of a stage asks for its line's, in
+    /// every frame, and parting them opens a dictionary for some scripts.
+    private static let memo = Memo()
+    private final class Memo: @unchecked Sendable {
+        private struct Line { let words: [LyricsFetcher.Word], glue: [Bool], runs: [StageRun] }
+        private let lock = NSLock()
+        private var lines: [Line] = []
+
+        func runs(of words: [LyricsFetcher.Word], glue: [Bool], make: () -> [StageRun]) -> [StageRun] {
+            lock.lock()
+            // (An array and its copy are told alike without a look at what is in them.)
+            if let known = lines.first(where: { $0.glue == glue && $0.words == words }) { lock.unlock(); return known.runs }
+            lock.unlock()
+            let runs = make()
+            lock.lock(); defer { lock.unlock() }
+            lines.insert(Line(words: words, glue: glue, runs: runs), at: 0)
+            if lines.count > 12 { lines.removeLast() }
+            return runs
+        }
+    }
+
+    private static func parted(_ words: [LyricsFetcher.Word], glue: [Bool]) -> [StageRun] {
         let glue = wordGlue(words, glue: glue)
         var runs: [StageRun] = []
         for (index, word) in words.enumerated() {
@@ -141,6 +166,14 @@ struct StageRun: Equatable, Identifiable {
         parts.count > 1 && parts.contains { LyricScript.keepsSyllables($0.text) }
     }
 
+    /// All of the word, once all of it is there: from then on it is the same
+    /// plain text in every frame, with nothing to set or measure again.
+    func plain(at time: Double, uppercase: Bool = false) -> String? {
+        guard parts.indices.allSatisfy({ Self.partOpacity($0, of: parts, at: time) > 0.998 }) else { return nil }
+        let all = parts.count == 1 ? parts[0].text : parts.map(\.text).joined()
+        return uppercase ? all.uppercased() : all
+    }
+
     /// The word with its not-yet-sung syllables invisible (they still take up
     /// their room, so the word does not jump as it fills in). Given the
     /// colour the text is drawn in, a syllable being sung fades in over
@@ -208,30 +241,6 @@ enum StageMotion {
         1 - Easing.smoothstep((rank - 0.15) / 0.7)
     }
 
-    /// `x` held to 0...1 with its two corners rounded over `corner` either
-    /// side (quadratic, so its slope never steps): a value driven by a rank
-    /// that crosses a hard corner starts or stops at full speed. Within
-    /// `corner / 4` of the plain clamp everywhere, and equal to it away
-    /// from the corners.
-    static func softUnit(_ x: Double, corner: Double = 0.12) -> Double {
-        let c = max(1e-6, corner)
-        if x <= -c { return 0 }
-        if x < c { return (x + c) * (x + c) / (4 * c) }
-        if x <= 1 - c { return x }
-        if x < 1 + c { return 1 - (1 + c - x) * (1 + c - x) / (4 * c) }
-        return 1
-    }
-
-    /// `x` held to at most `cap`, its corner rounded over `corner` either
-    /// side (quadratic, so its slope never steps): `x` itself up to
-    /// `cap - corner`, `cap` from `cap + corner`.
-    static func softCap(_ x: Double, at cap: Double, corner: Double) -> Double {
-        let c = max(1e-6, corner)
-        if x <= cap - c { return x }
-        if x < cap + c { return cap - (cap + c - x) * (cap + c - x) / (4 * c) }
-        return cap
-    }
-
     /// How much room a word takes in a stack: none until it starts to arrive,
     /// all of it once it has (the overshoot is not added).
     static func weight(_ arrival: Double) -> Double { min(1, max(0, arrival)) }
@@ -243,37 +252,10 @@ enum StageMotion {
     }
 }
 
-extension CGRect { fileprivate var center: CGPoint { CGPoint(x: midX, y: midY) } }
-
-struct StageLayout: Layout {
-    var place: ([CGSize], CGRect) -> [CGPoint]
-    /// The room the words need, from their measured sizes, when it may be
-    /// more than the stage: the layout then reports it, for the caller to
-    /// scale down to fit. Nil takes the stage as offered.
-    var needs: (([CGSize]) -> CGSize)? = nil
-
-    init(place: @escaping ([CGSize], CGRect) -> [CGPoint]) { self.place = place }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let offered = CGSize(width: proposal.width ?? 400, height: proposal.height ?? 300)
-        guard let needs else { return offered }
-        let need = needs(subviews.map { $0.sizeThatFits(.unspecified) })
-        return CGSize(width: max(offered.width, need.width), height: max(offered.height, need.height))
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
-        let centres = place(sizes, bounds)
-        for (index, subview) in subviews.enumerated() where centres.indices.contains(index) {
-            subview.place(at: centres[index], anchor: .center, proposal: ProposedViewSize(sizes[index]))
-        }
-    }
-}
-
 struct StageLyricView: View {
     let words: [LyricsFetcher.Word]
     let glue: [Bool]
-    let time: Double
+    var time: Double
     let stageSize: CGSize
     let baseSize: CGFloat
     let mood: TrackMood
@@ -286,6 +268,16 @@ struct StageLyricView: View {
     /// What the stage carries over from the line before and on into the
     /// line after, inside a run (`StageCarry`); nil for a line on its own.
     var carry: StageCarry? = nil
+    /// Room at the stage's foot that backing vocals answer from (`PosterRoom`).
+    var foot: CGFloat = 0
+    /// For a layout of moving type that sets them itself (`PosterSets`): the
+    /// line's romanisation, the voices behind the lead, and whether a break
+    /// follows that it draws.
+    var reading: [SungCaption.Word] = []
+    var answers: [BackingVocals.Group] = []
+    var rests = false
+    /// How loud the song is just now, 0 to 1 (`LyricFrameCache.liveEnergy`).
+    var energy = 0.0
 
     /// The shared settings in the app; tests pass an isolated instance.
     @ObservedObject var settings: Settings = .shared
@@ -297,6 +289,23 @@ struct StageLyricView: View {
     @Environment(\.lyricWordPresence) var wordPresence
     /// The line's duet part, for Road's lanes (`lyricLinePart`).
     @Environment(\.lyricLinePart) var roadLinePart
+    /// For the layouts of moving type (`PosterStage`).
+    @Environment(\.lyricStageReach) var reach
+    /// Room the kept title card has at the stage's foot (a block of type fills the rest).
+    @Environment(\.lyricStageFoot) var cardFoot
+    @Environment(\.lyricLineLoud) var loud
+    /// Where in the song it is, for a layout that is a whole mix (`LyricComposition.welded`).
+    @Environment(\.lyricLinePlace) var songPlace
+    @Environment(\.lyricGround) var ground
+    @Environment(\.lyricMixPaints) var mixPaints
+    @Environment(\.lyricMixType) var mixType
+    @Environment(\.lyricFromPosterRest) var fromPosterRest
+    /// How fast the clock is that it is all timed by (`LyricTempo`).
+    @Environment(\.lyricTempo) var tempo
+    @Environment(\.lyricWaits) var waits
+    @Environment(\.posterPaints) var paints
+    /// Hinge, Torque, Road, Carousel: the break before it has brought the line on (`StageRest`).
+    @Environment(\.lyricFromRest) var fromRest
 
     // MARK: Shared
 
@@ -339,7 +348,7 @@ struct StageLyricView: View {
     /// it is there, clear, from the first frame and fades in from the
     /// onset.
     func word(_ run: StageRun, _ colour: Color, uppercase: Bool = false, size: CGFloat? = nil) -> Text {
-        let text = Text(run.revealed(at: time, uppercase: uppercase, colour: colour)).foregroundStyle(colour)
+        let text = (run.plain(at: time, uppercase: uppercase).map { Text(verbatim: $0) } ?? Text(run.revealed(at: time, uppercase: uppercase, colour: colour))).foregroundStyle(colour)
         guard let size, let symbol = accent(run)?.symbol else { return text }
         return text + WordSymbolMark.inline(symbol, size: size, colour: colour,
                                             opacity: WordSymbolMark.opacity(elapsed: time - run.start))
@@ -389,8 +398,8 @@ struct StageLyricView: View {
     // face, in the reading colour; where a word sits on a bar or a pill the
     // reading is in the bar's text colour, as on the rolling layouts' tiles.
 
-    /// A reading's size against its word's: between Fable's (0.36) and the
-    /// rolling layouts' (0.56), as these layouts set their words larger.
+    /// A reading's size against its word's: under the rolling layouts'
+    /// (0.56), as these layouts set their words larger.
     static let readingRatio: CGFloat = 0.45
 
     /// The type size of the reading under a word set at `size`: never below
@@ -551,7 +560,7 @@ struct StageLyricView: View {
     }
 
     /// Word presence (`presence`) for a word its layout lands with a move of
-    /// its own (Torque's punch and rise, Hinge's swing, Fable's landings):
+    /// its own (Torque's punch and rise, Road's rush):
     /// its sung swell and its leave, none of presence's own entrance. That
     /// entrance (from 0.88 of the size and 0.32 em low, on the quicker
     /// arrival spring) fought the layout's landing: Torque's focal size
@@ -586,11 +595,9 @@ struct StageLyricView: View {
 
     /// Under Reduce Motion, how far the stage has dissolved from the step
     /// before the newest word to this one; nil when there is nothing to
-    /// dissolve, or when the layout handles Reduce Motion itself
-    /// (`ownsReduceMotion`: Fable never moves its words, so it needs none).
-    static func reducedDissolve(_ shown: [StageRun], composition: LyricComposition, at time: Double,
-                                reduceMotion: Bool) -> Double? {
-        guard reduceMotion, !ownsReduceMotion(composition), let newest = shown.last else { return nil }
+    /// dissolve.
+    static func reducedDissolve(_ shown: [StageRun], at time: Double, reduceMotion: Bool) -> Double? {
+        guard reduceMotion, let newest = shown.last else { return nil }
         let step = StageMotion.reducedStep(since: newest.start, at: time)
         return step < 1 ? step : nil
     }
@@ -603,7 +610,7 @@ struct StageLyricView: View {
                 // Reduce Motion: every layout step is a short dissolve between
                 // where the words were and where they now are, not a journey.
                 // The curves keep the sum of the two near 1 where nothing moved.
-                if let step = Self.reducedDissolve(shown, composition: composition, at: time, reduceMotion: reduceMotion) {
+                if let step = Self.reducedDissolve(shown, at: time, reduceMotion: reduceMotion) {
                     ZStack {
                         layout(runs, Array(shown.dropLast())).opacity(1 - step * step)
                         layout(runs, shown).opacity(1 - (1 - step) * (1 - step))
@@ -612,7 +619,7 @@ struct StageLyricView: View {
                     layout(runs, shown)
                 }
             }
-            .frame(width: stageSize.width, height: stageSize.height)
+            .modifier(StageFrame(width: stageSize.width, height: stageSize.height))
         } else {
             Color.clear.frame(width: stageSize.width, height: stageSize.height)
         }
@@ -625,30 +632,14 @@ struct StageLyricView: View {
     @ViewBuilder
     private func layout(_ runs: [StageRun], _ shown: [StageRun]) -> some View {
         switch composition {
-        case .hinge: hingeBody(runs: runs, shown: shown)
-        case .mosaic: mosaicBody(runs: runs, shown: shown)
         case .torque: torqueBody(runs: runs, shown: shown)
-        case .fable: fableBody(runs: runs, shown: shown)
         // Erased: one more concrete branch here made the Release optimizer
         // crash (Swift 6.4.2, "non-terminating conformance substitution").
         case .road: AnyView(roadBody(runs: runs, shown: shown))
         case .carousel: AnyView(carouselBody(runs: runs, shown: shown))
-        default: portalBody(runs: runs, shown: shown)
-        }
-    }
-
-    /// Whether a layout draws Reduce Motion itself, rather than the shared
-    /// dissolve between steps (`reducedDissolve`). Each layout says so in its own file.
-    static func ownsReduceMotion(_ composition: LyricComposition) -> Bool {
-        switch composition {
-        case .hinge: return hingeOwnsReduceMotion
-        case .mosaic: return mosaicOwnsReduceMotion
-        case .torque: return torqueOwnsReduceMotion
-        case .fable: return fableOwnsReduceMotion
-        case .road: return roadOwnsReduceMotion
-        case .carousel: return carouselOwnsReduceMotion
-        case .portal: return portalOwnsReduceMotion
-        default: return false
+        case .swell, .squeeze, .heavy, .dive, .rise, .corner, .strobe, .crossword, .finePrint, .shadow,
+             .bothWays, .shear, .pour, .spill, .register, .slant, .typeset, .elbowRoom, .freshPaint, .everyLine, .dynamic: posterBody(runs: runs, shown: shown)
+        default: hingeBody(runs: runs, shown: shown)
         }
     }
 }
@@ -656,13 +647,6 @@ struct StageLyricView: View {
 // MARK: - Shared by several layouts
 
 extension StageLyricView {
-    /// The little words ("the", "of", "and"...), which Portal never gives an ornament.
-    static let little: Set<String> = [
-        "a", "an", "the", "of", "to", "in", "on", "at", "by", "for", "and", "or", "but", "so", "as", "if", "is", "it",
-        "my", "me", "we", "i", "i'm", "i'll", "you", "be", "up", "us", "no", "oh", "can", "can't", "do", "did", "don't",
-        "under", "over", "with", "from", "into", "out", "off", "all", "are", "was", "im", "ill",
-    ]
-
     /// A steady 0...1 for a line (`word` nil) or one of its words and a salt.
     func chance(_ word: Int?, _ salt: Int) -> Double { Self.chance(word, salt, seed: seed) }
 
@@ -694,7 +678,7 @@ extension StageLyricView {
         let arrival = own ?? settings.arrival(in: composition, for: LyricsFetcher.Word(text: run.text, start: run.start, end: run.end))
         guard !StagePhrases.looksLineTimed(StageRun.make(words, glue: glue)) else { return nil }
         return LetterEntrance.make(arrival, text: run.text, start: run.start - StageMotion.lead, end: run.end, at: time, size: size,
-                                   seed: UInt64(abs(seed &+ run.id)), whole: reduceMotion || moves(run) || tiled(run), previewed: previewed)
+                                   seed: UInt64(abs(seed &+ run.id)), whole: reduceMotion || moves(run) || tiled(run), previewed: previewed, speed: settings.entranceSpeed(in: composition))
     }
 
     /// The pose a chosen entrance gives a word, or nil when the layout's own

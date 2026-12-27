@@ -12,9 +12,11 @@
 //   bass   steady tonal partials of a bass series (f0 35-110 Hz, or an
 //          octave jump to 160 Hz) or a lone tone under 110 Hz; kick tails
 //          are held out
-//   vocal  the harmonic lead line whose partials move together in pitch
-//          (vibrato, glides): a sung voice, or a sax, violin or synth lead
+//   vocal  the tune: the harmonic lead line, whose partials begin together
+//          with each note and are most of what is sounding, or move together
+//          in pitch (vibrato, glides): a voice, or a sax, violin or synth lead
 //   pad    the remaining steady, long-held harmonic bed (chords, strings)
+//   notes  what else is on a pitch, in 48 places a semitone apart
 //
 // Independence rules:
 // - Frequencies are in Hz and mapped through `binHz`, so 44.1, 48 and 96 kHz
@@ -66,6 +68,17 @@ final class SoundTypeDetector {
         var newestKick = SoundOnset()
         var newestSnare = SoundOnset()
         var newestHat = SoundOnset()
+        /// How high the tune is, 0 (110 Hz) to 1 (1,760 Hz), four octaves in
+        /// even steps; it keeps its last note between notes.
+        var tunePitch: Float = 0.5
+        /// Notes the tune has begun since the last reset (wrapping), and the
+        /// newest of them.
+        var tuneOnsets: UInt32 = 0
+        var newestTune = SoundOnset()
+        /// How high the bass line is, 0 (35 Hz) to 1 (140 Hz).
+        var bassPitch: Float = 0.5
+        /// The other notes sounding, each in a place of its own.
+        var notes = SoundNotes()
     }
 
     /// Every constant, in Hz, seconds and dB. None is per genre: each was set
@@ -111,7 +124,7 @@ final class SoundTypeDetector {
 
     /// The most bins a spectrum may have: AudioAnalyzer's 8192-point window.
     static let maximumBinCount = 4096
-    private static let depth = 8
+    private static let depth = 16
     private static let bandCapacity = 128
     private static let peakCapacity = 64
     private static let carryCapacity = 128
@@ -164,6 +177,9 @@ final class SoundTypeDetector {
     private let previous = CarryTable(capacity: SoundTypeDetector.carryCapacity)
     private let next = CarryTable(capacity: SoundTypeDetector.carryCapacity)
     private let seeds: UnsafeMutablePointer<Int>
+    private let noteTargets: UnsafeMutablePointer<Float>
+    /// The low band as it was when a possible kick began.
+    private let kickFrom: UnsafeMutablePointer<Float>
 
     // MARK: State
 
@@ -180,6 +196,9 @@ final class SoundTypeDetector {
     private var hold = KickHold()
     private var tonal = TonalState()
     private var pendingKick: PendingKick?
+    private var pendingSnare: PendingSnare?
+    /// When a snare last came with nothing low beside it.
+    private var snareAlone = -Double.infinity
 
     init(tuning: Tuning = Tuning()) {
         self.tuning = tuning
@@ -203,6 +222,10 @@ final class SoundTypeDetector {
         typical = .allocate(capacity: 3 * OnsetTracker.history)
         seeds = .allocate(capacity: Self.seedCapacity)
         seeds.initialize(repeating: 0, count: Self.seedCapacity)
+        noteTargets = .allocate(capacity: SoundNotes.count)
+        noteTargets.initialize(repeating: 0, count: SoundNotes.count)
+        kickFrom = .allocate(capacity: bins)
+        kickFrom.initialize(repeating: 0, count: bins)
         for buffer in [increment, work, db, binFrequency, tilt] { buffer.initialize(repeating: 0, count: bins) }
         ringP.initialize(repeating: 0, count: Self.depth * bins)
         ringL.initialize(repeating: 0, count: Self.depth * Self.bandCapacity)
@@ -222,7 +245,7 @@ final class SoundTypeDetector {
 
     deinit {
         for buffer in [ringP, ringL, ringLow, increment, work, db, prefix, binFrequency, tilt, regionWeights,
-                       bandShare, bandHold, typical] { buffer.deallocate() }
+                       bandShare, bandHold, typical, kickFrom, noteTargets] { buffer.deallocate() }
         ringTime.deallocate()
         bandStart.deallocate()
         bandEnd.deallocate()
@@ -249,6 +272,8 @@ final class SoundTypeDetector {
         hold = KickHold()
         tonal = TonalState()
         pendingKick = nil
+        pendingSnare = nil
+        snareAlone = -.infinity
     }
 
     /// Capture paused for `idle` seconds beyond the usual quarter second: the
@@ -259,6 +284,7 @@ final class SoundTypeDetector {
         let fade = Float(exp(-idle / 0.2))
         bassEnv *= fade; vocalEnv *= fade; padEnv *= fade
         output.bass = bassEnv; output.vocal = vocalEnv; output.pad = padEnv
+        output.notes.fade(fade)
     }
 
     // MARK: - Configuration
@@ -453,40 +479,49 @@ final class SoundTypeDetector {
         let thrH = hat.threshold(t.hatK, t.hatFloor)
 
         // Kick: novelty in 35-120 Hz, a real level rise and the low band
-        // carrying the increment. It fires at once with a beater click (flat
-        // mid novelty this pass or the last) or a very sharp non-harmonic
-        // rise; otherwise it waits up to 35 ms for the kick's pitch sweep (the
-        // 35-300 Hz centroid starting above 105 Hz and falling steadily by
-        // 18%), which a bass note, starting on its fixed pitch, does not show.
+        // carrying the increment. A drum's pitch falls fast: the centre of
+        // what is new in 35-300 Hz drops under 105 Hz within about 25 ms,
+        // where a bass note, starting on its pitch, stays above 110 Hz
+        // (measured on recorded drums under slap, synth and finger bass).
+        // So a hit waits for that, up to 38 ms, and is backdated.
         let click = maxf(odfS, previousOdfSnare) >= 0.07 && maxf(flat, previousFlatness) >= 0.3
         let sharp = riseLow >= 14 && harmonicRatio <= -10
         var kickFired = false
         let basic = audible && kick.ready(now, t.kickRefractory) && odfK > thrK && riseLow > 5
-            && dbKick > G - 18 && shapeML <= 6
+            && dbKick > G - 18 && shapeML <= 6 && now - snareAlone > 0.05    // (a snare's own body follows its wires)
         let energyBefore = ref >= 0 ? ringLow[ref] : 0
-        if let pending = pendingKick {
-            let monotonic = lowCentroid <= pending.lastCentroid * 1.03
-            if !monotonic || now - pending.start > 0.035 {
-                pendingKick = nil
-                hold.cancel()
-            } else if lowCentroid <= pending.centroid * 0.82 {
-                pendingKick = nil
-                fireKick(now: now, onset: time - (now - pending.start) - latency, odf: maxf(pending.odf, odfK),
-                         db: dbKick, G: G)
-                kickFired = true
-            } else {
-                pendingKick?.lastCentroid = lowCentroid
-                pendingKick?.odf = maxf(pending.odf, odfK)
+        if pendingKick != nil || basic, lowHi >= lowLo {
+            if pendingKick == nil {
+                pendingKick = PendingKick(start: now, centroid: lowCentroid, odf: odfK)
+                kickFrom.update(from: ringP + max(0, ref) * binCapacity + lowLo, count: lowHi - lowLo + 1)
+                hold.start(time: now, before: lastBassInput, energyBefore: energyBefore)
             }
-        } else if basic {
-            if shapeML <= 0, click || sharp {
-                fireKick(now: now, onset: time - latency, odf: odfK, db: dbKick, G: G)
-                kickFired = true
-                hold.start(time: now, before: lastBassInput, energyBefore: energyBefore)
-            } else if lowCentroid >= 105, riseLow >= 8, odfK >= 1.3 * thrK {
-                // A kick's sweep starts at 100-200 Hz; a bass note starts on its pitch.
-                pendingKick = PendingKick(start: now, centroid: lowCentroid, lastCentroid: lowCentroid, odf: odfK)
-                hold.start(time: now, before: lastBassInput, energyBefore: energyBefore)
+            let length = vDSP_Length(lowHi - lowLo + 1)
+            var moment: Float = 0, fresh: Float = 0
+            vDSP_vsub(kickFrom, 1, p + lowLo, 1, work, 1, length)
+            vDSP_vthres(work, 1, &zero, work, 1, length)
+            vDSP_dotpr(work, 1, binFrequency + lowLo, 1, &moment, length)
+            vDSP_sve(work, 1, &fresh, length)
+            let centre = fresh > 0 ? moment / fresh : 1000
+            if var pending = pendingKick {
+                let first = pending.start == now
+                if first { pending.centroid = centre }
+                pending.odf = maxf(pending.odf, odfK); pending.rise = maxf(pending.rise, riseLow)
+                pendingKick = pending
+                // One that starts as low as it ends (an 808) has no fall to
+                // show; it is a kick if it is sharp, and not the swell of the
+                // last one's tail.
+                let low = first ? (click || sharp) && now - kick.last > 0.25
+                    : centre <= 0.80 * pending.centroid && (click || sharp || pending.rise >= 9 && pending.odf >= 1.35 * thrK)
+                if centre <= 105, low {
+                    pendingKick = nil
+                    fireKick(now: now, onset: time - (now - pending.start) - latency, odf: pending.odf, db: dbKick, G: G)
+                    kickFired = true
+                } else if now - pending.start > 0.038 {
+                    pendingKick = nil
+                    hold.cancel()
+                    kick.armed = false          // the rest of this note's rise is not a kick either
+                }
             }
         }
         let kickNear = kickFired || pendingKick != nil || Float(now - kick.last) < 0.035
@@ -494,25 +529,47 @@ final class SoundTypeDetector {
         // While a lead voice is evidently singing, its consonants ("t", "s")
         // are noise bursts too: demand a louder, flatter snare, and a hat
         // whose increment centres above 9.5 kHz ("s" centres at 5-9 kHz).
-        let singing = tonal.evidence
-        // Snare: broadband, noise-like, mid-weighted increment. Near a kick it
-        // must also beat the kick's own beater click.
+        // (Not on a kick: that is a drummer's snare.)
+        let singing = kickNear ? 0 : tonal.evidence
+        // Snare: broadband, noise-like, mid-weighted increment that reaches
+        // above 7 kHz, as a drum's wires do and a plucked string's attack does
+        // not. A kick's beater click comes some 10 ms before its thump and
+        // looks the same, so unless the low band is still, the hit waits two
+        // passes to see which it was: beside a thump a click is faint.
         var snareFired = false
-        if audible, snare.ready(now, t.snareRefractory), odfS > thrS * (kickNear ? 1.4 : 1),
-           flat > 0.2 + 0.1 * singing, shapeHM < 4, dbSnare > G - 26 + 12 * singing, !kickNear || shapeML > -8 {
-            snareFired = true
-            snare.fire(now, odf: odfS, weight: clampf((dbSnare - (G - 28)) / 16, 0.25, 1), topUp: t.topUp)
-            output.snareOnsets &+= 1
-            output.newestSnare = SoundOnset(time: time - latency, strength: snare.drive)
+        let noisy = flat > 0.2 + 0.1 * singing && shapeHM < 4 && (shapeHM > -10 || flat > 0.5)
+        if var pending = pendingSnare {
+            pending.odf = maxf(pending.odf, odfS); pending.db = maxf(pending.db, dbSnare)
+            pending.low += dLow; pending.mid += dMid
+            pendingSnare = pending
+            if now - pending.start > 0.018 {
+                pendingSnare = nil
+                let beside = 10 * log10((pending.mid + 1e-14) / (pending.low + 1e-14))
+                if !kickNear || beside > -15.5 {
+                    snareFired = true
+                    fireSnare(now: now, onset: time - (now - pending.start) - latency, odf: pending.odf, db: pending.db, G: G)
+                }
+            }
+        } else if audible, snare.ready(now, t.snareRefractory), odfS > thrS * (kickNear ? 1.4 : 1), noisy,
+                  dbSnare > G - 26 + 12 * singing, !kickNear || shapeML > -15.5 {
+            if shapeML > 10 {
+                snareFired = true
+                snareAlone = now
+                fireSnare(now: now, onset: time - latency, odf: odfS, db: dbSnare, G: G)
+            } else {
+                pendingSnare = PendingSnare(start: now, odf: odfS, db: dbSnare, low: dLow, mid: dMid)
+            }
         }
-        let snareNear = snareFired || Float(now - snare.last) < 0.035
+        let snareNear = snareFired || pendingSnare != nil || Float(now - snare.last) < 0.035
 
         // Hat: novelty above 7 kHz with a hat-shaped (high-dominated)
         // increment. A coincident snare suppresses it unless the high band
         // clearly dominates.
-        let hatLike = singing < 0.5 || highCentroid >= 9500 || shapeHM >= 9
+        // And a kick's click is as strong in the middle as in the highs.
+        let clicked = flat > 0.4 && shapeHM < 8 && shapeML < 6 && odfS > 0.6 * odfH
+        let airy = highCentroid >= 9500, hatLike = !clicked && (singing < 0.5 || airy || shapeHM >= 9)
         if audible, hat.ready(now, t.hatRefractory), odfH > thrH * (kickNear ? 1.15 : 1),
-           shapeHM > (kickNear ? 6 : 3), hatLike, dbHat > G - 50 + 10 * singing, !snareNear || odfH > 1.6 * odfS {
+           shapeHM > (kickNear ? 6 : 3), hatLike, dbHat > G - 50 + (airy ? 0 : 10 * singing), !snareNear || odfH > 1.6 * odfS {
             hat.fire(now, odf: odfH, weight: clampf((dbHat - (G - 40)) / 18, 0.25, 1), topUp: t.topUp)
             output.hatOnsets &+= 1
             output.newestHat = SoundOnset(time: time - latency, strength: hat.drive)
@@ -532,14 +589,14 @@ final class SoundTypeDetector {
         hat.decay(dt: dt, release: t.hatRelease)
 
         // 5. Tonal analysis: stable peaks, bass series, lead series.
-        tonalAnalysis(p, G: G, dt: dt, now: now)
+        tonalAnalysis(p, G: G, dt: dt, now: now, time: time, latency: latency)
 
         // 6. Sustained classes.
         let eLow = bassRegion.sum(p)
         let ref40 = reference(now, lag: 0.04, dt: dt)
         let lowSlope: Float = ref40 >= 0
             ? 10 * log10((eLow + 1e-14) / (ringLow[ref40] + 1e-14)) / maxf(0.02, Float(now - ringTime[ref40])) : 0
-        let bassInput = hold.apply(time: now, slope: lowSlope, energy: eLow, input: tonal.bassPower)
+        let bassInput = hold.apply(time: now, slope: lowSlope, energy: eLow, input: tonal.bassPower, rich: tonal.bassRich)
         lastBassInput = bassInput
         let bassDb = 10 * log10(bassInput + 1e-14)
         let vocalDb = 10 * log10(tonal.vocalPower + 1e-14)
@@ -568,6 +625,12 @@ final class SoundTypeDetector {
         kick.fire(now, odf: odf, weight: clampf((db - (G - 20)) / 14, 0.25, 1), topUp: tuning.topUp)
         output.kickOnsets &+= 1
         output.newestKick = SoundOnset(time: onset, strength: kick.drive)
+    }
+
+    private func fireSnare(now: Double, onset: Double, odf: Float, db: Float, G: Float) {
+        snare.fire(now, odf: odf, weight: clampf((db - (G - 28)) / 16, 0.25, 1), topUp: tuning.topUp)
+        output.snareOnsets &+= 1
+        output.newestSnare = SoundOnset(time: onset, strength: snare.drive)
     }
 
     /// SuperFlux: the mean rise of each band over the ±1-band maximum of the
@@ -609,7 +672,7 @@ final class SoundTypeDetector {
 
     // MARK: - Tonal analysis
 
-    private func tonalAnalysis(_ p: UnsafeMutablePointer<Float>, G: Float, dt: Float, now: Double) {
+    private func tonalAnalysis(_ p: UnsafeMutablePointer<Float>, G: Float, dt: Float, now: Double, time: Double, latency: Double) {
         let pk = peaks, prev = previous
         var count = 0
         if peakHi > peakLo + 2 {
@@ -704,6 +767,11 @@ final class SoundTypeDetector {
             let wobble = f >= 200 ? smooth01((rms - 5) / 10) : 0
             let young = 1 - smooth01((pk.age[i] - 0.4) / 0.6)
             pk.leadWeight[i] = maxf(wobble, young)
+            // A note of the tune is still the tune while it is held.
+            if tonal.note == .begun, tonal.leadF0 > 0 {
+                let r = f / tonal.leadF0, h = roundf(r)
+                if h >= 1, h <= 16, r >= h * Self.matchLow, r <= h * Self.matchHigh { pk.leadWeight[i] = maxf(pk.leadWeight[i], 0.8) }
+            }
             // Held tone rather than a noise peak: it has lasted a little, and
             // its frequency wanders less than ~0.4 bin (rms, in bins).
             let rmsBins = rms * f * 0.000578 / binHz
@@ -726,7 +794,8 @@ final class SoundTypeDetector {
                               owner: 2, previous: tonal.leadF0, weighted: true, bassShaped: false)
 
         var tonalTotal: Float = 0, leadPower: Float = 0, bedPower: Float = 0, bassPower: Float = 0
-        var leadSteady: Float = 0, leadMature: Float = 0
+        var leadSteady: Float = 0, leadMature: Float = 0, leadAge: Float = 0
+        var bassAll: Float = 0, bassUpper: Float = 0
         i = -1
         while i + 1 < count {
             i += 1
@@ -740,16 +809,21 @@ final class SoundTypeDetector {
             if owner == 1 || (owner == 0 && f < 110) {
                 bassPower += power * bassWeight(f) * steady * pk.pitchStable[i]
             }
+            if owner == 1 { bassAll += power; if f > 1.6 * bassSeries.f0 { bassUpper += power } }
             guard owner != 1, f >= 150 else { continue }
             tonalTotal += power
             if owner == 2 {
                 leadPower += power
+                leadAge += power * minf(pk.age[i], 2)
                 leadSteady += power * steady
                 leadMature += power * steady * mature * pk.pitchStable[i]
             } else {
                 bedPower += power * steady * mature * pk.pitchStable[i]
             }
         }
+        tonal.bassRich = bassAll > 0 && bassUpper > 0.02 * bassAll
+        if bassSeries.f0 > 0 { output.bassPitch = clampf(log2(bassSeries.f0 / 35) / 2, 0, 1) }
+        if leadPower > 0 { leadAge /= leadPower }
         let h1 = tonalTotal > 0 ? leadPower / tonalTotal : 0
         let steadyShare = leadPower > 0 ? leadSteady / leadPower : 0
 
@@ -765,12 +839,13 @@ final class SoundTypeDetector {
                 tonal.trackAge += dt + tonal.leadMissing
             } else {
                 tonal.trackAge = 0
+                tonal.note = .undecided
             }
             tonal.leadF0 = 100 * pow(2, cents / 1200)
             tonal.leadMissing = 0
         } else {
             tonal.leadMissing += dt
-            if tonal.leadMissing > 0.08 { tonal.leadF0 = 0; tonal.trackAge = 0 }
+            if tonal.leadMissing > 0.08 { tonal.leadF0 = 0; tonal.trackAge = 0; tonal.note = .undecided }
         }
         // Coherent pitch motion: each lead partial's deviation (cents) from
         // its own 0.2 s mean, power-weighted across partials above 300 Hz.
@@ -797,12 +872,45 @@ final class SoundTypeDetector {
         let harmonic = smooth01((lead.coverage - 0.2) / 0.3) * smooth01((h1 - 0.15) / 0.25)
         let continuity = smooth01((tonal.trackAge - 0.04) / 0.08)
         let moving = smooth01((motion - 10) / 12)
-        let instant = harmonic * continuity * moving
+        // A tune is one note after another: each begins with all its partials
+        // at once and is most of what is on a pitch. (Vibrato alone used to
+        // decide, and a voice holding a note plainly was taken for a chord.)
+        if tonal.note == .undecided, lead.f0 > 0, tonal.trackAge >= 0.03 {
+            if h1 > 0.6, now < tonal.noteUntil, (1200 * log2(tonal.leadF0 / tonal.noteF0)).magnitude < 80 {
+                tonal.note = .begun             // the same note, out from under a drum
+            } else if leadAge - tonal.trackAge < 0.10, h1 > 0.6, lead.coverage >= 0.4, lead.fundamental,
+                      tonal.evidence > 0.25 || leadIsNew(p, time: now, dt: dt) {
+                tonal.note = .begun
+                output.tuneOnsets &+= 1
+                output.newestTune = SoundOnset(time: time - Double(tonal.trackAge) - latency, strength: clampf(h1, 0.3, 1))
+            } else if tonal.trackAge > 0.12 {
+                tonal.note = .none
+            }
+        }
+        // A note has its strength at once; what goes on swelling is a chord
+        // or strings coming in.
+        if tonal.note == .begun, leadPower > 0 {
+            tonal.noteF0 = tonal.leadF0; tonal.noteUntil = now + 0.3
+            // Sung on to another pitch without a break, it is another note.
+            if (1200 * log2(tonal.leadF0 / tonal.markF0)).magnitude < 80 { tonal.markMoved = now }
+            else if now - tonal.markMoved > 0.05 {
+                if tonal.trackAge > 0.12 { output.tuneOnsets &+= 1; output.newestTune = SoundOnset(time: time - 0.05 - latency, strength: clampf(h1, 0.3, 1)) }
+                tonal.markF0 = tonal.leadF0; tonal.markMoved = now
+            }
+            if tonal.trackAge < 0.09 { tonal.notePower = leadPower }
+            else if tonal.trackAge > 0.2, tonal.trackAge < 0.6, leadPower > 8 * tonal.notePower { tonal.note = .none }
+        }
+        let begun: Float = tonal.note == .begun ? smooth01((h1 - 0.35) / 0.3) : 0
+        let tune = maxf(moving, begun)
+        // (In a chord the search hops from one of its notes to the next, so
+        // it takes a tenth of a second of the same one.)
+        let instant = harmonic * continuity * maxf(moving, begun * smooth01((tonal.trackAge - 0.06) / 0.08))
         // Evidence rises within ~0.15 s of vibrato or syllables and is kept
         // through the phrase: it falls over 1 s while a lead line persists
         // and 2 s through gaps.
         let target = leadPower > 0 ? instant : 0
-        let tau: Float = target > tonal.evidence ? 0.15 : (leadPower > 0 ? 1.0 : 2.0)
+        let hopping = leadPower > 0 && tonal.note != .begun && moving < 0.3 && motion < 10
+        let tau: Float = target > tonal.evidence ? 0.12 : (hopping ? 0.35 : leadPower > 0 ? 1.0 : 2.0)
         tonal.evidence += (target - tonal.evidence) * (1 - exp(-dt / tau))
         let v = tonal.evidence
         let toVocal = smooth01((v - 0.25) / 0.45)
@@ -812,10 +920,47 @@ final class SoundTypeDetector {
         // not moving and held for 0.4-0.8 s: an unclassified new syllable
         // (a first sung note before its vibrato) lights neither class.
         let held = smooth01((tonal.trackAge - 0.4) / 0.4)
-        tonal.padPower = bedPower + leadMature * toPad * (1 - moving) * held
+        tonal.padPower = bedPower + leadMature * toPad * (1 - tune) * held
         tonal.bassPower = bassPower
+        if h1 > 0.6, lead.fundamental, tonal.leadF0 > 0, tonal.trackAge >= 0.03, tonal.note == .begun || v < 0.2 || tonal.trackAge > 0.12 { output.tunePitch = clampf(log2(tonal.leadF0 / 110) / 4, 0, 1) }
+
+        // The other notes, each in its own place. (Not the tune's, nor the
+        // bass's, which are shown for themselves; nor a drum's ring, which
+        // dies away faster than a string does.)
+        noteTargets.update(repeating: 0, count: SoundNotes.count)
+        let settled: Float = now - max(snare.last, kick.last) < 0.14 ? 0.11 : 0.015     // (a drum's body rings for a moment)
+        i = 0
+        while i < count {
+            let mine = pk.owner[i] == 1 || (pk.owner[i] == 2 && v > 0.35)
+            let place = 12 * log2(pk.frequency[i] / SoundNotes.lowest)
+            if !mine, place > -0.5, place < Float(SoundNotes.count) - 0.5, pk.age[i] >= 0.02 {
+                let level = clampf((10 * log10(pk.power[i] + 1e-14) - (G - 38)) / 30, 0, 1)
+                let k = Int(roundf(place)), there = level * smooth01((pk.age[i] - settled) / 0.03) * smooth01((pk.slope[i] + 75) / 30)
+                noteTargets[k] = maxf(noteTargets[k], there)
+            }
+            i += 1
+        }
+        output.notes.follow(noteTargets, rise: 1 - exp(-dt / 0.02), fall: 1 - exp(-dt / 0.22))
 
         carryPeaks(count: count, dt: dt)
+    }
+
+    /// Whether the lead's partials have come up in the last 70 ms or so: a note
+    /// of the tune adds something at its pitch; a chord's was there already.
+    private func leadIsNew(_ p: UnsafeMutablePointer<Float>, time: Double, dt: Float) -> Bool {
+        let before = reference(time, lag: 0.075, dt: dt)
+        guard before >= 0 else { return true }
+        let was = ringP + before * binCapacity, pk = peaks
+        var here: Float = 0, then: Float = 0, i = 0
+        while i < tonal.count {
+            if pk.owner[i] == 2 {
+                let k = min(binCount - 3, max(2, Int(roundf(pk.frequency[i] / binHz))))
+                here += p[k - 1] + p[k] + p[k + 1]
+                then += was[k - 1] + was[k] + was[k + 1]
+            }
+            i += 1
+        }
+        return here > 3.2 * then
     }
 
     /// The next pass matches against this pass's peaks plus peaks that went
@@ -1099,8 +1244,8 @@ private struct OnsetTracker {
 }
 
 /// Holds the bass level at its pre-kick value while a kick's low tail rings,
-/// so a kick never reads as bass; lets go as soon as the low band behaves like
-/// a sustained note (an 808, or a bass note under the kick).
+/// so a kick never reads as bass; lets go as soon as there is a note with
+/// overtones, as a played bass has, or the low band outlasts a drum (an 808).
 private struct KickHold {
     var active = false
     var onset: Double = 0
@@ -1116,10 +1261,10 @@ private struct KickHold {
 
     /// `input`: this pass's tonal bass power; `energy`/`slope`: the 35-220 Hz
     /// band energy and its dB/s over the last ~40 ms.
-    mutating func apply(time: Double, slope: Float, energy: Float, input: Float) -> Float {
+    mutating func apply(time: Double, slope: Float, energy: Float, input: Float, rich: Bool) -> Float {
         guard active else { return input }
         let age = time - onset
-        let sustained = age >= 0.06 && slope > -30                 // an 808 or a held bass note
+        let sustained = age >= 0.22 && slope > -30 || rich && age >= 0.03   // an 808, or a bass note
         let merged = age >= 0.04 && energy <= 2 * energyBefore      // the tail fell to the pre-kick level
         if sustained || merged || age > 0.5 { active = false; return input }
         return minf(input, before)
@@ -1128,9 +1273,19 @@ private struct KickHold {
 
 private struct PendingKick {
     var start: Double
+    /// The centre of what was new in the low band as it began, Hz.
     var centroid: Float
-    var lastCentroid: Float
     var odf: Float
+    var rise: Float = 0
+}
+
+private struct PendingSnare {
+    var start: Double
+    var odf: Float
+    var db: Float
+    /// What was new in 35-120 Hz and in 1-6 kHz since it began.
+    var low: Float
+    var mid: Float
 }
 
 private struct TonalState {
@@ -1146,6 +1301,19 @@ private struct TonalState {
     var vocalPower: Float = 0
     var padPower: Float = 0
     var bassPower: Float = 0
+    /// The bass has overtones, as a played note does and a drum's tail does not.
+    var bassRich = false
+    /// The lead's note began as a note does, all its partials together, rather
+    /// than being picked out of a chord that was sounding already.
+    var note = NoteState.undecided
+    var notePower: Float = 0
+    /// The last note of the tune, and until when it is still that note.
+    var noteF0: Float = 1
+    var noteUntil = -Double.infinity
+    /// The pitch of the last note marked, and when the voice was last on it.
+    var markF0: Float = 1
+    var markMoved = -Double.infinity
+    enum NoteState { case undecided, begun, none }
 }
 
 /// This pass's spectral peaks, one column per property. The series search

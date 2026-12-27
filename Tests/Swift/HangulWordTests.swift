@@ -135,7 +135,7 @@ final class HangulWordTests: XCTestCase {
         }
     }
 
-    /// The stage layouts (Hinge, Mosaic, Torque, Fable...) too: every
+    /// The stage layouts (Hinge, Torque...) too: every
     /// Hangul run in the main face, the words Editorial picks included.
     func testStageHangulRunsKeepTheMainFace() throws {
         let settings = editorialSettings()

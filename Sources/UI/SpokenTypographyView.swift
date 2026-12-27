@@ -51,7 +51,13 @@ struct SpokenTypographyView: View {
     var parts: [TimedWordKey: [LyricsFetcher.Word]] = [:]
     var lineEnd: Double?
     var lineEnds: [TimedWordKey: Double] = [:]
+    /// The voices behind the lead.
+    var answers: [BackingVocals.Group] = []
+    @Environment(\.wordsBrought) private var brought
+    @Environment(\.wordsResting) private var resting
     @Environment(\.lyricReduceMotion) private var reduceMotion
+    /// How fast the clock is that it is all timed by (`LyricTempo`).
+    @Environment(\.lyricTempo) private var tempo
     @Environment(\.lyricInk) private var ink
     @Environment(\.lyricWordAccents) private var accents
     @Environment(\.lyricWordPresence) private var wordPresence
@@ -73,7 +79,7 @@ struct SpokenTypographyView: View {
     ///
     /// Each layout keeps one motion personality for the roll. Spoken is
     /// calm: a critically damped glide of 350-600 ms with no overshoot.
-    /// Cutout is playful: a livelier spring that runs about 12% past and
+    /// Cutout is playful: a livelier spring that runs about 6% past and
     /// settles back. Both land well inside `LyricLayerCache.rollingHandover`.
     /// (The seeded spring, `vc_rolling_handoff`, was Cascade's, merged into
     /// Spoken on 27 Nov 2026; it is kept as the roll of a layout with no
@@ -97,8 +103,9 @@ struct SpokenTypographyView: View {
         case .spoken:
             return vc_settle(age, min(0.6, max(0.35, cadence * 0.9)))
         case .cutout:
-            let rise = min(0.30, max(0.15, cadence * 0.5))
-            return vc_spring_step(age, VCSpring(omega: 3.36 / rise, zeta: 0.55))
+            // (0.30 at most, half the cadence and 0.55 until 27 Dec 2026: there sooner now, and still for longer.)
+            let rise = min(0.19, max(0.15, cadence * 0.32))
+            return vc_spring_step(age, VCSpring(omega: 3.36 / rise, zeta: 0.66))
         default:
             return vc_rolling_handoff(age, word.cadence, word.seed, intensity)
         }
@@ -137,12 +144,20 @@ struct SpokenTypographyView: View {
                           intensity: intensity, defaultEnd: defaultEnd)
                         .opacity(stacks[index].opacity)
                 }
+                if !answers.isEmpty {
+                    RollingAnswers(composition: composition, groups: answers, words: prepared, time: time, baseSize: baseSize, stage: CGSize(width: geometry.size.width, height: max(1, geometry.size.height - bottomInset)),
+                                   focus: (geometry.size.height - bottomInset) * focusHeight + CGFloat(vc_rolling_baseline(style, 0)) * baseSize, reads: !readings.isEmpty, mood: mood)
+                }
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
         }
         .frame(height: max(baseSize * stageHeightInTypeSizes, stageHeight ?? 0))
         .accessibilityElement(children: .combine)
     }
+    /// Where the word in focus is, down the stage.
+    /// (Over a kept title or a translation there is less above it to clear.)
+    private var focusHeight: CGFloat { composition == .cutout && bottomInset <= 0 ? 0.59 : 0.54 }
+
     /// The words stacked about `position` (see `cursor`).
     private func stack(_ prepared: [SpokenTypography.Word], position: Double, geometry: GeometryProxy, style: Int32,
                        intensity: Double, defaultEnd: Double) -> some View {
@@ -154,7 +169,6 @@ struct SpokenTypographyView: View {
         // Cutout's labels are tall, and the words already sung stack above
         // the one in focus, so its focus sits a little lower to keep the
         // collage off the top edge.
-        let focusHeight: CGFloat = composition == .cutout ? 0.59 : 0.54
         let anchor = CGPoint(x: stage.width * 0.5,
                              y: stage.height * focusHeight + CGFloat(vc_rolling_baseline(style, 0)) * baseSize)
         return RollingStackLayout(anchor: anchor, gap: baseSize * Self.gap(composition)) {
@@ -162,7 +176,8 @@ struct SpokenTypographyView: View {
                 let rank = position - 1 - Double(word.index)
                 if rank >= -2 && rank <= 5.2 {
                     let chosen = settings.arrival(in: composition, for: word.source)
-                    let arrival = chosen.motion(in: composition)
+                    // (Not in across its own reading, which stands to its right.)
+                    let own = chosen.motion(in: composition), arrival = word.reading != nil && [.glide, .satinRibbon].contains(own) ? .fade : own
                     let eligible = word.index > 0 ? prepared[word.index - 1].source.start : -Double.infinity
                     let highlight = chosen.highlightsSungWords && !word.tile
                         ? Self.highlight(word, lineEnd: lineEnds[word.source.presentationID] ?? defaultEnd,
@@ -226,19 +241,23 @@ struct SpokenTypographyView: View {
                        intensity: Double, eligibleSince: Double,
                        highlight: LyricHighlightTiming.Pose = .hidden, handover: Double? = nil, jolt: Double = 0) -> some View {
         let presence = WordPresence.effective(wordPresence, reduceMotion: reduceMotion)
-        let state = RollingTokenState.make(token, next: next, rank: rank, time: time, composition: composition,
+        // (Words a break takes over stay as they were when it did: an action may still have one of them.)
+        let held = resting.map { token.source.start < $0.takes ? min(time, $0.takes) : time } ?? time
+        let state = RollingTokenState.make(token, next: next, rank: rank, time: held, composition: composition,
             baseSize: baseSize, stageWidth: size.width, intensity: intensity, reduceMotion: reduceMotion,
             arrival: arrival, eligibleSince: eligibleSince,
-            highlightOpacity: highlight.opacity, presence: presence, settings: settings)
+            highlightOpacity: highlight.opacity, presence: presence, settings: settings,
+            brought: brought?.brings(token.source.start) == true, level: composition == .spoken && !readings.isEmpty, tempo: tempo)
         let presentation = state.presentation
         let colours = ink.sample(slot: token.slot, seed: token.seed)
         let sung = RollingTokenState.sweep(token, time: time)
         let entrance = state.slot, scale = state.scale, angle = state.angle
         // Title-safe: kept about 5% in from every edge of the stage.
         let stageMargin = max(baseSize * 0.22, size.width * 0.05)
-        let stageMarginY = max(baseSize * 0.22, size.height * 0.05)
+        // (A word that only waits, under the one being sung, may be nearer to it.)
+        let stageMarginY = max(baseSize * 0.22, size.height * 0.05) * CGFloat(1 - 0.85 * Easing.smoothstep(-rank))
         let reveal = RollingTokenState.partReveal(token, time: time, composition: composition,
-            runOpacity: presentation.opacity, intensity: intensity, reduceMotion: reduceMotion, settings: settings)
+            runOpacity: presentation.opacity, intensity: intensity, reduceMotion: reduceMotion, settings: settings, tempo: tempo)
         // Cutout's label turns over onto its word like a flap with the
         // word's spring, a little past and back, and carries on over as it
         // leaves (`RollingUnit.labelFlip`; it used to be pressed on from
@@ -252,7 +271,8 @@ struct SpokenTypographyView: View {
         // (`LyricHighlightTiming`): softening with its word, which eases
         // back to its own colour.
         let tile: RollingUnit.Tile? = token.tile
-            ? RollingUnit.label(arrival: presentation.arrival,
+            // (A word that was there before it is sung still has its label turned on to it then.)
+            ? RollingUnit.label(arrival: brought?.brings(token.source.start) == true ? StageCurve.settle(time - token.source.start, 14, damping: 0.62) : presentation.arrival,
                                 leaving: RollingUnit.labelLeaving(rank: rank, time: time, handover: handover),
                                 pointSize: token.pointSize, textSwitch: ink.tileTextSwitch, ink: token.inkReach,
                                 reduceMotion: reduceMotion)
@@ -265,8 +285,9 @@ struct SpokenTypographyView: View {
         let whole = reduceMotion || tile != nil || token.tile || wordAccent?.action != nil
         var letters = LetterEntrance.make(arrival, text: token.source.text, start: token.source.start, end: token.source.end, at: time,
             size: token.pointSize, seed: token.seed, whole: whole,
-            previewed: settings.previewsNextWord(in: composition), parts: token.parts, boundaries: token.boundaries)
+            previewed: settings.previewsNextWord(in: composition), parts: token.parts, boundaries: token.boundaries, speed: settings.entranceSpeed(in: composition))
         letters?.strengths = reveal
+        if brought?.brings(token.source.start) == true { letters = nil }
         // The voice going through it (`LetterVoice`).
         let voice = LetterVoice.make(composition == .spoken ? .press : .jostle, text: token.source.text, start: token.source.start,
                                      end: token.source.end, at: time, size: token.pointSize, seed: token.seed,
@@ -274,7 +295,7 @@ struct SpokenTypographyView: View {
         let side: Double = token.hash % 2 == 0 ? 1 : -1
         // Pressed onto the wall: a piece rocks as its label comes down on it.
         let pressed = composition == .cutout && !reduceMotion ? LetterVoice.knock(time - token.source.start - 0.05) : 0
-        return RollingUnit(token: token,
+        let word = RollingUnit(token: token, composition: composition,
                            colour: colours.rest,
                            sung: colours.sung, tint: colours.sweeps ? sung : 0, sweeps: colours.sweeps,
                            sweepUnderline: colours.sweepUnderline,
@@ -291,12 +312,14 @@ struct SpokenTypographyView: View {
                                : WordSymbolMark.opacity(elapsed: time - token.source.start),
                            symbolElapsed: presentation.preview ? nil
                                : WordSymbolMark.entering(elapsed: time - token.source.start),
-                           symbolAction: wordAccent?.action)
+                           symbolAction: wordAccent?.action,
+                           lettersIn: LetterEntrance.over(arrival, text: token.source.text, start: token.source.start, end: token.source.end, whole: whole || brought?.brings(token.source.start) == true, parts: token.parts, boundaries: token.boundaries),
+                           shown: state.shown, paperColour: composition == .cutout ? CutoutPapers.label(ink) : nil)
             .background {
                 // A label at nothing is not drawn: edge on, before its
                 // word's onset and once it has gone, its turn has no area
                 // and logged "ignoring singular matrix" every frame.
-                if let tile, tile.opacity > 0.001 {
+                if let tile, tile.opacity > 0.001, resting?.has(wordAccent?.action.map { token.source.start + LivelyAction.duration($0, hold: token.source.end - token.source.start) }, first: token.source.start) != true {
                     CutoutTile(colour: token.tile ? labelColour : ink.tileColour, width: tile.width,
                                rightToLeft: token.rightToLeft)
                         .padding(.horizontal, -tile.reach.width)
@@ -310,11 +333,12 @@ struct SpokenTypographyView: View {
             // Drawn at the word presence; the stack and the fit below keep
             // the plain entrance (`state.slot`), so placement never changes.
             .modifier(WordEntrance(progress: presentation.progress, style: arrival,
-                size: token.pointSize, direction: token.hash % 2 == 0 ? 1 : -1, visibility: state.shown,
+                size: token.pointSize, direction: RollingTokenState.side(token), visibility: state.shown,
                 arrival: presentation.arrival, maxTurn: state.maxTurn,
                 presence: presence, softRise: !presentation.preview, byLetters: LetterEntrance.applies(arrival, text: token.source.text, whole: whole)))
             .environment(\.lyricEntrance, letters)
             .environment(\.lyricVoice, voice)
+        return reads(token, state: state, colours: colours, eligibleSince: eligibleSince, leaving: RollingUnit.labelLeaving(rank: rank, time: time, handover: handover)) { word }
             .visualEffect { ink, geometry in
                 // Fitted where the stack actually placed it, word and
                 // reading together as one unit, including the travel and
@@ -327,12 +351,12 @@ struct SpokenTypographyView: View {
                     angle: abs(angle) + abs(entrance.turn) + entrance.tilt, margin: stageMargin, marginY: stageMarginY))
             }
             .scaleEffect(CGFloat(state.drawScale))
-            .rotationEffect(.degrees(state.drawAngle + (composition == .cutout ? side * (6 * jolt + 5 * pressed) : side * 2 * jolt)))
+            .rotationEffect(.degrees(state.drawAngle + (composition == .cutout ? side * (1.2 * jolt + 2 * pressed) : 0)))
             // Spoken's column leans back as it goes up, away from the eye;
             // each new word knocks the ones over it, one after another.
             .rotation3DEffect(.degrees(composition == .spoken && !reduceMotion ? 20 * min(3, max(0, rank)) : 0), axis: (x: 1, y: 0, z: 0), perspective: 0.5)
-            .offset(x: composition == .cutout ? CGFloat(side * jolt) * baseSize * 0.09 : 0,
-                    y: -CGFloat(jolt) * baseSize * (composition == .spoken ? 0.2 : 0.08))
+            .offset(x: composition == .cutout ? CGFloat(side * jolt) * baseSize * 0.02 : 0,
+                    y: -CGFloat(jolt) * baseSize * (composition == .spoken ? 0.05 : 0.02))
             // An action word's motion: outside the stage fit, which measures
             // where the stack placed the word, never where it moves to.
             .wordAction(wordAccent, start: token.source.start, end: token.source.end, time: time, size: token.pointSize, glow: colours.glow)
@@ -348,6 +372,28 @@ struct SpokenTypographyView: View {
     }
 }
 
+extension SpokenTypographyView {
+    /// A word with its reading, each set by the layout's own idea; or the word alone.
+    @ViewBuilder
+    private func reads(_ token: SpokenTypography.Word, state: RollingTokenState, colours: LyricInkSample, eligibleSince: Double, leaving: Double, @ViewBuilder word: () -> some View) -> some View {
+        if let reading = token.reading, let face = token.readingFace, composition == .spoken {
+            Spine(gap: token.pointSize * 0.34, mirrored: token.rightToLeft) {
+                word()
+                SpokenReading(text: reading.text, face: face, ink: colours, start: token.source.start, end: token.source.end, time: time, eligible: eligibleSince, visible: state.visible, still: reduceMotion)
+            }
+        } else if let reading = token.reading, let face = token.readingFace, composition == .cutout {
+            let papers = CutoutPapers.tones(CutoutPapers.label(ink)), side: Double = token.hash % 2 == 0 ? -1 : 1
+            Pasted(over: token.tile ? token.pointSize * 0.10 : -token.pointSize * 0.06, down: token.pointSize * (token.tile ? 0.20 : 0.06), mirrored: token.rightToLeft) {
+                word()
+                CutoutReading(text: reading.text, face: face, ink: colours, paper: papers[1 + Int(token.hash % 2)], onPaper: ink.tileText, start: token.source.start, end: token.source.end, time: time,
+                              eligible: eligibleSince, visible: state.visible, leaving: leaving, side: side, papered: token.tile, still: reduceMotion)
+            }
+        } else {
+            word()
+        }
+    }
+}
+
 /// Everything one rolling word does on one frame, worked out in one place
 /// so the stage and its tests agree exactly.
 struct RollingTokenState {
@@ -355,6 +401,8 @@ struct RollingTokenState {
     let pose: VCWordPose
     /// Final opacity: reveal, preview and the rank fade together.
     let shown: Double
+    /// The rank fade alone.
+    var visible = 1.0
     let focus: Double
     let scale: Double
     /// Degrees.
@@ -373,14 +421,15 @@ struct RollingTokenState {
                      composition: LyricComposition, baseSize: CGFloat, stageWidth: CGFloat, intensity: Double,
                      reduceMotion: Bool, arrival: WordArrival, eligibleSince: Double = -.infinity,
                      highlightOpacity: Double = 0, presence: Double = 1,
-                     settings: Settings = .shared) -> RollingTokenState {
+                     settings: Settings = .shared, brought: Bool = false, level: Bool = false, tempo: Double = 1) -> RollingTokenState {
         let word = token.source
-        let motion = vc_word_motion(time, word.start, word.end, token.cadence, .infinity, 0, token.seed,
+        let motion = vc_word_motion(WordPresentation.entering(word, at: time, composition: composition, settings: settings), word.start, word.end, token.cadence, .infinity, 0, token.seed,
                                     intensity, reduceMotion ? 1 : 0)
-        let presentation = WordPresentation.make(word: word, index: token.index, nextIndex: next,
+        // (The break before the line brought its first word on: `WordsBrought`.)
+        let presentation = brought ? WordPresentation(progress: 1, arrival: 1, opacity: 1, preview: false) : WordPresentation.make(word: word, index: token.index, nextIndex: next,
                                                   time: time, composition: composition, motion: motion,
                                                   eligibleSince: eligibleSince, inRuns: token.parts.count > 1,
-                                                  settings: settings)
+                                                  settings: settings, tempo: tempo)
         // The shared rolling styles (`vc_rolling_pose`): 0 Spoken, 2 Cutout
         // (1 was Cascade's).
         let style: Int32 = composition == .spoken ? 0 : 2
@@ -392,21 +441,21 @@ struct RollingTokenState {
         let visible = max(pose.opacity * recede(rank, composition: composition),
                           highlightOpacity * vc_rolling_rank_opacity(rank))
         let shown = presentation.opacity * (presentation.preview ? 1 : visible)
-        // Settled words keep a slow float; the word in focus breathes instead.
-        // Settled words hold still while they are read; only the word in
-        // focus breathes (in its pose).
+        // Words with their readings stand level, about one upright line.
+        let lean = level ? 0.0 : 1.0
+        // Settled words hold still while they are read.
         let drift = vc_idle_drift(token.seed, time, 0)
         // Cutout's collage sits a little left of centre.
         let columnShift: CGFloat = composition == .spoken ? 0 : -stageWidth * 0.16
         let scale = pose.scale * drift.scale
-        let angle = pose.angle + drift.angle
+        let angle = pose.angle * lean + drift.angle
         // Word presence: the focus word's pose (its scale's distance from
         // 1, and its angle) held more strongly, eased out with focus so a
         // word stepping back never shrinks or steps. Receding words' blur
         // is unchanged. 1 under Reduce Motion (the caller passes it so).
         let hold = 1 + (WordPresence.hold(reduceMotion ? 1 : presence) - 1) * focus
         let drawScale = WordPresence.about1(pose.scale, hold) * drift.scale
-        let drawAngle = pose.angle * hold + drift.angle
+        let drawAngle = pose.angle * lean * hold + drift.angle
         // The entrance's travel, turn and scale are reserved continuously
         // while they unwind (a preview shows the entrance's starting pose,
         // so it needs the most). The room follows the word's steady reveal
@@ -417,22 +466,26 @@ struct RollingTokenState {
         // finding 7). The drawn word still follows its spring.
         let maxTurn = token.turnLimit
         let travel = WordEntrance.transform(progress: presentation.progress, arrival: presentation.progress,
-            style: arrival, size: token.pointSize, direction: token.hash % 2 == 0 ? 1 : -1, reduceMotion: reduceMotion,
-            maxTurn: maxTurn)
+            style: arrival, size: token.pointSize, direction: RollingTokenState.side(token), reduceMotion: reduceMotion,
+            // (Its reading beside it does not turn with it: the room is for as much less.)
+            maxTurn: min(maxTurn, token.unitTurn))
         // Where the stack puts this word comes from its measured size; the
         // breath and float ride on top as a small lift inside the gap.
         let slot = RollingStack.Slot(rank: rank, scale: scale, angle: angle,
-            dx: columnShift + CGFloat(pose.x + drift.x) * baseSize,
+            dx: columnShift + CGFloat(pose.x * lean + drift.x) * baseSize,
             lift: CGFloat(pose.y - vc_rolling_baseline(style, rank) + drift.y) * baseSize,
             entrance: travel.offset, turn: travel.turn, entranceScale: travel.scale,
             tilt: token.tile && !reduceMotion ? 1.2 : 0, shown: shown,
             align: 0)
-        return RollingTokenState(presentation: presentation, pose: pose, shown: shown, focus: focus, scale: scale,
+        return RollingTokenState(presentation: presentation, pose: pose, shown: shown, visible: visible, focus: focus, scale: scale,
                                  angle: angle, drawScale: drawScale, drawAngle: drawAngle, maxTurn: maxTurn, slot: slot)
     }
 }
 
 extension RollingTokenState {
+    /// Which side a word comes in from: never across its own reading.
+    static func side(_ token: SpokenTypography.Word) -> Double { token.readingFace != nil ? (token.rightToLeft ? 1 : -1) : token.hash % 2 == 0 ? 1 : -1 }
+
     /// Words already sung step back in two tiers, so the word being sung
     /// is plainly the one in front: the last word at about three quarters,
     /// the one before at a little over half. Cutout, whose units are
@@ -461,7 +514,7 @@ extension RollingTokenState {
     @MainActor
     static func partReveal(_ token: SpokenTypography.Word, time: Double, composition: LyricComposition,
                            runOpacity: Double, intensity: Double, reduceMotion: Bool,
-                           settings: Settings = .shared) -> [Double]? {
+                           settings: Settings = .shared, tempo: Double = 1) -> [Double]? {
         guard token.parts.count > 1, token.boundaries.count == token.parts.count + 1,
               LyricRuns.revealsByPart(token.source.text) else { return nil }
         let next = token.parts.firstIndex { $0.start > time }
@@ -471,7 +524,7 @@ extension RollingTokenState {
                                         .infinity, 0, part.presentationID.visualSeed, intensity, reduceMotion ? 1 : 0)
             let opacity = WordPresentation.make(word: part, index: offset, nextIndex: next, time: time,
                 composition: composition, motion: motion, eligibleSince: token.parts[offset - 1].start,
-                settings: settings).opacity
+                settings: settings, tempo: tempo).opacity
             return min(1, opacity / max(runOpacity, 0.001))
         }
     }
@@ -561,6 +614,8 @@ struct RollingUnit: View {
     static let labelReach = CGSize(width: 9, height: 3)
 
     let token: SpokenTypography.Word
+    /// Its layout sets the word's reading beside it, not under it.
+    var composition: LyricComposition? = nil
     var colour: Color = .white
     var sung: Color = .white
     var tint: Double = 0
@@ -586,6 +641,14 @@ struct RollingUnit: View {
     /// PREVIEW: the symbol's entrance (`WordSymbolView.elapsed`, `.action`).
     var symbolElapsed: Double? = nil
     var symbolAction: WordAction? = nil
+    /// When its letters are in, if they come in one by one.
+    var lettersIn: Double? = nil
+    /// How strongly the word is there, for a break that takes it over.
+    var shown = 1.0
+    /// The label's paper.
+    var paperColour: OKLab? = nil
+    @Environment(\.lyricVoice) private var voice
+    @Environment(\.wordsResting) private var resting
 
     /// Cutout's label, or the tile "Cutout · Highlight" presses in behind a
     /// sung word.
@@ -639,7 +702,7 @@ struct RollingUnit: View {
             // On the tile the word takes the colour set on it -- only as far
             // as the tile has pressed in, so no letter is ever left in dark
             // ink past its edge.
-            content(colour: colour, sung: sung, tint: tint, reading: readingColour)
+            content(colour: colour, sung: sung, tint: tint, reading: readingColour, says: true)
                 .overlay {
                     // Sung sweep: faint on the label until the sweep crosses it.
                     content(colour: sweeps ? tileText.opacity(LyricHighlight.unsweptText) : tileText,
@@ -649,25 +712,40 @@ struct RollingUnit: View {
                         .mask { TileMask(tile: tile, rightToLeft: token.rightToLeft) }
                 }
         } else {
-            content(colour: colour, sung: sung, tint: tint, reading: readingColour)
+            content(colour: colour, sung: sung, tint: tint, reading: readingColour, says: true)
         }
     }
 
-    private func content(colour: Color, sung: Color, tint: Double, reading: Color) -> some View {
+    /// The word as a break finds it (`WordsRestView`), its label with it.
+    private func place() -> SaysWhere.Set {
+        let pad = token.tile ? Self.tilePadding(token.pointSize) : .zero, size = token.pointSize
+        let type = token.face.map { LooseType.set(token.source.text, $0) }
+        let line = token.face.map { LooseType.line(token.source.text, $0) } ?? (up: size, down: size * 0.2)
+        let paper = tile.flatMap { tile -> (box: CGRect, colour: OKLab)? in
+            guard tile.opacity > 0.5, let paperColour else { return nil }
+            let box = CGRect(x: -pad.width - tile.reach.width, y: -line.up - pad.height - tile.top, width: CGFloat(type?.advance ?? 1) * size + 2 * (pad.width + tile.reach.width),
+                             height: line.up + line.down + 2 * pad.height + tile.top + tile.bottom)
+            return (CGRect(x: box.minX / size, y: box.minY / size, width: box.width / size, height: box.height / size), paperColour)
+        }
+        return .init(text: token.source.text, face: token.face ?? NSFont.boldSystemFont(ofSize: size) as CTFont, size: size, colour: sweeps ? sung : colour, waiting: colour, opacity: shown, paper: paper, voice: voice)
+    }
+
+    private func content(colour: Color, sung: Color, tint: Double, reading: Color, says: Bool = false) -> some View {
         VStack(spacing: token.pointSize * 0.02) {
             HStack(spacing: token.pointSize * WordSymbolMark.gap) {
                 RollingWordText(text: token.source.text, font: token.font, colour: colour, sung: sung, tint: tint,
                                 rightToLeft: token.rightToLeft)
                     .modifier(LyricSweepUnderline(colour: sweepUnderline, progress: tint, rightToLeft: token.rightToLeft))
                     .modifier(TokenReveal(boundaries: token.boundaries, opacities: reveal, rightToLeft: token.rightToLeft))
+                    .modifier(OptionalSaysWhere(says: says, acts: laterOf(symbolAction.map { token.source.start + LivelyAction.duration($0, hold: token.source.end - token.source.start) }, lettersIn), first: token.source.start, last: token.source.end) { place() })
                 if let symbol {
                     WordSymbolView(symbol: symbol, size: token.pointSize, rest: colour, sung: sung, tint: tint,
-                                   opacity: symbolOpacity, elapsed: symbolElapsed, action: symbolAction)
+                                   opacity: symbolOpacity * (resting?.aside ?? 1), elapsed: symbolElapsed, action: symbolAction)
                 }
             }
             // A word with a symbol keeps its own width, never wrapping to fit it.
             .fixedSize(horizontal: symbol != nil, vertical: false)
-            if let reading = token.reading?.revealing(readingReveal).tinted(reading) {
+            if composition == nil, let reading = token.reading?.revealing(readingReveal).tinted(reading) {
                 if let readingWidth { reading.wrapping(at: readingWidth) } else { reading }
             }
         }

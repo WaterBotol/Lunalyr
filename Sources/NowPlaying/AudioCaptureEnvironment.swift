@@ -26,8 +26,8 @@ struct AudioCapturePreferences: Equatable {
     /// `wallpapers`: every monitor's wallpaper settings (each monitor has
     /// its own type); by default, `settings`' own.
     @MainActor static func current(_ settings: Settings, extras: LunalyrExtras? = nil,
-                                   wallpapers: [Settings]? = nil) -> AudioCapturePreferences {
-        let extras = extras ?? .shared
+                                   wallpapers: [Settings]? = nil, alone: WallpaperOnly? = nil) -> AudioCapturePreferences {
+        let extras = extras ?? .shared, alone = alone ?? .shared
         let lowPowerMode = settings.respectLowPower && ProcessInfo.processInfo.isLowPowerModeEnabled
         let wallpaper = listening(among: wallpapers ?? [settings]) ?? settings
         let chosen = wallpaper.backgroundMode
@@ -37,7 +37,7 @@ struct AudioCapturePreferences: Equatable {
         let shown = chosen == .musicVideo ? fallback : chosen
         let displays = MainDisplayMonitor.shared
         return AudioCapturePreferences(
-            enabled: settings.audioReactiveEnabled,
+            enabled: alone.isOn ? alone.hearsMusic : settings.audioReactiveEnabled,
             visualiserChosen: AudioCaptureGate.visualiserChosen(chosen, fallback: fallback),
             powerPause: AudioCaptureGate.powerPause(chosen: shown,
                 effective: Settings.effectiveMode(shown, under: settings.powerConstraint),
@@ -160,13 +160,15 @@ extension AudioCaptureEnvironment {
             now: { ProcessInfo.processInfo.systemUptime },
             schedule: { delay, repeating, action in scheduleOnMain(after: delay, repeating: repeating, action) },
             preferences: { .current(.shared, wallpapers: LyricStyles.shared.wallpaperSettings) },
-            setEnabled: { Settings.shared.audioReactiveEnabled = $0 },
+            // (Wallpaper only has a switch of its own; the other is left as it was.)
+            setEnabled: { if WallpaperOnly.shared.isOn { WallpaperOnly.shared.hearsMusic = $0 } else { Settings.shared.audioReactiveEnabled = $0 } },
             preferencesChanged: {
                 // Music video's video starting or ending, and where it
                 // plays, decide whether its fallback visualiser shows.
                 Settings.shared.objectWillChange
                     .merge(with: LunalyrExtras.shared.$wallpaperPaused.removeDuplicates().map { _ in () },
                            LyricStyles.shared.objectWillChange.map { _ in () },
+                           WallpaperOnly.shared.objectWillChange.map { _ in () },
                            MusicVideoController.shared.$status.map { _ in () },
                            VisualizerPreferences.shared.objectWillChange.map { _ in () },
                            MainDisplayMonitor.shared.objectWillChange.map { _ in () })

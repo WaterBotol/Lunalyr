@@ -26,7 +26,7 @@ enum AudioVisualizerStyle: String, CaseIterable, Identifiable {
         case .fosforaAurora: return "Seven luminous frequency ribbons, adapted from Fosfora’s open-source Aurora."
         case .wavefield: return "Live spectral peaks redraw Wavefield’s heatmap interference patterns."
         case .wavefieldSphere: return "Wavefield’s interference patterns wrap around a three-dimensional sphere."
-        case .starTrails: return "Two neon light trails weave through a nebula. Album colours can tint the sky and pick the trails’ two colours. Kicks, snares, hi-hats, bass, voice and pads each light their own stars."
+        case .starTrails: return "Two craft circle each other and leave neon trails: the tune bends the pink one, the bass the green one. A kick rushes the stars forward, a snare is lightning in the clouds, hi-hats glitter, and each note of a chord has its own stars. The sky takes the album’s colours."
         case .overprint: return "Overlapping matte ink in album colours. Bass swells a plate, mids shift the overlap, and highs bring out fine dots."
         }
     }
@@ -79,14 +79,18 @@ struct AudioVisualizerView: NSViewRepresentable {
     /// show, so the wallpaper's crossfade into it waits for this.
     var onFirstFrame: (() -> Void)? = nil
     /// Called with how bright the scene is behind the lyrics (`StageMeter`).
-    var onStageMeasured: ((Double) -> Void)? = nil
+    var onStageMeasured: ((StageMeter.Reading) -> Void)? = nil
     /// Where each frame's top rows are copied, for the strip over the menu bar.
     var mirror: WallpaperStripMirror? = nil
+    /// The surface keeps its own time (`SceneDrive`); `time` is only its first.
+    var drive: SceneDrive? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeCoordinator() -> Coordinator { Coordinator(preview: preview) }
     func makeNSView(context: Context) -> MTKView {
-        let view = MTKView(frame: .zero, device: context.coordinator.device)
+        let view = SceneMetalView(frame: .zero, device: context.coordinator.device)
+        // It may be given its window after its first update: its clock starts then.
+        view.onWindow = { [weak coordinator = context.coordinator, weak view] in if let view { coordinator?.keepTime(view) } }
         view.colorPixelFormat = .bgra8Unorm
         // The stage meter copies the frame it measures (`StageMeter`).
         view.framebufferOnly = false
@@ -97,17 +101,23 @@ struct AudioVisualizerView: NSViewRepresentable {
         return view
     }
     func updateNSView(_ view: MTKView, context: Context) {
-        context.coordinator.prepare(style: style, time: time,
-            response: .current(reduceMotion: reduceMotion), palette: palette, albumWeight: albumWeight,
-            vividness: vividness)
+        let coordinator = context.coordinator, response = VisualizerResponse.current(reduceMotion: reduceMotion)
+        // What a frame is made of, but for when it is.
+        coordinator.prepareAt = { [weak coordinator, style, palette, albumWeight, vividness] at in
+            coordinator?.prepare(style: style, time: at, response: response, palette: palette, albumWeight: albumWeight, vividness: vividness)
+        }
+        coordinator.drive = paused ? nil : drive
+        coordinator.keepTime(view)
+        if !coordinator.keepsTime { coordinator.prepareAt?(time) }
         context.coordinator.onFirstFrame = onFirstFrame
         context.coordinator.meter.onReading = onStageMeasured
         context.coordinator.mirror = mirror
         mirror?.redraw = { [weak view] in view?.draw() }
-        if !paused { view.draw() }
+        if !paused, !coordinator.keepsTime { view.draw() }
     }
     static func dismantleNSView(_ view: MTKView, coordinator: Coordinator) {
-        view.isPaused = true; view.delegate = nil
+        (view as? SceneMetalView)?.onWindow = nil
+        view.isPaused = true; view.delegate = nil; coordinator.stopKeepingTime()
     }
 
     /// Everything one scene binds for a frame. It is computed once, so the
@@ -129,6 +139,29 @@ struct AudioVisualizerView: NSViewRepresentable {
 
     @MainActor
     final class Coordinator: NSObject, MTKViewDelegate {
+        /// Makes ready the frame at a time on the visualisers' clock.
+        var prepareAt: ((Double) -> Void)?
+        /// How the surface keeps its own time; nil, drawn as it is told to.
+        var drive: SceneDrive?
+        private var ticker: SceneTicker?
+        var keepsTime: Bool { ticker?.isRunning ?? false }
+        func keepTime(_ view: MTKView) {
+            guard drive != nil || ticker != nil else { return }
+            if ticker == nil {
+                ticker = SceneTicker { [weak self, weak view] now in
+                    guard let self, let view, let drive = self.drive else { return }
+                    if self.rest.look(hears: Settings.shared.audioReactiveEnabled, level: VisualizerAudio.shared.latest().level, at: now) {
+                        self.ticker?.run(self.rest.paced(drive), for: view)
+                    }
+                    self.prepareAt?(drive.phases(at: now).visualizer)
+                    view.draw()
+                }
+            }
+            ticker?.run(rest.paced(drive), for: view)
+        }
+        private var rest = SceneRest()
+        func stopKeepingTime() { ticker?.stop(); ticker = nil; prepareAt = nil }
+
         /// How bright the scene is behind the lyrics.
         let meter = StageMeter()
         var mirror: WallpaperStripMirror?
@@ -231,29 +264,36 @@ struct AudioVisualizerView: NSViewRepresentable {
             // moments where the scene clock can restart unnoticed.
             sceneTime = timelines.time(for: style, source: time, rate: response.motionScale, pace: smoothing.fullness.pace(calm: response.calm),
                 wallClock: clock, atBreak: rebuilt || newPalette || returned)
+            let resting = !audible && !recentlyAudible
             if audible {
                 lastAudibleTime = clock
             } else if !recentlyAudible {
-                var idle = style.isWavefield ? AudioSnapshot() : Self.ambientSpectrum(at: sceneTime)
+                // A rest in a song stays a rest; what lasts longer is no song.
+                let alive = clock - lastAudibleTime < 60 ? Float(Easing.smoothstep((clock - lastAudibleTime - 2) / 5)) : 1
+                var idle = style.isWavefield ? AudioSnapshot() : Self.ambientSpectrum(at: sceneTime, alive: alive)
                 idle.sound = target.sound
                 target = idle
             }
             // While idle nothing new flares and the counters hold; the
             // sustained classes fade out and back in over a quarter second.
             target.sound = soundGate.frame(target.sound, live: audible || recentlyAudible, at: clock)
-            frame = smoothing.frame(target, at: clock)
+            frame = smoothing.frame(target, at: clock, resting: resting)
             frame.fullness = smoothing.fullness.lift
         }
         /// The smoothed sound the next frame draws (read by the render harness).
         var preparedSound: AudioSnapshot { frame }
         /// A quiet, slowly changing spectrum for the wallpaper renderer.
         /// Leave capture, meters, and beat detection on the real audio.
-        static func ambientSpectrum(at time: Double) -> AudioSnapshot {
+        /// `alive`: with no song at all a slow swell goes up through it, from the
+        /// low notes to the high ones, so the wallpaper keeps moving (the owner,
+        /// 26 Dec 2026: "when no songs are playing ... still be movement").
+        static func ambientSpectrum(at time: Double, alive: Float = 1) -> AudioSnapshot {
             var ambient = AudioSnapshot()
             for band in ambient.bands.indices {
                 let x = Double(band) / Double(AudioSnapshot.bandCount - 1)
-                ambient.bands[band] = Float(0.16 + 0.055 * sin(7 * x + 0.24 * time)
-                    + 0.025 * cos(13 * x - 0.17 * time))
+                let still = 0.16 + 0.055 * sin(7 * x + 0.24 * time) + 0.025 * cos(13 * x - 0.17 * time)
+                let moving = 0.25 + 0.17 * sin(5 * x - 0.62 * time) + 0.05 * cos(13 * x + 0.35 * time)
+                ambient.bands[band] = Float(still) + (Float(moving) - Float(still)) * alive
             }
             let bandsPerComponent = AudioSnapshot.bandCount / AudioSnapshot.componentCount
             for component in ambient.components.indices {

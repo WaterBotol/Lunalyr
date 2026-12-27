@@ -35,6 +35,16 @@ enum BackgroundStyle: Int, CaseIterable, Identifiable {
         }
     }
 
+    /// Seconds between frames, at the least: some drift by a few points a
+    /// second and the rest by thirty or so; only the rain falls.
+    var slowest: Double {
+        switch self {
+        case .diagonalRain: return 0
+        case .contours, .starfield, .flowField, .constellation, .hexGrid, .lowPoly, .crosshatch: return 1.0 / 20
+        default: return 1.0 / 30
+        }
+    }
+
     /// The patterns that suit a song's energy (0...1): slow, round ones for a
     /// quiet song, angular, busy ones for a loud one.
     static func suiting(energy: Double) -> [BackgroundStyle] {

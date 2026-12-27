@@ -45,7 +45,7 @@ final class InterludeDotsTests: XCTestCase {
 
     // MARK: Hops
 
-    /// The dots light in turn, are big, and stay inside their box.
+    /// The dots light in turn, and are small: they never stand in the way of the wallpaper.
     func testTheTypingDotsHopInTurn() throws {
         let peaks = (0..<3).map { index in
             stride(from: 0.0, through: 1.2, by: 0.01).max {
@@ -55,9 +55,9 @@ final class InterludeDotsTests: XCTestCase {
         XCTAssertEqual(peaks, peaks.sorted())
         XCTAssertEqual(peaks[1] - peaks[0], InterludeDots.stagger, accuracy: 0.011)
         XCTAssertEqual(InterludeDots.wave(index: 2, elapsed: 0), 0)
-        // Over three times the dots in Text messages' typing bubble at the same size of type.
-        for size in [40.0, 90, 150] {
-            XCTAssertGreaterThan(InterludeDots.dot(baseSize: size), min(InterludeDots.maxDot - 1, size * 0.5))
+        // (The owner, 28 Dec 2026: "supposed to be unobtrusive".)
+        for size in [30.0, 40, 90, 150] {
+            XCTAssertLessThanOrEqual(InterludeDots.dot(baseSize: size), max(InterludeDots.minDot, size * 0.2) + 0.001)
         }
         XCTAssertEqual(InterludeDots.dot(baseSize: 1000), InterludeDots.maxDot)
     }

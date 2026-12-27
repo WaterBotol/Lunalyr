@@ -148,6 +148,10 @@ final class Settings: ObservableObject {
     /// plays in YouTube's embedded player (`iframe_api` from www.youtube.com,
     /// the video from youtube-nocookie.com), with this on or off.
     @Published var musicVideoOnline: Bool { didSet { store(musicVideoOnline, "custom.musicVideoOnline") } }
+    /// Each song opens on its cover, whatever the wallpaper (`MusicVideoOpening`).
+    @Published var musicVideoOpening: Bool { didSet { store(musicVideoOpening, MusicVideoOpening.key) } }
+    /// Or on its title (`TitleOpening`); the two as one choice are `introduction`.
+    @Published var opensOnTitle: Bool { didSet { store(opensOnTitle, TitleOpening.key) } }
     /// How much the video is darkened, 0...`musicVideoDimRange` upper bound.
     @Published var musicVideoDim: Double { didSet { store(musicVideoDim, "custom.musicVideoDim") } }
     /// Blur radius in points.
@@ -174,7 +178,25 @@ final class Settings: ObservableObject {
     @Published var shaderStyle: ShaderStyle? { didSet { store(shaderStyle?.rawValue ?? ShippedDefaults.automatic, "shaderStyle") } }
     @Published var useMotionArtwork: Bool { didSet { store(useMotionArtwork, "useMotionArtwork") } }
     /// `nil` means let the track pick.
-    @Published var lyricComposition: LyricComposition? { didSet { store(lyricComposition?.rawValue ?? "automatic", "lyricComposition") } }
+    @Published var lyricComposition: LyricComposition? {
+        didSet {
+            store(lyricComposition?.rawValue ?? "automatic", "lyricComposition")
+            // One layout takes the place of a mix.
+            if lyricComposition != nil, lyricMix != nil { lyricMix = nil }
+        }
+    }
+    /// The layout as a person picks it: nil is Custom Mix, a new layout for each song, and ends a mix too.
+    var layoutChoice: LyricComposition? {
+        get { lyricComposition }
+        set { if lyricMix != nil { lyricMix = nil }; if lyricComposition != newValue { lyricComposition = newValue } }
+    }
+    /// Custom Mix, with no mix of layouts within a song.
+    var takesTurns: Bool { lyricComposition == nil && lyricMix == nil }
+    /// Layouts that take turns within a song: a mix (`LyricMix.id`), or `LyricMix.automatic` for whichever
+    /// suits the song. nil: none. It plays while no one layout is chosen (`playingMix`).
+    @Published var lyricMix: String? { didSet { store(lyricMix ?? "", Self.lyricMixKey) } }
+    static let lyricMixKey = "custom.lyricMix"
+    var playingMix: String? { lyricComposition == nil ? lyricMix : nil }
     @Published var wordRevealByStyle: [String: Bool] {
         didSet { store(wordRevealByStyle, "custom.wordRevealByStyle") }
     }
@@ -185,6 +207,22 @@ final class Settings: ObservableObject {
         didSet { store(nextWordPreviewByStyle, "custom.nextWordPreviewByStyle") }
     }
     var wordControlsKey: String { lyricComposition?.rawValue ?? "automatic" }
+    /// How fast each layout, and each mix, plays its moves (`LyricTempo`), by `layoutSpeedKey`: 1 where there is none.
+    @Published var layoutSpeeds: [String: Double] { didSet { store(layoutSpeeds, Self.layoutSpeedsKey) } }
+    /// The same for each word entrance, on top of its layout's, by `entranceSpeedKey`.
+    @Published var entranceSpeeds: [String: Double] { didSet { store(entranceSpeeds, Self.entranceSpeedsKey) } }
+    static let layoutSpeedsKey = "custom.layoutSpeed", entranceSpeedsKey = "custom.entranceSpeed"
+    /// What plays by itself: a layout, or a mix, which is one too.
+    var layoutSpeedKey: String { lyricComposition?.rawValue ?? lyricMix.map { "mix." + $0 } ?? "automatic" }
+    func layoutSpeed(_ key: String) -> Double { layoutSpeeds.isEmpty ? 1 : LyricTempo.kept(layoutSpeeds[key]) }
+    /// "Match the style" is another entrance in every layout, so it has a speed in each.
+    func entranceSpeedKey(in style: LyricComposition) -> String {
+        let chosen = arrival(in: style)
+        return chosen == .automatic ? "automatic." + (lyricComposition == nil ? "automatic" : style.rawValue) : chosen.rawValue
+    }
+    func entranceSpeed(in style: LyricComposition) -> Double {
+        entranceSpeeds.isEmpty || !EntranceSupport.playsEntrances(style) ? 1 : LyricTempo.kept(entranceSpeeds[entranceSpeedKey(in: style)])
+    }
     @Published var nextWordPreviewLead: Double {
         didSet { store(nextWordPreviewLead, "custom.nextWordPreviewLead") }
     }
@@ -215,7 +253,8 @@ final class Settings: ObservableObject {
     /// picks, so it locks as before.
     func wordRevealLock(in style: LyricComposition) -> WordRevealLock? {
         // Text messages grows each bubble from the sung words, as the rolling layouts build theirs.
-        if style.arrivalOnly || style == .textMessages { return .layout(style) }
+        // The layouts of moving type show and hide words by their own idea.
+        if style.arrivalOnly || style == .textMessages || style.isPoster { return .layout(style) }
         let selected = arrival(in: style)
         let chosenLayout = lyricComposition != nil
         let unveils = { (arrival: WordArrival) in
@@ -239,20 +278,32 @@ final class Settings: ObservableObject {
     func arrival(in style: LyricComposition, for word: LyricsFetcher.Word) -> WordArrival {
         let selected = arrival(in: style)
         guard selected == .mix else { return selected.resolved(for: style) }
+        let options = mixOptions
+        guard !options.isEmpty else { return WordArrival.automatic.resolved(for: style) }
+        let seed = word.presentationID.visualSeed, drawn = options[Int(seed % UInt64(options.count))]
+        // A tile is the loudest of them: it goes to a word that means
+        // something, never to a "the" or a "that" by the luck of the draw.
+        guard drawn == .cutoutHighlight, options.count > 1, StagePhrases.isFunctionWord(word.text) else { return drawn }
+        let others = options.filter { $0 != .cutoutHighlight }
+        return others[Int(seed / UInt64(options.count) % UInt64(others.count))]
+    }
+    /// The mix's entrances, worked out once for a mix: every word on the
+    /// stage asks in every frame.
+    private var mixOptions: [WordArrival] {
+        if let known = mixed, known.mix == wordEntranceMix { return known.options }
         let options = WordArrival.mixChoices.filter { mixChoice in
             wordEntranceMix.contains { WordArrival.saved($0) == mixChoice }
         }
-        guard !options.isEmpty else { return WordArrival.automatic.resolved(for: style) }
-        return options[Int(word.presentationID.visualSeed % UInt64(options.count))]
+        mixed = (wordEntranceMix, options)
+        return options
     }
+    private var mixed: (mix: [String], options: [WordArrival])?
     func arrival(in style: LyricComposition) -> WordArrival {
         if lyricComposition == nil, let all = wordArrivalByStyle[wordControlsKey].flatMap({ WordArrival.saved($0) }) {
             return all
         }
         return WordArrival.saved(wordArrivalByStyle[style.rawValue] ?? "") ?? .automatic
     }
-    /// How present Echo's repeats are.
-    @Published var echoStrength: Double { didSet { store(echoStrength, "echoStrength") } }
     @Published var lyricOffset: Double { didSet { store(lyricOffset, "custom.lyricOffset") } }
     @Published var lyricScale: Double { didSet { store(lyricScale, "lyricScale") } }
     @Published var showInterludes: Bool { didSet { store(showInterludes, "custom.showInterludes") } }
@@ -338,24 +389,11 @@ final class Settings: ObservableObject {
     private var systemObservers: [NSObjectProtocol] = []
     /// Power saving caps the frame rate at 30 fps; it never raises a slower
     /// choice to meet it.
-    var effectiveAnimationRate: AnimationRate { boosts ? .smooth : Self.effectiveRate(animationRate, sparingGPU: sparesGPU) }
-    /// "Full performance when plugged in" (the owner, 24 Dec 2026: "a way to
-    /// give the app more performance from device when plugged in").
-    @Published var pluggedInBoost: Bool { didSet { store(pluggedInBoost, Self.pluggedInBoostKey) } }
-    static let pluggedInBoostKey = "custom.pluggedInBoost"
-    /// It is in force: on mains power, with nothing asking for restraint.
-    var boosts: Bool {
-        Self.boosts(pluggedInBoost, isOnBattery: pluggedInBoost && (onBatteryOverride ?? PowerSource.isOnBattery), constrained: pluggedInBoost && sparesGPU)
+    /// Wallpaper only has a rate of its own (`WallpaperOnly.frameRate`).
+    var effectiveAnimationRate: AnimationRate {
+        let alone = WallpaperOnly.shared
+        return Self.effectiveRate(alone.isOn ? alone.frameRate : animationRate, sparingGPU: sparesGPU)
     }
-    static func boosts(_ on: Bool, isOnBattery: Bool, constrained: Bool) -> Bool { on && !isOnBattery && !constrained }
-    /// Stands in for the Mac's power source, for tests only.
-    var onBatteryOverride: Bool?
-    /// The lyrics' frame interval. Boosted, they take every frame a
-    /// ProMotion display has, up to 120 a second, as type travelling across
-    /// the stage is where more frames show; the slow wallpaper behind them
-    /// stays at 60 and is drawn finer instead (`ShaderRenderBudget`).
-    var lyricInterval: Double { boosts ? Self.boostedInterval : effectiveAnimationRate.interval }
-    static let boostedInterval = 1.0 / 120
     @Published var respectLowPower: Bool { didSet { store(respectLowPower, "respectLowPower") } }
     @Published var onBattery: PowerBehaviour { didSet { store(onBattery.rawValue, "onBattery") } }
     @Published var noLyrics: NoLyricsBehaviour { didSet { store(noLyrics.rawValue, "noLyrics") } }
@@ -523,6 +561,8 @@ final class Settings: ObservableObject {
         backgroundMode = Stored.backgroundMode(d)
         musicVideoFallback = Stored.musicVideoFallback(d)
         musicVideoOnline = d.bool(forKey: "custom.musicVideoOnline")
+        musicVideoOpening = d.object(forKey: MusicVideoOpening.key) as? Bool ?? true
+        opensOnTitle = d.bool(forKey: TitleOpening.key)
         musicVideoDim = Stored.musicVideoDim(d)
         musicVideoBlur = Stored.musicVideoBlur(d)
         musicVideoDisplays = MusicVideoDisplayChoice(stored: d.object(forKey: MusicVideoDisplayChoice.key))
@@ -532,10 +572,12 @@ final class Settings: ObservableObject {
         shaderStyle = Stored.shaderStyle(d)
         useMotionArtwork = Stored.useMotionArtwork(d)
         lyricComposition = Stored.lyricComposition(d)
+        lyricMix = Stored.lyricMix(d)
         wordRevealByStyle = Stored.wordRevealByStyle(d)
         wordArrivalByStyle = Stored.wordArrivalByStyle(d)
         nextWordPreviewByStyle = Stored.nextWordPreviewByStyle(d)
-        echoStrength = Stored.echoStrength(d)
+        layoutSpeeds = Stored.speeds(d, Self.layoutSpeedsKey)
+        entranceSpeeds = Stored.speeds(d, Self.entranceSpeedsKey)
         lyricOffset = d.object(forKey: "custom.lyricOffset") as? Double ?? 0
         lyricScale = Stored.lyricScale(d)
         showInterludes = Stored.showInterludes(d)
@@ -550,7 +592,6 @@ final class Settings: ObservableObject {
         pauseWhenCovered = d.object(forKey: "custom.pauseWhenCovered") as? Bool ?? true
         hasOnboarded = d.bool(forKey: "hasOnboarded")
         respectLowPower = d.object(forKey: "respectLowPower") as? Bool ?? true
-        pluggedInBoost = d.bool(forKey: Self.pluggedInBoostKey)
         onBattery = PowerBehaviour(rawValue: d.string(forKey: "onBattery") ?? "") ?? ShippedDefaults.onBattery
         noLyrics = NoLyricsBehaviour(rawValue: d.string(forKey: "noLyrics") ?? "") ?? ShippedDefaults.noLyrics
         launchAtLogin = Self.launchesAtLogin(loginItem.status)
@@ -623,12 +664,14 @@ final class Settings: ObservableObject {
             if self[keyPath: path] != value { self[keyPath: path] = value }
         }
         set(\.lyricComposition, Stored.lyricComposition(d))
+        set(\.lyricMix, Stored.lyricMix(d))
         set(\.wordRevealByStyle, Stored.wordRevealByStyle(d))
         set(\.wordArrivalByStyle, Stored.wordArrivalByStyle(d))
         set(\.nextWordPreviewByStyle, Stored.nextWordPreviewByStyle(d))
+        set(\.layoutSpeeds, Stored.speeds(d, Self.layoutSpeedsKey))
+        set(\.entranceSpeeds, Stored.speeds(d, Self.entranceSpeedsKey))
         set(\.nextWordPreviewLead, Stored.nextWordPreviewLead(d))
         set(\.wordEntranceMix, Stored.wordEntranceMix(d))
-        set(\.echoStrength, Stored.echoStrength(d))
         set(\.lyricScale, Stored.lyricScale(d))
         set(\.showInterludes, Stored.showInterludes(d))
         set(\.messageCards, Stored.messageCards(d))
@@ -699,13 +742,14 @@ final class Settings: ObservableObject {
         }
         set(\.respectLowPower)
         set(\.onBattery)
-        set(\.pluggedInBoost)
         set(\.animationRate)
         set(\.pauseWhenCovered)
         set(\.noLyrics)
         set(\.lyricOffset)
         set(\.motionExclusions)
         set(\.musicVideoOnline)
+        set(\.musicVideoOpening)
+        set(\.opensOnTitle)
         set(\.musicVideoDisplays)
         set(\.audioReactiveEnabled)
         set(\.audioSensitivity)
@@ -763,6 +807,15 @@ final class Settings: ObservableObject {
         }
     }
 
+    /// The user's own typeface for the layouts of moving type: an installed
+    /// family or one of Google's that has loaded. With any other choice each
+    /// of them is set in the type it was made for.
+    var posterOwn: PosterOwn? {
+        let custom = activeCustomFaces
+        guard drawnFontChoice.takesFamily, let name = custom.bold ?? custom.regular else { return nil }
+        return PosterOwn.heaviest(like: name)
+    }
+
     /// Lyric type, preferring a downloaded Google font when one is active.
     /// `text`, when given, is the word set in it: a random or contrasting
     /// face that has no glyphs for its letters (Charter has no Hangul) is
@@ -815,6 +868,22 @@ final class Settings: ObservableObject {
     /// The face `lyricFont` (with no seed or alternate) sets, for measuring
     /// it: its cap height, ascent and widths.
     func lyricFace(size: CGFloat, hero: Bool, mood: TrackMood) -> CTFont {
+        // (Asked for in every lyric frame: made once for each face and size.)
+        let custom = activeCustomFaces
+        let key = LyricFaceKey(choice: drawnFontChoice, regular: custom.regular ?? AppFont.regular, bold: custom.bold ?? AppFont.bold, size: size, hero: hero, face: face(for: mood))
+        if let known = Self.lyricFaces[key] { return known }
+        if Self.lyricFaces.count > 64 { Self.lyricFaces.removeAll(keepingCapacity: true) }
+        let made = madeLyricFace(size: size, hero: hero, mood: mood)
+        Self.lyricFaces[key] = made
+        return made
+    }
+
+    private struct LyricFaceKey: Hashable {
+        let choice: FontChoice, regular: String?, bold: String?, size: CGFloat, hero: Bool, face: LyricFace
+    }
+    private static var lyricFaces: [LyricFaceKey: CTFont] = [:]
+
+    private func madeLyricFace(size: CGFloat, hero: Bool, mood: TrackMood) -> CTFont {
         let choice = drawnFontChoice, custom = activeCustomFaces
         if choice == .manrope, let regular = AppFont.regular {
             return CTFontCreateWithName((hero ? (AppFont.bold ?? regular) : regular) as CFString, size, nil)
@@ -916,7 +985,9 @@ final class Settings: ObservableObject {
         /// How far the constraint eases off.
         var behaviour: PowerBehaviour {
             switch self {
-            case .lowPowerMode: return .patterns
+            // What was chosen stays, at 30 frames a second and with fewer
+            // pixels. (Line patterns took its place, and more power than it.)
+            case .lowPowerMode: return .lightEffects
             case .battery(let behaviour): return behaviour
             }
         }
@@ -954,8 +1025,8 @@ final class Settings: ObservableObject {
     /// (27 Nov 2026, C3), Low Power Mode is how they force power saving.
     var lowPowerModeOverride: Bool?
 
-    /// The constraint in force, if any. Low Power Mode drops to line
-    /// patterns; the battery rule does what was chosen for it. When both
+    /// The constraint in force, if any. Low Power Mode keeps to inexpensive
+    /// effects; the battery rule does what was chosen for it. When both
     /// apply, the one that eases off most wins -- so "Colour only" on
     /// battery still holds while Low Power Mode is on -- and a tie goes to
     /// Low Power Mode.
@@ -1004,6 +1075,8 @@ final class Settings: ObservableObject {
         // A transparent lyrics overlay needs no generated wallpaper, even
         // under power constraints. Never cover the user's desktop as a fallback.
         if chosen == .desktop { return .desktop }
+        // (A video is by far the most of them all.)
+        if constraint == .lowPowerMode, chosen == .musicVideo { return .colourOnly }
         switch constraint?.behaviour ?? .full {
         case .full: return chosen
         // Effects stay on; `resolvedShader` narrows them to the cheap ones.

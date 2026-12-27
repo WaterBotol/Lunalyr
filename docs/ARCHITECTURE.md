@@ -56,7 +56,7 @@ flowchart LR
 | `DesktopWallpaperController.swift` | One click-through window per screen at desktop level + 1, on all Spaces, each hosting `NowPlayingView`. Rebuilt when displays change. |
 | `ControlPanelController.swift` | One `NSPanel` per display, above the icons, holding `MediaControlsView`. Only the hovered display's panel accepts clicks. |
 | `HoverState.swift` | Polls the pointer and decides which display, if any, shows its controls. |
-| `MenuBarCover.swift`, `MenuBarCoverController.swift` | Hides the menu bar on displays with no app window (off by default): the rules, and one click-through strip window per display just above the menu bar, showing the wallpaper's top strip, or black over videos and web scenes (`UI/MenuBarStrip.swift`). |
+| `MenuBarCover.swift`, `MenuBarCoverController.swift`, `MenuBarFader.swift` | Hides the menu bar on displays with no app window (on for new installs): the rules, and fading macOS's own bar on that display through the window server (no public API; looked up by name). On a macOS without that call, one click-through strip window per display just above the menu bar shows the wallpaper's top strip instead, or black over videos and web scenes (`UI/MenuBarStrip.swift`). |
 | `MediaControlsView.swift` | The hover playback controls. |
 | `DisplayGeometry.swift` | Screen IDs and frames, and `DesktopVisibility`, which stops hover from triggering through app windows. |
 | `WindowRenderActivity.swift` | Tracks each window's occlusion and display sleep. Rendering pauses while displays sleep, and for fully covered windows when **Pause fully covered wallpapers** is on. |
@@ -67,6 +67,7 @@ flowchart LR
 | --- | --- |
 | `NowPlayingMonitor.swift` | Reads the current track from Music over AppleScript. Publishes the track, artwork, play state and animated cover, and estimates the playback position between reads. |
 | `ArtworkProvider.swift` | Finds artwork through the iTunes Search API when Music does not provide it. |
+| `SongCovers.swift` | The covers of songs played and of the next ones, each under its title, artist, album and length: in memory, and those that were shown on disk. |
 | `MotionArtworkProvider.swift` | Finds an album's animated cover from its public Apple Music page. |
 | `AudioReactiveController.swift` | Owns audio capture for the visualisers: start, stop, fallback, reconnection and the status shown in settings. |
 | `SystemAudioCapture.swift` | Core Audio process tap on a private aggregate device (macOS 14.2+). Also defines `AudioCaptureMethod`. |
@@ -98,8 +99,8 @@ flowchart LR
 | --- | --- |
 | `NowPlayingView.swift` | The desktop scene. One `TimelineView` drives each frame: the background, the lyric layer and interludes. |
 | `WallpaperViewport.swift` | Sizes the wallpaper independently of the lyric layer, so long lines cannot move or resize the background. |
-| `LyricComposition.swift` | The eight compositions and word entrances, and `LyricLineView`, which routes each composition to its renderer. |
-| `ScatteredLyricText.swift`, `SpokenTypographyView.swift` | The two lyric renderers: flowing compositions (Scattered, Echo) and word-arrival compositions (Spoken, Cutout). |
+| `LyricComposition.swift` | The nine compositions and word entrances, and `LyricLineView`, which routes each composition to its renderer. |
+| `ScatteredLyricText.swift`, `SpokenTypographyView.swift`, `StageLyricStyles.swift` + `StageLayouts/` | The lyric renderers: Scattered, the word-arrival compositions (Spoken, Cutout), and those with a stage of their own (Hinge, Torque, Road, Carousel, Text messages, Book). |
 | `LyricTypography.swift`, `LyricStageFit.swift`, `WordPresentation.swift` | Cached typography, fitting lines to the stage, and per-word reveal state. |
 | `InstrumentalInterludeView.swift` | The interlude ribbons and next-vocal cue. |
 | `ShaderBackgroundView.swift` + `Shaders.metal` | The 27 ambient GPU effects, drawn per pixel by Lunalyr's own Metal view. |
@@ -137,7 +138,7 @@ flowchart LR
 
 `NowPlayingMonitor` reads Music's state over AppleScript. It re-reads the track when Music posts its `com.apple.Music.playerInfo` distributed notification, and a two-second timer re-reads the play state and position. Between reads, `playbackTime()` extrapolates the position, and every rendered frame calls it.
 
-The monitor publishes `current`, `idleSince`, `artwork`, `isPlaying` and `motionArtwork`. Artwork comes from Music when available, otherwise from `ArtworkProvider`.
+The monitor publishes `current`, `idleSince`, `artwork`, `isPlaying` and `motionArtwork`. Artwork is the playing song's own or none: at once where `SongCovers` has it or the album stays the same, then from the player, from macOS's Now Playing, and last from `ArtworkProvider`, which counts only the same song on the same album. The first of them to answer is shown, and nothing replaces it.
 
 ### 2. Finding lyrics
 
@@ -195,8 +196,9 @@ The app is not sandboxed. On disk it uses:
 | `~/Library/Application Support/Verso Custom/Lyrics/` | Cached and pinned lyrics (`SavedLyrics`). |
 | `~/Library/Application Support/Verso/Fonts/` | Downloaded Google Fonts, including the interface face, Manrope. |
 | `~/Library/Application Support/Lunalyr/Wallpapers/` | Copies of imported images and videos. |
+| `~/Library/Caches/<bundle ID>/Covers/` | Covers of songs that have played (`SongCovers`), at most 400, under names that do not say which song. |
 
-Artwork, animated covers and AppleScript results are cached in memory only.
+Animated covers and AppleScript results are cached in memory only.
 
 ## Updates
 

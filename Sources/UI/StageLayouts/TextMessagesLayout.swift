@@ -256,7 +256,7 @@ enum TextThread {
         for i in sung.indices.dropFirst() {
             let previous = sung[i - 1], row = sung[i]
             let rest = (previous + 1..<row).contains { lines[$0].isInstrumental || lines[$0].text.trimmingCharacters(in: .whitespaces).isEmpty }
-            startsBlock[i] = rest || lines[row].start - lines[previous].end >= typingGap
+            startsBlock[i] = rest || lines[row].start - lines[previous].end >= typingGap(at: lines[row].start)
         }
         /// Whether line `i` and the next, in the same block, are alike.
         func pairs(_ i: Int) -> Bool { i + 1 < sung.count && !startsBlock[i + 1] && chorus[i + 1] == chorus[i] }
@@ -384,6 +384,8 @@ enum TextThread {
 
     /// A gap before a sung line at least this long shows the typing bubble.
     static let typingGap = 2.2
+    /// That long by the singer, on the clock `time` is of: a pause is one or is not, however fast the layout plays.
+    static func typingGap(at time: Double) -> Double { typingGap * LyricTempo.speed(of: time) }
     /// The typing bubble arrives this long after the last line ends.
     static let typingDelay = 0.45
 
@@ -416,7 +418,7 @@ enum TextThread {
         var previousEnd: Double? = songStart ? 0 : nil
         for (index, message) in messages.enumerated() {
             let arrives = appear(message)
-            if typing, !message.backing, let previousEnd, arrives - previousEnd >= typingGap {
+            if typing, !message.backing, let previousEnd, arrives - previousEnd >= typingGap(at: message.start) {
                 out.append(.typing(from: previousEnd + typingDelay, to: arrives))
             }
             out.append(.message(index))
@@ -432,7 +434,7 @@ enum TextThread {
         guard let next = sung.firstIndex(where: { $0.start > time }) else { return false }
         let end = next > 0 ? sung[next - 1].words.map(\.end).max() ?? sung[next - 1].end : 0
         let arrives = sung[next].start - 0.04
-        return arrives - end >= typingGap && time >= end + typingDelay && time < arrives + 0.2
+        return arrives - end >= typingGap(at: sung[next].start) && time >= end + typingDelay && time < arrives + 0.2
     }
 
     /// 1 - (1 - from) e^(-9t) cos(13t): a quick spring with a small overshoot.
@@ -988,6 +990,8 @@ private struct ThreadWordView: View {
     var typed = false
     /// Show next word is on here.
     var previewed = false
+    /// How fast its entrance plays (`Settings.entranceSpeed`).
+    var speed = 1.0
     /// On a picture card: a word rises from less far down, clear of the caption.
     var onCard = false
     /// When "Cutout · Highlight"'s tile leaves: the bubble's last word's end.
@@ -1007,7 +1011,7 @@ private struct ThreadWordView: View {
         // A chosen entrance's letters (the bubble's own is the typed glide).
         let whole = typed || reduceMotion || tile.isVisible || word.accent?.action != nil
         let letters = LetterEntrance.make(arrival, text: word.text, start: word.start, end: word.end, at: time, size: size,
-            seed: UInt64(max(0, word.start) * 100), whole: whole, previewed: previewed)
+            seed: UInt64(max(0, LyricTempo.original(word.start)) * 100), whole: whole, previewed: previewed, speed: speed)
         VStack(spacing: size * 0.02) {
             ZStack {
                 Text(word.text).font(font).foregroundStyle(style.sweeps ? style.rest : style.sung).livelyLetters().modifier(FitWord())
@@ -1198,6 +1202,8 @@ private struct MessageBubble: View {
     /// Its picture, drawn over the words, if it is a card.
     var card: ThreadCard? = nil
     @Environment(\.lyricReduceMotion) private var reduceMotion
+    /// How fast the clock is that it is all timed by (`LyricTempo`).
+    @Environment(\.lyricTempo) private var tempo
 
     var body: some View {
         let settings = Settings.shared
@@ -1232,7 +1238,7 @@ private struct MessageBubble: View {
                     ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
                         ThreadWordView(word: entry.word, time: time, font: font, style: style,
                                        size: wordSize, presentation: entry.presentation, arrival: entry.arrival,
-                                       typed: typed, previewed: previewed, onCard: card != nil, release: message.end)
+                                       typed: typed, previewed: previewed, speed: settings.entranceSpeed(in: .textMessages), onCard: card != nil, release: message.end)
                             .opacity(entry.shown ? 1 : 0)
                     }
                 }
@@ -1352,7 +1358,7 @@ private struct MessageBubble: View {
             let next = message.words.firstIndex { $0.start > time }
             let presentation = WordPresentation.make(word: source, index: index, nextIndex: next, time: time,
                                                      composition: .textMessages, eligibleSince: eligible, inRuns: true,
-                                                     settings: settings)
+                                                     settings: settings, tempo: tempo)
             out.append(Entry(word: word, presentation: presentation, arrival: arrival,
                              shown: time >= word.start || presentation.opacity > 0.001))
         }

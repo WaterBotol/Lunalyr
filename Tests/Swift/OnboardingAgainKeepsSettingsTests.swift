@@ -17,14 +17,14 @@ final class OnboardingAgainKeepsSettingsTests: XCTestCase {
         settings.hasOnboarded = true
         let before = rig.defaults.persistentDomain(forName: rig.suite) ?? [:]
         let flow = OnboardingFlow(models: rig.models, firstRun: false,
-                                  soundAccess: .fixed(microphone: .granted, systemAudio: .heard),
-                                  styleDefaults: rig.defaults, reloadStyles: {})
+                                  soundAccess: .fixed(.heard),
+                                  defaults: rig.defaults)
         var steps = [flow.step]
         while !flow.isLastStep {
             flow.advance()
             steps.append(flow.step)
         }
-        XCTAssertEqual(steps, OnboardingFlow.Step.allCases)
+        XCTAssertEqual(steps, OnboardingFlow.usual)
         flow.finish(.done)
         let after = rig.defaults.persistentDomain(forName: rig.suite) ?? [:]
         let ignored: Set<String> = ["custom.onboarding.revision"]

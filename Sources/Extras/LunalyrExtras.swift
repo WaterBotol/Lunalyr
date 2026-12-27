@@ -159,6 +159,13 @@ final class LunalyrExtras: ObservableObject {
         }
     }
     func toggleKaraoke() { karaoke.toggle() }
+    /// Wallpaper only is on (`WallpaperOnly`): no lyrics, menu-bar line,
+    /// Discord status or listen-along, whatever their own switches say.
+    @Published private(set) var wallpaperOnly = false {
+        didSet { if wallpaperOnly != oldValue { applyServices(); updateVisibility() } }
+    }
+    /// `start` follows the app's; tests hand it over themselves.
+    func setWallpaperOnly(_ on: Bool) { wallpaperOnly = on }
     @Published var lyricsHidden: Bool {
         didSet { defaults.set(lyricsHidden, forKey: Keys.lyricsHidden); updateVisibility() }
     }
@@ -239,7 +246,7 @@ final class LunalyrExtras: ObservableObject {
     /// whose screen is the lyrics: Hide lyrics left on (or turned on by a
     /// stray shortcut) showed the karaoke video with no words (Test Build
     /// 191). The choice is kept, and holds again once Karaoke is off.
-    var hiddenByUser: Bool { lyricsHidden && !karaoke }
+    var hiddenByUser: Bool { (lyricsHidden && !karaoke) || wallpaperOnly }
     var lyricsVisible: Bool { !hiddenByUser && !hiddenByMirroring }
     /// The first time mirroring hides the lyrics, the menu bar asks whether
     /// it should keep doing so.
@@ -292,10 +299,10 @@ final class LunalyrExtras: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        // "automatic" stores "follow the lyrics", now that a missing key is Fable.
+        // "automatic" stores "follow the lyrics", now that a missing key is Scattered.
         lyricCardComposition = defaults.string(forKey: Keys.lyricCardComposition).map(LyricComposition.saved)
             ?? ShippedDefaults.lyricCardComposition
-        showsMenuBarLine = defaults.bool(forKey: Keys.menuBarLine)
+        showsMenuBarLine = defaults.object(forKey: Keys.menuBarLine) as? Bool ?? ShippedDefaults.showsMenuBarLine
         showsDiscordPresence = defaults.bool(forKey: Keys.discordPresence)
         discordStatusText = defaults.string(forKey: Keys.discordStatusText).flatMap(DiscordStatusText.init(rawValue:)) ?? .lyric
         discordShowsLyric = defaults.object(forKey: Keys.discordLyric) as? Bool ?? true
@@ -310,8 +317,8 @@ final class LunalyrExtras: ObservableObject {
         listenRelayURL = defaults.string(forKey: Keys.listenRelayURL) ?? ""
         listenSharesLyrics = defaults.object(forKey: Keys.listenSharesLyrics) as? Bool ?? true
         discordLyricLead = lead.isFinite ? min(Self.discordLeadRange.upperBound, max(Self.discordLeadRange.lowerBound, lead)) : 2.5
-        let length = defaults.object(forKey: Keys.menuBarLength) as? Double ?? 36
-        menuBarLength = length.isFinite ? min(Self.menuBarLengthRange.upperBound, max(Self.menuBarLengthRange.lowerBound, length)) : 36
+        let length = defaults.object(forKey: Keys.menuBarLength) as? Double ?? ShippedDefaults.menuBarLength
+        menuBarLength = length.isFinite ? min(Self.menuBarLengthRange.upperBound, max(Self.menuBarLengthRange.lowerBound, length)) : ShippedDefaults.menuBarLength
         shortcutsEnabled = defaults.bool(forKey: Keys.shortcuts)
         lyricsHidden = defaults.bool(forKey: Keys.lyricsHidden)
         karaoke = defaults.bool(forKey: Keys.karaoke)
@@ -345,8 +352,28 @@ final class LunalyrExtras: ObservableObject {
         ) { [weak self] _ in
             Task { @MainActor [weak self] in self?.refreshMirroring() }
         }
+        followWallpaperOnly()
         applyServices()
     }
+
+    /// Karaoke is all lyrics: turning Wallpaper only on ends it, and starting
+    /// it turns Wallpaper only off.
+    private func followWallpaperOnly() {
+        let alone = WallpaperOnly.shared
+        wallpaperOnly = alone.isOn
+        if alone.isOn, karaoke { karaoke = false }
+        alone.$isOn.removeDuplicates().dropFirst().sink { [weak self] on in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if on, self.karaoke { self.karaoke = false }
+                self.wallpaperOnly = on
+            }
+        }.store(in: &following)
+        $karaoke.removeDuplicates().dropFirst().filter { $0 }.sink { _ in
+            Task { @MainActor in if alone.isOn { alone.isOn = false } }
+        }.store(in: &following)
+    }
+    private var following: Set<AnyCancellable> = []
 
     /// Earlier builds kept a pause across launches; it is no longer read.
     /// Nor are the lyric card's retired line counts.
@@ -357,14 +384,14 @@ final class LunalyrExtras: ObservableObject {
 
     private func applyServices() {
         guard started else { return }
-        if showsMenuBarLine {
+        if showsMenuBarLine, !wallpaperOnly {
             if ticker == nil { ticker = MenuBarLyricTicker(extras: self) }
             ticker?.start()
         } else {
             ticker?.stop()
             ticker = nil
         }
-        if showsDiscordPresence {
+        if showsDiscordPresence, !wallpaperOnly {
             if discord == nil { discord = DiscordPresence(extras: self) }
             discord?.start()
         } else {
@@ -378,7 +405,7 @@ final class LunalyrExtras: ObservableObject {
 
     private func applyListenAlong() {
         guard started else { return }
-        ListenAlong.shared.configure(relay: listenRelayURL, sharing: listenSharing, sharesLyrics: listenSharesLyrics)
+        ListenAlong.shared.configure(relay: wallpaperOnly ? "" : listenRelayURL, sharing: listenSharing && !wallpaperOnly, sharesLyrics: listenSharesLyrics)
     }
 
     private func updateVisibility() {
@@ -507,7 +534,7 @@ final class LunalyrExtras: ObservableObject {
             post("Layout for this \(remembered.scope == .song ? "song" : "artist"): \(next?.title ?? "Custom Mix")",
                  symbol: "square.grid.3x3")
         } else {
-            settings.lyricComposition = LyricComposition.cycled(after: settings.lyricComposition)
+            settings.layoutChoice = LyricComposition.cycled(after: settings.lyricComposition)
             post("Layout: \(settings.lyricComposition?.title ?? "Custom Mix")", symbol: "square.grid.3x3")
         }
     }

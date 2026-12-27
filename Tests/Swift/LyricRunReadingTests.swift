@@ -5,7 +5,7 @@ import XCTest
 
 /// Readings and text of glued runs: syllables and characters that the lyric
 /// writes together are set as one word, and what is drawn with that word --
-/// its reading, Echo's repeats, a lyric card -- must read as the line does.
+/// its reading, a lyric card -- must read as the line does.
 /// Readings come from pure functions of the lines and an options snapshot,
 /// so nothing here touches RomanizationOptions.shared or user defaults.
 final class LyricRunReadingTests: XCTestCase {
@@ -131,7 +131,7 @@ final class LyricRunReadingTests: XCTestCase {
         let today = characterTimed("今日も")
         let below = try XCTUnwrap(readings(today))
         let glue = LyricRuns.glue(line: today, words: today.words)
-        // Scattered, Constellation, Echo and Editorial: one run, one reading.
+        // Scattered: one run, one reading.
         let key = ScatteredTypography.Key(words: today.words, baseSize: 60, style: .forLine(0), mood: .neutral,
             composition: .scattered, fontIdentity: LyricFontIdentity(settings: .shared),
             readings: LyricReadingPairs.match(below, to: today.words, glue: glue), glue: glue)
@@ -317,10 +317,10 @@ final class LyricRunReadingTests: XCTestCase {
         XCTAssertEqual(builds, 2)
     }
 
-    // MARK: Echo and lyric cards
+    // MARK: Lyric cards
 
     @MainActor
-    func testEchoAndCardsSetTheLineAsItReads() {
+    func testCardsSetTheLineAsItReads() {
         let voice = line(["君", "の", "声", "が", "沈", "む", "よ", "う", "に"])
         var spaced = voice
         spaced.text = "君の声が 沈むように"

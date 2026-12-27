@@ -15,7 +15,7 @@ struct MoreOptions<Content: View>: View {
     static var rowHeight: CGFloat { 28 }
 
     /// A name for what it holds, said in place of "More options" when the
-    /// rows aren't more of the section's own (Word entrances' layout sliders).
+    /// rows aren't more of the section's own (Timing's lyric sources).
     let label: String?
     let content: Content
     @State private var expanded = false

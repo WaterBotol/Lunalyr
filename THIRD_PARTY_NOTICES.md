@@ -48,7 +48,35 @@ Views from above are loaded from Apple Maps while a song plays and are not part 
 
 ## Light Trails' city
 
-The Light Trails visualiser is lit from ["City Traffic"](https://stocksnap.io/photo/city-traffic-GTCS4HWVPK) by Burst, from StockSnap, released under Creative Commons CC0 1.0 (public domain; credited here as thanks): resized, turned to grey, with its road and traffic parted from the rest, a name on a building taken out, and its windows numbered (Tools/city-night.swift).
+The Light Trails visualiser is lit from ["City Traffic"](https://stocksnap.io/photo/city-traffic-GTCS4HWVPK) by Burst, from StockSnap, released under Creative Commons CC0 1.0 (public domain; credited here as thanks): resized, with its road and traffic parted from the rest, a name on a building taken out, its windows numbered and more of the same windows set into its two nearest towers, and what its shadows hold of the walls brought out (Tools/city-night.swift).
+
+## Flock's lake
+
+The Flock visualiser flies over ["Sunset Water"](https://stocksnap.io/photo/sunset-water-JETHBBJ65L) by Tricia Gray, from StockSnap, released under Creative Commons CC0 1.0 (public domain; credited here as thanks): resized and parted into its sky and what stands before it, trees and reeds, with the sky filled in behind them; its water is drawn by the app (Tools/lake-evening.swift).
+
+## Wet Window
+
+The Wet Window visualiser is lit from ["Rain Window"](https://stocksnap.io/photo/rain-window-UL48EW7VNB) by Mary, from StockSnap, released under Creative Commons CC0 1.0 (public domain; credited here as thanks): resized and parted into the drops on the glass and what is behind them, with each light in it numbered; the cars and the drops that run are drawn by the app (Tools/wet-window.swift).
+
+## Wet Crossing
+
+The Wet Crossing visualiser is lit from ["Night City"](https://stocksnap.io/photo/night-city-MIONYWYWGU) by Mary, from StockSnap, released under Creative Commons CC0 1.0 (public domain; credited here as thanks): resized, words on signs and people taken out, and every lamp and its light on the road numbered; the rain and the cars that go by are drawn by the app, the tail-lamp cars from the photograph's own (Tools/wet-crossing.swift).
+
+## Promenade
+
+The Promenade visualiser is lit from ["Lights Promenade"](https://stocksnap.io/photo/lights-promenade-QV2OIOPQBQ) by Sergei Gussev, from StockSnap, released under Creative Commons CC0 1.0 (public domain; credited here as thanks): resized, a shop's name and people taken out, and parted into the avenue with its lamps out and the light of each lamp by itself (Tools/promenade.swift).
+
+## Moonlit Sea
+
+The Moonlit Sea visualiser is made from ["Ripple Water"](https://stocksnap.io/photo/ripple-water-BTWX6YZNCZ) by Bob Richards, from StockSnap, released under Creative Commons CC0 1.0 (public domain; credited here as thanks): levelled, resized and parted into its water, the glints on it and its sky; the waves that run through it are worked out by the app (Tools/moonlit-sea.swift).
+
+## Misty Lake
+
+The Misty Lake visualiser is made from ["Fog Lake"](https://stocksnap.io/photo/fog-lake-8TMXNMEQXJ) by Sergei Gussev, from StockSnap, released under Creative Commons CC0 1.0 (public domain; credited here as thanks): resized, its fog taken off the hill, people and signs taken out, the light brought down to dusk and its windows numbered; the cloud and the water are drawn by the app (Tools/misty-lake.swift).
+
+## Northern Lights
+
+The Northern Lights visualiser is made from ["Camping Night"](https://stocksnap.io/photo/camping-night-L29FUNSW0T) by Ken Cheung, from StockSnap, released under Creative Commons CC0 1.0 (public domain; credited here as thanks): resized and parted into its sky, its stars and what stands on the ground; the moving curtains are drawn by the app (Tools/northern-lights.swift).
 
 ## Book paper
 

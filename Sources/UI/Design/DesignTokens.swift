@@ -92,7 +92,7 @@ enum LunalyrDesign {
         /// before being scaled down to it (Settings' layout pictures).
         static let layoutThumb = CGSize(width: 96, height: 56)
         static let layoutStage = CGSize(width: 360, height: 210)
-        // The rest of onboarding's measurements: `Editorial` (OnboardingEditorial.swift).
+        // The rest of the welcome's measurements: `WelcomeLayout` (OnboardingSteps.swift).
     }
 
     /// Animation, always through `LunalyrDesign.Motion.animation(_:reduceMotion:)`

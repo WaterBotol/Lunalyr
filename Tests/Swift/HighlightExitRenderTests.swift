@@ -4,7 +4,7 @@ import XCTest
 @testable import VersoCustom
 
 /// Renders highlighted words leaving, frame by frame (every 1/30 s), for
-/// every layout with "Cutout · Highlight" and for Portal's own pills, over
+/// every layout with "Cutout · Highlight", over
 /// a dark visualiser and a light picture, as contact sheets. Nothing is
 /// asserted about the pictures; they are for a person to compare before
 /// and after a change to how highlights leave.
@@ -26,8 +26,8 @@ final class HighlightExitRenderTests: XCTestCase {
     /// sung from 22.4 s. The strip runs from just before the end of the
     /// line through the next line's first words.
     static let times: [Double] = stride(from: 21.62, through: 22.92, by: 1.0 / 30).map { $0 }
-    /// Mid-line: "every" hands over to "golden" at 20.0 s (Portal's pill
-    /// passes on, Cutout's label lifts).
+    /// Mid-line: "every" hands over to "golden" at 20.0 s (Cutout's label
+    /// lifts).
     static let fastTimes: [Double] = stride(from: 30.2, through: 31.0, by: 1.0 / 30).map { $0 }
     static let midTimes: [Double] = stride(from: 19.88, through: 20.58, by: 1.0 / 30).map { $0 }
 
@@ -42,25 +42,21 @@ final class HighlightExitRenderTests: XCTestCase {
         let session = try LyricHighlightRenderTests.Session(folder: folder)
         defer { session.restore() }
         let look = LyricHighlightRenderTests.looks.last!
-        // Every layout with "Cutout · Highlight"; Portal also as it is
-        // (its live pill is a highlight of its own).
+        // Every layout with "Cutout · Highlight".
         typealias Config = (name: String, layout: LyricComposition, entrance: WordArrival?, reduce: Bool,
                             times: [Double], abut: Bool)
         var configs: [Config] = LyricComposition.allCases.map { (layout: LyricComposition) -> Config in
             (layout.rawValue, layout, .cutoutHighlight, false, Self.times, false)
         }
-        configs.append(("portal-pills", .portal, nil, false, Self.times, false))
         configs += [("reduce-scattered", .scattered, .cutoutHighlight, true, Self.times, false),
-                    ("reduce-spoken", .spoken, .cutoutHighlight, true, Self.times, false),
-                    ("reduce-portal-pills", .portal, nil, true, Self.times, false)]
+                    ("reduce-spoken", .spoken, .cutoutHighlight, true, Self.times, false)]
         // A word handing over mid-line.
-        configs += [("mid-portal-pills", .portal, nil, false, Self.midTimes, false),
-                    ("mid-cutout", .cutout, .cutoutHighlight, false, Self.midTimes, false),
+        configs += [("mid-cutout", .cutout, .cutoutHighlight, false, Self.midTimes, false),
                     ("mid-spoken", .spoken, .cutoutHighlight, false, Self.midTimes, false)]
         // The line's end given as the next line's start (22.4 s), as many
         // sources give it: the highlight is released after the line has
         // started to leave.
-        configs += [LyricComposition.scattered, .echo, .spoken, .portal].map { (layout: LyricComposition) -> Config in
+        configs += [LyricComposition.scattered, .spoken, .carousel].map { (layout: LyricComposition) -> Config in
             ("abut-\(layout.rawValue)", layout, .cutoutHighlight, false, Self.times, true)
         }
         // Words 0.2-0.5 s apart (君と歩いたあの道を): Cutout's labels lifting

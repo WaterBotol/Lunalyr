@@ -12,7 +12,7 @@ import SwiftUI
 /// softens (`exitBlur`), and the word on it eases back from the colour set
 /// on the tile to its own over the same curve (`textOpacity` with
 /// `exitTextBand`), never in one frame. Where the word itself leaves (the
-/// flowing layouts, Portal), its tile is carried by the word's own exit
+/// flowing layouts), its tile is carried by the word's own exit
 /// instead of fading on a clock of its own, so neither a bare box nor bare
 /// text in the tile's colour is ever left behind. Reduce Motion keeps the
 /// same curve as an opacity fade only: no shrink, no blur.
@@ -141,8 +141,8 @@ struct CutoutTile: View {
 }
 
 /// Where "Cutout · Highlight" tiles fall on a word or a run of glued words
-/// in the layouts that set a whole line (Scattered, Constellation, Editorial,
-/// Echo): each sung word of the run is a stretch of its label, by character.
+/// in Scattered, which sets a whole line: each sung word of the run is a
+/// stretch of its label, by character.
 struct LyricHighlightMark: Equatable {
     /// Along the label, 0...1 by character.
     var from: Double

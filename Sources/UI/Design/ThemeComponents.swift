@@ -828,7 +828,7 @@ struct ThemedForm<Content: View>: View {
     var body: some View {
         ScrollView {
             column
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .holdsColumnWidth()
                 .background {
                     if let memory, let key {
                         FormScrollAnchor(memory: memory, key: key, restores: restores)
@@ -861,6 +861,17 @@ struct ThemedForm<Content: View>: View {
             }
             .padding(LunalyrDesign.Studio.Layout.inspectorPadding)
         }
+    }
+}
+
+extension View {
+    /// A scrolling column's content, exactly as wide as the column. A scroll
+    /// view otherwise grows to its widest row, and one row too wide pushed
+    /// the whole column over the picture and out of the window (26 Dec 2026).
+    /// Such a row now runs off the column's own edge; `MoreOptionsWidthTests`
+    /// finds it.
+    func holdsColumnWidth() -> some View {
+        frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -1156,6 +1167,7 @@ struct ThemedSplitForm<Leading: View, Trailing: View>: View {
                         .padding(.trailing, split ? 24 : ThemedPageMetrics.inset)
                         .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
+                .holdsColumnWidth()
                 .frame(minHeight: proxy.size.height, alignment: .top)
                 // The canvas runs the window's full height beside the page.
                 .background(alignment: .leading) {

@@ -1,12 +1,12 @@
 #!/bin/bash
-# Renders review videos of the six stage layouts (Hinge, Broadside, Portal,
-# Mosaic, Torque, Fable): runs StageLayoutVideoTests, which writes 30 fps PNG
-# frames and contact sheets, then encodes each clip to MP4 (H.264, yuv420p,
-# 30 fps, no audio) with ffmpeg. Nothing is played.
+# Renders review videos of the stage layouts (Hinge, Torque, Road, Carousel):
+# runs StageLayoutVideoTests, which writes 30 fps PNG frames and contact
+# sheets, then encodes each clip to MP4 (H.264, yuv420p, 30 fps, no audio)
+# with ffmpeg. Nothing is played.
 #
 #   Scripts/render-stage-videos.sh <out-dir> [layouts] [sizes]
 #
-#   layouts  comma list, e.g. "hinge,portal" (default: all six)
+#   layouts  comma list, e.g. "hinge,torque" (default: all)
 #   sizes    comma list of "desk" (1400x520, base 64) and "small" (640x360,
 #            base 46) (default: both)
 #

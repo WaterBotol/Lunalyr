@@ -35,6 +35,32 @@ extension View {
     }
 }
 
+/// A stage of lyrics: one surface as large as the layer, that lasts while lines, breaks and layouts come and go in it.
+///
+/// Each of them is a canvas of its own, and macOS gives a canvas a surface just as large as what is drawn in it at the
+/// moment. What moves is never twice the same size, so it was given new ones all the time, and there were two sets of
+/// them whenever one line took over from another: 11,000 timers after forty minutes with two displays, and four more
+/// every second (27 Dec 2026, Test Build 284; the same as Book's in the days before). Measured in a program of its own
+/// with both displays, for half a minute: +24 timers a second as it was, +20 with every canvas held to the layer's size,
+/// none with this (over longer the timers there are make more of themselves all the same: `SurfaceKeeper` sees to that),
+/// and a quarter of the processor's work, for no surface has to be made.
+/// In the lyric layer itself, twenty seconds of each layout on both displays: from 10 to 27 more a second to none, with 11
+/// to 30 % less work in moving type, and what is drawn the same to the pixel.
+struct LastingStage: ViewModifier {
+    /// The whole layer's; the type's own stage lies in its middle.
+    let size: CGSize, on: Bool
+
+    func body(content: Content) -> some View {
+        if on, size.width >= 1, size.height >= 1 {
+            content
+                .frame(width: size.width, height: size.height)
+                // (Comes to nothing in eight bits, and holds the surface at its size.)
+                .background(Color.black.opacity(0.0005))
+                .drawnAsOne()
+        } else { content }
+    }
+}
+
 enum SteadyEffect {
     /// `length` rounded up to a whole number of `step`s, for a reach that
     /// changes a little all the time.

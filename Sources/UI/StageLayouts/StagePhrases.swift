@@ -135,6 +135,28 @@ enum StagePhrases {
     /// Whether `text` is a function word, ignoring case and punctuation
     /// round it (and a curly apostrophe inside it).
     static func isFunctionWord(_ text: String) -> Bool {
+        smallWords.isSmall(text) { weighsLittle(text) }
+    }
+
+    /// Asked for the same few words in every frame.
+    private static let smallWords = SmallWords()
+    private final class SmallWords: @unchecked Sendable {
+        private let lock = NSLock()
+        private var known: [String: Bool] = [:]
+
+        func isSmall(_ text: String, _ look: () -> Bool) -> Bool {
+            lock.lock()
+            if let answer = known[text] { lock.unlock(); return answer }
+            lock.unlock()
+            let answer = look()
+            lock.lock(); defer { lock.unlock() }
+            if known.count > 2000 { known.removeAll(keepingCapacity: true) }
+            known[text] = answer
+            return answer
+        }
+    }
+
+    private static func weighsLittle(_ text: String) -> Bool {
         let plain = text.lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
             .trimmingCharacters(in: CharacterSet.punctuationCharacters.subtracting(CharacterSet(charactersIn: "'")))
             .trimmingCharacters(in: .whitespaces)
@@ -208,6 +230,8 @@ enum StagePhrases {
         let untimed = lineTimed ?? looksLineTimed(runs)
         let rightToLeft = LyricScript.lineIsRightToLeft(runs.map(\.text))
         let function = runs.map { isFunctionWord($0.text) }
+        // How a line is parted goes by how it is sung, at any speed its moves play at (`LyricTempo`).
+        let tempo = runs.lazy.map { LyricTempo.speed(of: $0.start) }.first { $0 != 1 } ?? 1
 
         // How long each run is sung, and the pause before it.
         var durations = [Double](repeating: 0, count: count)
@@ -235,6 +259,7 @@ enum StagePhrases {
                 }
             }
         }
+        if tempo != 1 { for index in runs.indices { durations[index] /= tempo; gaps[index] /= tempo } }
         let held = durations.map { !untimed && $0 >= rules.held }
 
         // Quick runs: chains of onsets closer than `runSpacing`.
@@ -249,7 +274,7 @@ enum StagePhrases {
                 }
             }
             for index in 1..<max(count, 1) {
-                let spacing = runs[index].start - runs[index - 1].start
+                let spacing = (runs[index].start - runs[index - 1].start) / tempo
                 if !(spacing >= 0 && spacing < rules.runSpacing) {
                     close(index)
                     chainStart = index
@@ -305,7 +330,7 @@ enum StagePhrases {
                     : function[id] ? .function : .content
                 words.append(StageWordInfo(run: id, phrase: number, role: role, isFocal: id == focal,
                                            isFunction: function[id], isHeld: held[id], runGroup: runGroups[id],
-                                           duration: durations[id], gapBefore: gaps[id]))
+                                           duration: durations[id] * tempo, gapBefore: gaps[id] * tempo))
             }
         }
         return StagePhrasing(phrases: phrases, words: words, lineTimed: untimed, rightToLeft: rightToLeft)

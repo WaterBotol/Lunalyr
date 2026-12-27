@@ -134,7 +134,13 @@ struct DesktopPlayerView: View {
     /// The next songs, whose covers stand behind the card.
     private var sleeves: [PlayerQueueItem] {
         guard now.track != nil else { return [] }
-        return PlayerSleeves.next(queue: model.queue, orderKnown: preview != nil || model.showsUpNext || !model.shuffleOn, current: optimisticCurrent)
+        return PlayerSleeves.next(queue: model.queue, orderKnown: orderKnown, current: optimisticCurrent ?? playingRow.map { model.queue[$0].id })
+    }
+
+    private var orderKnown: Bool { preview != nil || model.showsUpNext || !model.shuffleOn }
+    /// The queue's row of the song on the card.
+    private var playingRow: Int? {
+        now.track.flatMap { PlayerSleeves.row(of: PlayerFace.key(title: $0.title, artist: $0.artist), in: model.queue) }
     }
 
     private var playingKind: PlayerKind { now.player ?? model.player }
@@ -314,12 +320,14 @@ struct DesktopPlayerView: View {
             if case .active(let point) = phase { pointer.moved(to: point) } else { pointer.moved(to: nil) }
         }
         .shadow(color: maskRender ? .clear : P.Shadow.cardColor, radius: P.Shadow.cardRadius, y: P.Shadow.cardY)
-        .modifier(PlayerSwipeCard(displayID: displayID, song: trackKey, cover: now.artwork.map(ObjectIdentifier.init), stacked: !sleeves.isEmpty, on: !maskRender && !look.reduceMotion && preview == nil))
+        .modifier(PlayerSwipeCover(displayID: maskRender ? 0 : displayID))
         .background(alignment: .top) {
             if !maskRender {
                 PlayerGlow(artwork: now.track == nil ? nil : now.artwork, playing: displayedPlaying)
                     .animation(P.Motion.settle, value: displayedPlaying)
-                PlayerSwipeSleeves(items: sleeves, playing: model.queue.first(where: \.isCurrent), covers: preview?.covers, displayID: displayID, reduceMotion: look.reduceMotion)
+                PlayerSleeves(items: sleeves, covers: preview?.covers)
+                    .animation(LunalyrDesign.Motion.animation(LunalyrDesign.Motion.emphasised, reduceMotion: look.reduceMotion), value: sleeves)
+                    .modifier(PlayerSwipeCover(displayID: displayID))
             }
         }
         .overlay(alignment: .top) {
@@ -327,6 +335,8 @@ struct DesktopPlayerView: View {
                             announce: { model.speak($0, for: .note(model.playNoteToken)) })
                 .alignmentGuide(.top) { $0[.bottom] + 12 + PlayerSleeves.step * CGFloat(sleeves.count) }
         }
+        .onChange(of: now) { old, now in songChanged(from: old, to: now) }
+        .onChange(of: shown && pane == .song) { _, there in if !maskRender, !there { PlayerSwipe.shared.leaves(displayID) } }
         .task(id: facesKey(shown: shown)) { await prepareFaces(shown: shown) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Lunalyr player")
@@ -334,35 +344,96 @@ struct DesktopPlayerView: View {
 
     // MARK: The cards a swipe can bring
 
+    /// Whether the cards move here: not under Reduce Motion, nor in a still.
+    private var swipes: Bool { !maskRender && !look.reduceMotion && preview?.swipes ?? true }
+
     private func facesKey(shown: Bool) -> [String] {
-        guard shown, !maskRender, !look.reduceMotion else { return [] }
-        return [style.rawValue, trackKey, now.artwork == nil ? "" : "cover", model.shuffleOn ? "" : "in order"] + sleeves.map(\.id)
+        guard shown, swipes else { return [] }
+        return [style.rawValue, trackKey, now.artwork == nil ? "" : "cover", before?.key ?? ""] + ahead.map(\.id)
     }
 
-    /// The song playing, the next two, and what a swipe finds of them.
+    /// The songs after this one, a few further than are shown.
+    private var ahead: [PlayerQueueItem] {
+        guard orderKnown, let at = playingRow else { return [] }
+        return Array(model.queue[(at + 1)...].prefix(5))
+    }
+
+    /// The song before this one: the one above it in a list played in order,
+    /// else the one it came on after. (Music goes to the song before; the
+    /// others may only start this one over.)
+    private var before: PlayerFaces.Song? {
+        guard playingKind == .appleMusic || preview != nil, let track = now.track else { return nil }
+        return model.listed(before: PlayerFace.key(title: track.title, artist: track.artist)).map(PlayerFaces.Song.init) ?? PlayerFaces.shared.last
+    }
+
+    private var screenScale: CGFloat {
+        NSScreen.screens.first { $0.versoDisplayID == displayID }?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
+    }
+
+    /// The song playing, the next two, and what a skip finds of them.
     private func prepareFaces(shown: Bool) async {
-        guard shown, !maskRender, !look.reduceMotion, let track = now.track, !track.isStream, !track.isAdvert else { return }
-        let faces = PlayerFaces.shared, covers = preview?.covers, artwork = now.artwork
-        let current = PlayerFaces.Song(title: track.title, artist: track.artist, album: track.album.flatMap { $0.isEmpty || $0 == track.title ? nil : $0 })
-        faces.plays(current.key)
-        let next = sleeves, ahead = next.map { PlayerFaces.Song(title: $0.title, artist: $0.artist, persistentID: $0.persistentID) }
-        // The song before: the one above it in a list played in order, else
-        // the one it came on after.
-        let back = model.shuffleOn ? nil : model.queue.firstIndex(where: \.isCurrent).flatMap { $0 > 0 ? model.queue[$0 - 1] : nil }
-        let before = back.map { PlayerFaces.Song(title: $0.title, artist: $0.artist, persistentID: $0.persistentID) }
-        PlayerSwipe.shared.brings[displayID] = { [first = ahead.first?.key, before = before?.key] forward in
-            // (Music goes to the song before; the others may only start this one over.)
-            forward ? faces.face(first) : playingKind == .appleMusic || preview != nil ? faces.face(before ?? faces.last) : nil
-        }
-        // Once the player is up, or the song has come in.
-        try? await Task.sleep(nanoseconds: 450_000_000)
-        guard !Task.isCancelled else { return }
-        let scale = NSScreen.screens.first { $0.versoDisplayID == displayID }?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
-        await faces.prepare([current] + ahead + [before].compactMap { $0 }, scale: scale, look: look, style: style) { song in
-            if song.key == current.key { return artwork }
-            if let covers { return (next + [back].compactMap { $0 }).first { PlayerFace.key(title: $0.title, artist: $0.artist) == song.key }.flatMap { covers[$0.id] } }
+        // The hit mask is this view drawn again, every two seconds while the
+        // pointer is over it: it took the player's songs away each time, and
+        // a swipe then moved nothing until the song or the queue had changed.
+        guard !maskRender else { return }
+        guard swipes else { PlayerSwipe.shared.players[displayID] = nil; return }
+        guard shown, let track = now.track else { return }
+        // (Nothing either side of a station; nor the last song's card for it.)
+        guard !track.isStream, !track.isAdvert else { PlayerSwipe.shared.players[displayID] = nil; return }
+        let faces = PlayerFaces.shared, covers = preview?.covers, artwork = now.artwork, look = self.look, style = self.style, scale = screenScale
+        let current = PlayerFaces.Song(track)
+        // (The model says so in the app, whether the player shows or not.)
+        if preview != nil { faces.plays(current) }
+        let next = ahead, songs = next.map(PlayerFaces.Song.init), before = before, queue = model.queue
+        let model = model, hover = hover, displayID = displayID, inPreview = preview != nil
+        PlayerSwipe.shared.players[displayID] = PlayerSwipe.Player(current: current.key, ahead: songs, before: before,
+            takes: { model.pane == .song && !model.isSearching && (inPreview || hover.showsPlayer(on: displayID, searching: model.isPinned)) },
+            face: { faces.now($0, scale: scale, look: look, style: style) },
+            sleeve: { faces.sleeve($0, scale: scale, look: look) },
+            picture: { picture(of: now, live: true) })
+        if let artwork { faces.keep(artwork, of: current) }
+        let wanted = [current] + songs.prefix(PlayerSleeves.shown) + [before].compactMap { $0 }
+        let cover: @MainActor (PlayerFaces.Song) async -> NSImage? = { song in
+            if song.isSame(as: current) { return artwork }
+            if let covers { return queue.first { PlayerFace.key(title: $0.title, artist: $0.artist) == song.key }.flatMap { covers[$0.id] } }
             return await PlayerFaces.cover(of: song)
         }
+        // Their covers at once, for a swipe that will not wait; the cards
+        // once the player is up, or the song has come in.
+        faces.find(wanted, cover: cover)
+        try? await Task.sleep(nanoseconds: 450_000_000)
+        guard !Task.isCancelled else { return }
+        await faces.prepare(wanted, scale: scale, look: look, style: style, cover: cover)
+        guard !Task.isCancelled else { return }
+        _ = PlayerSwipeShadow.picture(scale: scale)
+    }
+
+    private func album(of track: NowPlayingMonitor.Track) -> String? { track.album.flatMap { $0.isEmpty || $0 == track.title ? nil : $0 } }
+
+    /// The card as a picture: as it is now (`live`), or as it was with an
+    /// earlier song on it.
+    private func picture(of now: PlayerNow, live: Bool) -> PlayerFace? {
+        guard let track = now.track else { return nil }
+        let palette = ArtworkPalette.of(now.artwork), key = PlayerFace.key(title: track.title, artist: track.artist)
+        var seek = PlayerFaceSeek(elapsed: PlayerSwipe.shared.elapsed[displayID].flatMap { $0.song == key ? $0.elapsed : nil } ?? 0, duration: track.duration, showsRemaining: model.showsRemaining)
+        if live { seek.live = (scrub, ScrubRowKind.of(track: track, canSeek: canSeek), palette.fromArtwork ? palette.accentColor : playingKind.tint) }
+        let view = PlayerFaceView(title: track.title, artist: track.artist, album: album(of: track), artwork: now.artwork, style: style, seek: seek,
+                                  playing: live ? displayedPlaying : now.isPlaying, canControl: now.canControl, pointer: pointer)
+        return PlayerFaces.picture(view, scale: screenScale, look: look).map { PlayerFace(song: key, picture: $0) }
+    }
+
+    /// Another song on the card, however it came on, or its cover.
+    private func songChanged(from old: PlayerNow, to now: PlayerNow) {
+        guard swipes else { return }
+        func plain(_ track: NowPlayingMonitor.Track?) -> NowPlayingMonitor.Track? { track.flatMap { $0.isStream || $0.isAdvert ? nil : $0 } }
+        guard let track = plain(now.track) else { PlayerSwipe.shared.leaves(displayID); return }
+        let song = PlayerFace.key(title: track.title, artist: track.artist), was = plain(old.track).map { PlayerFace.key(title: $0.title, artist: $0.artist) }
+        guard was != song || old.artwork !== now.artwork else { return }
+        if let artwork = now.artwork { PlayerFaces.shared.keep(artwork, of: .init(track)) }
+        PlayerSwipe.shared.shows(song, whole: now.artwork != nil, on: displayID,
+            was: { was == nil ? nil : picture(of: old, live: false) },
+            // (Made later perhaps, with another song on: that one's cover is not for this card.)
+            made: { PlayerFaces.shared.now(.init(track), scale: screenScale, look: look, style: style, cover: now.artwork ?? (nowPlaying.artworkTrack?.isSameTrack(as: track) == true ? nowPlaying.artwork : nil)) })
     }
 
     // MARK: Cover
@@ -392,6 +463,8 @@ struct DesktopPlayerView: View {
                             ?? now.idleTitle)
         .accessibilityHint(now.track == nil ? "" : "Plays or pauses. Double-click opens \(playingKind.shortName)")
         .accessibilityAddTraits(.isButton)
+        // (An element of its own loses the button's press.)
+        .accessibilityAction { playPause() }
         .accessibilityAction(named: displayedPlaying ? "Pause" : "Play") { playPause() }
         .accessibilityAction(named: "Open \(playingKind.shortName)") { openPlayerApp() }
     }
@@ -703,13 +776,15 @@ struct PlayerPreview: Equatable {
     var backdrop: AnyView?
     /// The card it is drawn as.
     var style = PlayerStyle.standard
+    /// Whether its cards move, on a stage of the preview's own.
+    var swipes = false
 
     static let space = "playerPreviewScene"
 
     static func == (lhs: PlayerPreview, rhs: PlayerPreview) -> Bool {
         lhs.covers == rhs.covers && lhs.now == rhs.now
             && lhs.kinds == rhs.kinds && lhs.searchFocused == rhs.searchFocused
-            && (lhs.backdrop == nil) == (rhs.backdrop == nil) && lhs.style == rhs.style
+            && (lhs.backdrop == nil) == (rhs.backdrop == nil) && lhs.style == rhs.style && lhs.swipes == rhs.swipes
     }
 }
 
@@ -746,6 +821,9 @@ enum LibraryArtwork {
     /// Covers in rows are drawn small; a library
     /// cover can be thousands of pixels, decoded on the main thread.
     static let maxPixelSize = 400
+
+    /// The cover's own bytes, for where it is drawn large.
+    static func data(persistentID id: String) async -> Data? { await batcher.data(for: id) }
 
     static func image(persistentID id: String) async -> NSImage? {
         if let hit = cache.object(forKey: id as NSString) { return hit }
@@ -881,9 +959,10 @@ final class ArtworkBatcher: @unchecked Sendable {
 }
 
 /// Covers found by name, once each, for songs that carry neither a cover
-/// address nor a library id. Only a result whose title and artist match
-/// exactly is accepted; otherwise the tile stays plain rather than show the
-/// wrong album. Only the song's own title and artist are sent.
+/// address nor a library id. Only the same song on the same album is
+/// accepted (`ArtworkProvider.bestMatch`); otherwise the tile stays plain
+/// rather than show the wrong album. Only the song's own title and artist are
+/// sent.
 enum CoverLookup {
     private static let cache = NSCache<NSString, NSURL>()
 
@@ -893,18 +972,14 @@ enum CoverLookup {
             .components(separatedBy: CharacterSet.alphanumerics.inverted).joined()
     }
 
-    static func url(title: String, artist: String) async -> URL? {
-        let key = "\(title)|\(artist)".lowercased() as NSString
+    static func url(for song: NowPlayingMonitor.Track) async -> URL? {
+        let key = "\(song.title)|\(song.artist)|\(song.album ?? "")".lowercased() as NSString
         if let hit = cache.object(forKey: key) { return hit as URL }
-        guard let url = AppleMusicSearch.searchURL("\(title) \(artist)", entity: "song", limit: 8),
-              let (data, _) = try? await URLSession.shared.data(from: url) else { return nil }
-        let wantTitle = normal(title), wantArtist = normal(artist)
-        let match = AppleMusicSearch.parseCatalogue(data).first {
-            $0.kind == .song && normal($0.title) == wantTitle
-                && (wantArtist.isEmpty || normal($0.artist).contains(wantArtist) || wantArtist.contains(normal($0.artist)))
-        }
-        guard let art = match?.artworkURL else { return nil }
-        let large = URL(string: art.absoluteString.replacingOccurrences(of: "200x200", with: "400x400")) ?? art
+        guard let url = AppleMusicSearch.searchURL("\(song.title) \(song.artist)", entity: "song", limit: 50),
+              let (data, _) = try? await URLSession.shared.data(from: url),
+              let found = try? JSONDecoder().decode(ArtworkProvider.SearchResponse.self, from: data),
+              let art = ArtworkProvider.bestMatch(in: found.results, title: song.title, artist: song.artist, album: song.album, duration: song.duration)?.artworkUrl100,
+              let large = URL(string: art.replacingOccurrences(of: "100x100", with: "400x400")) else { return nil }
         cache.setObject(large as NSURL, forKey: key)
         return large
     }
@@ -916,7 +991,10 @@ enum CoverLookup {
 struct RemoteCover: View {
     let url: URL?
     let symbol: String
-    var lookup: (String, String)?
+    var lookup: NowPlayingMonitor.Track?
+    /// Behind the card, and as large: the picture its own card will have.
+    /// (In rows that would be a large one for every line.)
+    var large = false
     var persistentID: String?
     @State private var image: NSImage?
 
@@ -931,17 +1009,23 @@ struct RemoteCover: View {
         }
         .animation(LunalyrDesign.Motion.standard, value: image)
         .clipShape(RoundedRectangle(cornerRadius: P.Radius.thumb, style: .continuous))
-        .task(id: "\(url?.absoluteString ?? "")|\(persistentID ?? "")|\(lookup?.0 ?? "")|\(lookup?.1 ?? "")") {
+        .task(id: "\(url?.absoluteString ?? "")|\(persistentID ?? "")|\(lookup?.title ?? "")|\(lookup?.artist ?? "")|\(lookup?.album ?? "")") {
             image = nil
+            if large, let lookup {
+                let cover = await PlayerFaces.cover(of: .init(lookup))
+                if !Task.isCancelled { image = cover }
+                return
+            }
             if url == nil, let persistentID, let art = await LibraryArtwork.image(persistentID: persistentID) {
                 image = art
                 return
             }
             guard !Task.isCancelled else { return }
             var address = url
-            if address == nil, let lookup { address = await CoverLookup.url(title: lookup.0, artist: lookup.1) }
-            guard let address, let (data, _) = try? await URLSession.shared.data(from: address) else { return }
-            image = NSImage(data: data)
+            if address == nil, let lookup { address = await CoverLookup.url(for: lookup) }
+            guard let address, let (data, _) = try? await URLSession.shared.data(from: address),
+                  let decoded = await ArtworkImage.decodeDetached(data, maxPixelSize: LibraryArtwork.maxPixelSize), !Task.isCancelled else { return }
+            image = ArtworkImage.image(decoded)
         }
     }
 }

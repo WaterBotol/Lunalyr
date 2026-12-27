@@ -85,15 +85,15 @@ struct LayoutTileChoices: View {
         let tile = ChoiceGridMetrics.tile(count: Self.columns, ratio: 0.5625, width: width)
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                ChoiceHeader(title: "Layout", value: ShowingLayout.title(chosen: settings.lyricComposition,
+                ChoiceHeader(title: "Layout", value: ShowingLayout.title(chosen: settings.lyricComposition, mix: settings.lyricMix,
                                                                          showing: showing.layout(for: LyricStyles.shared.editingSlot)))
                 Spacer(minLength: 8)
                 Toggle("Change layout every song", isOn: $rotateLayouts)
                     .toggleStyle(StudioCheckboxStyle())
                     .font(.system(size: 13))
                     .foregroundStyle(Color.studio(.ink))
-                    .disabled(settings.lyricComposition != nil)
-                    .help(settings.lyricComposition == nil
+                    .disabled(!settings.takesTurns)
+                    .help(settings.takesTurns
                           ? "Each new song takes the next layout"
                           : "Applies while the layout is Custom Mix")
                     .fixedSize()
@@ -102,9 +102,9 @@ struct LayoutTileChoices: View {
                 ForEach(Array(ChoiceGridMetrics.rows(LookChoices.layouts, count: Self.columns).enumerated()), id: \.offset) { _, row in
                     HStack(alignment: .top, spacing: ChoiceGridMetrics.gap) {
                         ForEach(row, id: \.self) { layout in
-                            ChoiceTile(name: LookChoices.layoutTitle(layout), chosen: settings.lyricComposition == layout,
+                            ChoiceTile(name: LookChoices.layoutTitle(layout), chosen: settings.lyricComposition == layout && (layout != nil || settings.takesTurns),
                                        size: tile,
-                                       action: { settings.lyricComposition = layout }) {
+                                       action: { settings.layoutChoice = layout }) {
                                 if let layout { LayoutPictureTile(composition: layout) } else { MixPicture() }
                             }
                         }
@@ -119,7 +119,9 @@ struct LayoutTileChoices: View {
 
 /// Custom Mix: four of the layouts it takes turns with.
 struct MixPicture: View {
-    private static let shown: [LyricComposition] = [.cutout, .book, .torque, .scattered]
+    var shown: [LyricComposition] = [.cutout, .book, .torque, .scattered]
+    /// In place of the last one: the background a look of one's own has.
+    var background: AnyView?
 
     var body: some View {
         GeometryReader { proxy in
@@ -128,8 +130,10 @@ struct MixPicture: View {
                 ForEach(0..<2, id: \.self) { row in
                     HStack(spacing: 1) {
                         ForEach(0..<2, id: \.self) { column in
-                            LayoutPictureTile(composition: Self.shown[row * 2 + column])
-                                .frame(width: size.width, height: size.height).clipped()
+                            Group {
+                                if let background, row == 1, column == 1 { background } else { LayoutPictureTile(composition: shown[row * 2 + column]) }
+                            }
+                            .frame(width: size.width, height: size.height).clipped()
                         }
                     }
                 }
@@ -137,6 +141,57 @@ struct MixPicture: View {
         }
         .background(Color.black)
         .accessibilityHidden(true)
+    }
+}
+
+/// A look's picture. A ready-made one is its layout's; one of the person's
+/// own is its layout over its own background (the owner's "My Look" showed
+/// the picture of A mix, 25 Dec 2026). A look keeps the kind of background,
+/// not which scene, so the scene is the one it would be drawn with now.
+struct LookTilePicture: View {
+    let look: Look
+    @Model(\.settings) private var settings
+
+    /// These paint the whole desktop themselves.
+    static let covering: Set<LyricComposition> = [.book, .textMessages, .road]
+
+    var body: some View {
+        if let layout = look.layout {
+            if look.isBuiltIn || Self.covering.contains(layout) {
+                LayoutPictureTile(composition: layout)
+            } else {
+                over(layout)
+            }
+        } else if look.isBuiltIn {
+            MixPicture(shown: look.values.mix.map(LyricMix.pictured) ?? [.cutout, .book, .torque, .scattered])
+        } else {
+            MixPicture(shown: look.values.mix.map(LyricMix.pictured) ?? [.cutout, .book, .torque, .scattered],
+                       background: AnyView(LookBackgroundPicture(mode: look.wallpaper, scene: settings.scene)))
+        }
+    }
+
+    private func over(_ layout: LyricComposition) -> some View {
+        GeometryReader { proxy in
+            let thumb = LunalyrDesign.Onboarding.layoutThumb
+            ZStack {
+                LookBackgroundPicture(mode: look.wallpaper, scene: settings.scene)
+                LayoutThumbnail(composition: layout, showsGround: false)
+                    .scaleEffect(max(proxy.size.width / thumb.width, proxy.size.height / thumb.height))
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            .clipped()
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// A look's background by itself.
+struct LookBackgroundPicture: View {
+    let mode: Settings.BackgroundMode
+    let scene: WallpaperScene
+
+    var body: some View {
+        if mode.listed == .visualizer { ScenePicture(scene: scene) } else { WallpaperTypePicture(mode: mode, palette: ChoicePalette.sample) }
     }
 }
 

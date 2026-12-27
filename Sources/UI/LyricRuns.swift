@@ -1,5 +1,6 @@
 import CoreText
 import Foundation
+import os
 import NaturalLanguage
 
 /// Timed tokens grouped into the words a reader actually sees.
@@ -102,7 +103,7 @@ enum LyricRuns {
     }
 
     /// The most characters of a script written without spaces that
-    /// Scattered and Echo set as one run. A longer one -- most of a
+    /// Scattered sets as one run. A longer one -- most of a
     /// Japanese or Chinese line -- is parted into its words, which flow
     /// onto rows as an English line's words do; whole, it was one block
     /// that shrank to fit the stage.
@@ -215,7 +216,7 @@ enum LyricRuns {
     }
 
     /// The line as one string, runs apart and the tokens of each run
-    /// together: what Echo repeats and a lyric card sets. Joining every
+    /// together: what a lyric card sets. Joining every
     /// token with a space set 沈むように as "沈 む よ う に".
     static func text(_ words: [LyricsFetcher.Word], glue: [Bool]) -> String {
         labels(words, glue: glue).joined(separator: " ")
@@ -277,19 +278,28 @@ enum LyricRuns {
     /// Whether a token is drawn: letters, numbers and symbols such as emoji,
     /// but not punctuation on its own or music-note decorations.
     static func isVisible(_ text: String) -> Bool {
-        text.contains { $0.isLetter || $0.isNumber || ($0.isSymbol && !decorations.contains($0)) }
+        text == LyricRests.mark || text == LyricRests.dot || text.contains { $0.isLetter || $0.isNumber || ($0.isSymbol && !decorations.contains($0)) }
     }
 
     /// A source token or glued run can contain a whole phrase. Only preview
     /// a label that can be read as one word.
+    /// (Every word on the stage is asked about on every frame, and finding
+    /// words opens a dictionary for Japanese and Chinese: each text once.)
     static func isPreviewWord(_ text: String) -> Bool {
+        if let known = previewWords.withLock({ $0[text] }) { return known }
         var count = 0
         text.enumerateSubstrings(in: text.startIndex..., options: [.byWords, .substringNotRequired]) { _, _, _, stop in
             count += 1
             stop = count > 1
         }
-        return count == 1
+        let one = count == 1
+        previewWords.withLock { known in
+            if known.count > 4000 { known.removeAll() }
+            known[text] = one
+        }
+        return one
     }
+    private static let previewWords = OSAllocatedUnfairLock(initialState: [String: Bool]())
 
     static func canPreviewFirstRun(_ words: [LyricsFetcher.Word], glue: [Bool]) -> Bool {
         let visible = visible(words, glue: glue)

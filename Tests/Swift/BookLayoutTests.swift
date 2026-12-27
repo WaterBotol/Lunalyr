@@ -1956,4 +1956,68 @@ final class BookLayoutTests: XCTestCase {
         XCTAssertNil(BookPage.compose(song, seed: 7, metrics: metrics).colophon)
         XCTAssertEqual(BookPage.Colophon.split("作词：林夕").role, "作词")
     }
+
+    // MARK: What the page asks of the graphics chip
+
+    /// The paper is read from four pictures in one (Tools/book-paper.swift): the scan first, exactly as it is by itself.
+    func testThePaperIsReadyMade() throws {
+        XCTAssertNotNil(BookPaper.layers)
+        func picture(_ name: String) throws -> NSBitmapImageRep {
+            try XCTUnwrap(NSBitmapImageRep(data: Data(contentsOf: XCTUnwrap(Bundle.main.url(forResource: name, withExtension: "jpg")))))
+        }
+        let scan = try picture("BookPaper"), layers = try picture("BookPaperLayers")
+        XCTAssertEqual(layers.pixelsWide, 2 * scan.pixelsWide); XCTAssertEqual(layers.pixelsHigh, 2 * scan.pixelsHigh)
+        func grey(_ rep: NSBitmapImageRep, _ x: Int, _ y: Int) -> Double { Double(rep.colorAt(x: x, y: y)?.redComponent ?? -1) }
+        var off = 0.0, spread = [0.0, 0.0, 0.0], count = 0.0
+        for y in stride(from: 5, to: scan.pixelsHigh - 5, by: 37) { for x in stride(from: 5, to: scan.pixelsWide - 5, by: 41) {
+            let own = grey(scan, x, y); off += abs(own - grey(layers, x, y)); count += 1
+            for (n, place) in [(0, 0), (1, 0), (0, 1)].enumerated() { spread[n] += abs(grey(layers, x + place.0 * scan.pixelsWide, y + place.1 * scan.pixelsHigh) - 0.5) }
+        } }
+        XCTAssertLessThan(off / count, 0.012, "the scan is as it was")
+        XCTAssertLessThan(spread[1], spread[0] * 0.8, "softer"); XCTAssertLessThan(spread[2], spread[1] * 0.8, "softer still")
+    }
+
+    /// The last step of the lens looks no further than its surface reaches.
+    func testTheLensSettlesWithinItsReach() {
+        for pixel in [0.5, 1.0] as [CGFloat] {
+            let reach = BookLens.settling(pixel: pixel).height
+            // (As `wlBookLens` and `wlBookSettle` count: `wlBookFill` between two of the lens's samples.)
+            for smear in stride(from: 27.0, through: 780, by: 9) {
+                let taps = min(48, max(8, (0.3 * smear / 5).rounded(.down)))
+                XCTAssertLessThanOrEqual(2 * smear / taps / 5 + 1, Double(reach / pixel), "\(smear) pixels")
+            }
+        }
+    }
+
+    /// The thread is drawn in a box that holds all of it, its shadow too, however it is flung.
+    func testTheThreadIsWholeInItsBox() {
+        for scale in [0.4, 1, 1.29] as [CGFloat] { for bow in [-40, -3, 0, 26] as [CGFloat] { for side in [-180, 0, 95] as [CGFloat] {
+            let top = CGPoint(x: 1200, y: -60 * scale), end = CGPoint(x: 1200 + side, y: 620 * scale)
+            let box = BookTagView.box(from: top, to: end, bow: bow, scale: scale), middle = CGPoint(x: (top.x + end.x) / 2 + bow, y: (top.y + end.y) / 2)
+            for step in 0...40 {
+                let t = CGFloat(step) / 40, u = 1 - t
+                let x = u * u * top.x + 2 * u * t * middle.x + t * t * end.x, y = u * u * top.y + 2 * u * t * middle.y + t * t * end.y
+                XCTAssertTrue(box.contains(CGRect(x: x - 1.5 * scale, y: y - 1.5 * scale, width: 3 * scale, height: 3 * scale)))
+                XCTAssertTrue(box.contains(CGRect(x: x + 1.5 * scale, y: y + 3.5 * scale, width: 7 * scale, height: 7 * scale)), "its shadow")
+            }
+            XCTAssertLessThan(box.width, abs(side) + abs(bow) + 40, "and no more than it needs")
+        } } }
+    }
+
+    /// The card is drawn once, sharper than it is shown, and never while its cover is coming in.
+    @MainActor
+    func testTheTagsCardIsAPicture() async throws {
+        let cover = NSImage(size: NSSize(width: 40, height: 40), flipped: false) { NSColor.systemTeal.setFill(); $0.fill(); return true }
+        let held = BookTag.Held(title: "Half Past Nine", artist: "The Harbour Lights", colour: SIMD3(0.3, 0.4, 0.5)), pictures = BookTagPictures()
+        let picture = try XCTUnwrap(BookTagPictures.draw(held, cover: cover, scale: 2))
+        XCTAssertEqual(picture.width, Int(BookTag.size.width * 2 * BookTagPictures.over)); XCTAssertEqual(picture.height, Int(BookTag.size.height * 2 * BookTagPictures.over))
+        XCTAssertNil(pictures.picture(held, cover: cover, coverLevel: 0.5, scale: 2))
+        XCTAssertNil(pictures.picture(held, cover: cover, coverLevel: 1, scale: 2), "not in the frame that asks")
+        let until = Date().addingTimeInterval(5)
+        // (Two screens ask by turns, each at a size of its own.)
+        while [1.29, 2].contains(where: { pictures.picture(held, cover: cover, coverLevel: 1, scale: $0) == nil }), Date() < until { try await Task.sleep(nanoseconds: 50_000_000) }
+        let made = try XCTUnwrap(pictures.picture(held, cover: cover, coverLevel: 1, scale: 2))
+        XCTAssertTrue(made === pictures.picture(held, cover: cover, coverLevel: 1, scale: 2), "the same one from then on")
+        XCTAssertNil(pictures.picture(held, cover: nil, coverLevel: 1, scale: 2), "another cover, another card")
+    }
 }

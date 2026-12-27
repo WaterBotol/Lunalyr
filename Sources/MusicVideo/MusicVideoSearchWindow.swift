@@ -342,6 +342,8 @@ struct MusicVideoSearchRowView: View {
         .animation(LunalyrDesign.Motion.animation(LunalyrDesign.Motion.quick, reduceMotion: reduceMotion), value: selected)
         .help("Use this video for the song")
         .accessibilityElement(children: .ignore)
+        // (An element of its own loses the button's press.)
+        .accessibilityAction { pick() }
         .accessibilityLabel(row.accessibilityLabel)
         .accessibilityHint("Uses this video for the song")
         .accessibilityAddTraits(.isButton)

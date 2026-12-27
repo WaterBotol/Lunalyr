@@ -44,37 +44,35 @@ final class SettingsFollowupTests: XCTestCase {
 
     // MARK: Entrances a layout leaves out
 
-    /// Road ignores all but three; Mosaic, Portal, Hinge and Carousel show
-    /// every one where they have put the word (`StageReveal`, 24 Dec 2026).
+    /// Road ignores all but three; Hinge and Carousel show every one where
+    /// they have put the word (`StageReveal`, 24 Dec 2026).
     func testStageLayoutsAndTheChosenMotion() {
         for arrival in WordArrival.allCases {
             let shown = arrival == .automatic || arrival == .mix || arrival == .cutoutHighlight
             XCTAssertEqual(EntranceSupport.appliesToSungWords(arrival, in: .road), shown, "\(arrival)")
-            for layout in [LyricComposition.hinge, .portal, .mosaic, .carousel] {
+            for layout in [LyricComposition.hinge, .carousel] {
                 XCTAssertTrue(EntranceSupport.appliesToSungWords(arrival, in: layout), "\(layout) \(arrival)")
             }
         }
     }
 
-    /// Torque and Fable take a chosen motion exactly when the renderer gives
-    /// it a pose of its own, plus Cutout · Highlight's tiles.
-    func testTorqueAndFableMatchTheRenderer() {
-        for layout in [LyricComposition.torque, .fable] {
-            for arrival in WordArrival.allCases where arrival != .automatic && arrival != .mix {
-                let posed = StageLyricView.chosenEntrance(arrival, progress: 0.3, size: 40, side: 1, reduceMotion: false) != nil
-                XCTAssertEqual(EntranceSupport.appliesToSungWords(arrival, in: layout),
-                               posed || arrival.highlightsSungWords, "\(layout) \(arrival)")
-            }
-            XCTAssertFalse(EntranceSupport.appliesToSungWords(.fade, in: layout))
-            XCTAssertTrue(EntranceSupport.appliesToSungWords(.satinRibbon, in: layout))
-            XCTAssertTrue(EntranceSupport.appliesToSungWords(.domino, in: layout))
-            XCTAssertTrue(EntranceSupport.appliesToSungWords(.pop, in: layout))
+    /// Torque takes a chosen motion exactly when the renderer gives it a
+    /// pose of its own, plus Cutout · Highlight's tiles.
+    func testTorqueMatchesTheRenderer() {
+        for arrival in WordArrival.allCases where arrival != .automatic && arrival != .mix {
+            let posed = StageLyricView.chosenEntrance(arrival, progress: 0.3, size: 40, side: 1, reduceMotion: false) != nil
+            XCTAssertEqual(EntranceSupport.appliesToSungWords(arrival, in: .torque),
+                           posed || arrival.highlightsSungWords, "\(arrival)")
         }
+        XCTAssertFalse(EntranceSupport.appliesToSungWords(.fade, in: .torque))
+        XCTAssertTrue(EntranceSupport.appliesToSungWords(.satinRibbon, in: .torque))
+        XCTAssertTrue(EntranceSupport.appliesToSungWords(.domino, in: .torque))
+        XCTAssertTrue(EntranceSupport.appliesToSungWords(.pop, in: .torque))
     }
 
-    /// Road lists only the entrances they show on sung
-    /// words, plus the one already chosen (marked); Torque, Fable, the
-    /// other layouts and Custom Mix list every entrance.
+    /// Road lists only the entrances it shows on sung words, plus the one
+    /// already chosen (marked); the other layouts and Custom Mix list every
+    /// entrance.
     func testRoadHidesItsWholeLineEntrances() {
         for layout in [LyricComposition.road] {
             XCTAssertEqual(EntranceSupport.menuChoices(in: layout, selected: .automatic), [.automatic, .cutoutHighlight, .mix])
@@ -117,8 +115,8 @@ final class SettingsFollowupTests: XCTestCase {
         XCTAssertEqual(EntranceSupport.note(selected: .splitInk, layout: .road, mix: []),
                        "Road moves each sung word its own way, so Split plays only on lyrics timed by the line.")
         XCTAssertNil(EntranceSupport.note(selected: .pop, layout: .torque, mix: [.fade]))
-        XCTAssertEqual(EntranceSupport.note(selected: .mix, layout: .fable, mix: [.fade, .pop, .splitInk]),
-                       "Fable moves each sung word its own way, so Soft focus plays only on lyrics timed by the line.")
+        XCTAssertEqual(EntranceSupport.note(selected: .mix, layout: .torque, mix: [.fade, .pop, .splitInk]),
+                       "Torque moves each sung word its own way, so Soft focus plays only on lyrics timed by the line.")
         XCTAssertNil(EntranceSupport.note(selected: .mix, layout: .road, mix: [.cutoutHighlight]))
         XCTAssertEqual(EntranceSupport.list(["A", "B", "C"]), "A, B and C")
     }

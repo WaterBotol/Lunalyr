@@ -27,12 +27,16 @@ final class PlayerUpNextTests: XCTestCase {
 
     func testAnUpNextSongCarriesTheLibraryIDOfTheSameSongInThePlaylist() {
         let playlist = [
-            PlayerQueueItem(id: "q-1", title: "Two", artist: "our artist", index: 4, persistentID: "ABC"),
+            PlayerQueueItem(id: "q-0", title: "Two", artist: "Our Artist", album: "Our Greatest Hits", index: 2, persistentID: "HITS"),
+            PlayerQueueItem(id: "q-1", title: "Two", artist: "our artist", album: "Our Album", index: 4, persistentID: "ABC"),
+            PlayerQueueItem(id: "q-3", title: "Three", artist: "Our Artist", index: 6, persistentID: "WHICH"),
             PlayerQueueItem(id: "q-2", title: "Stream", artist: "Radio", index: 5),
         ]
-        let rows = DesktopPlayerModel.upNextItems([queued("One"), queued("TWO", "Our Artist")], playlist: playlist)
+        let rows = DesktopPlayerModel.upNextItems([queued("One"), queued("TWO", "Our Artist"), queued("Three")], playlist: playlist)
         XCTAssertNil(rows[0].persistentID)
-        XCTAssertEqual(rows[1].persistentID, "ABC")
+        XCTAssertEqual(rows[1].persistentID, "ABC", "not the same song's on another album: its cover is read by it")
+        XCTAssertNil(rows[2].persistentID, "nor one whose album is not known")
+        XCTAssertEqual(rows.map(\.album), Array(repeating: "Our Album", count: 3)); XCTAssertEqual(rows.map(\.duration), [200, 200, 200])
     }
 
     func testAnUpNextSongWithoutALibraryIDCanStillBeClicked() {

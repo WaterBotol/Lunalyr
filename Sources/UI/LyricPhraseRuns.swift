@@ -52,7 +52,8 @@ struct LyricPhraseRuns: Equatable {
     /// One entry per line; nil for a line that is in no run (nothing sung).
     let lines: [Line?]
 
-    init(lines source: [LyricsFetcher.Line]) {
+    /// `tempo`: how fast the clock is that the lines are timed by (`LyricTempo`), for a pause is as long at any speed.
+    init(lines source: [LyricsFetcher.Line], tempo: Double = 1) {
         var result: [Line?] = Array(repeating: nil, count: source.count)
         var run = -1
         var current: Line?
@@ -65,7 +66,7 @@ struct LyricPhraseRuns: Equatable {
                 continue
             }
             if let before = previousRow, var last = current,
-               Self.continues(from: source[before], to: line, sungUntil: sungUntil, nextOnset: onset) {
+               Self.continues(from: source[before], to: line, sungUntil: sungUntil, nextOnset: onset, tempo: tempo) {
                 // Inside the run: carried across unless the earlier line is
                 // still being sung over this one (a duet part or an ad-lib
                 // keeps its own exit).
@@ -96,9 +97,9 @@ struct LyricPhraseRuns: Equatable {
 
     /// Whether `next` carries on the run that `previous` is in.
     static func continues(from previous: LyricsFetcher.Line, to next: LyricsFetcher.Line, sungUntil: Double,
-                          nextOnset: Double) -> Bool {
+                          nextOnset: Double, tempo: Double = 1) -> Bool {
         guard previous.wordTimed == next.wordTimed else { return false }
-        return nextOnset - sungUntil < breakGap
+        return nextOnset - sungUntil < breakGap * tempo
     }
 
     /// When the first word is sung (`LyricPhraseTiming.firstWordOnset`).
@@ -129,11 +130,15 @@ extension LyricComposition {
     /// Layouts whose stage hands one line straight on to the next inside a
     /// run (`StageCarry`): Torque's column turns on to the next line as to a
     /// new face, Hinge's wheel rolls on to the next line's first face,
-    /// Portal's window stays as one line gives way to the next in it, and
     /// Road's line steps back as the next line's first word
     /// lands, then runs on over the crest, and Carousel is one turn. The line is held on the stage
     /// until that hand-over.
-    var carriesStage: Bool { self == .torque || self == .hinge || self == .portal || self == .road || self == .carousel }
+    var carriesStage: Bool { self == .torque || self == .hinge || self == .road || self == .carousel || isPoster }
+
+    /// Whether it draws in the top tenth of the screen, beside the menu bar
+    /// (`LyricsReachTop`): a thread of text messages runs up out of the stage.
+    /// Every other layout keeps well below.
+    var reachesTop: Bool { self == .textMessages }
 }
 
 /// What one line's stage carries over from the line before it and on into
@@ -154,12 +159,11 @@ struct StageCarry: Equatable {
         var boundary: LyricPhraseRuns.Boundary
         /// When the later line's view is first drawn (its line start).
         var laterStart: Double
-        /// The earlier line's last word, which Portal lifts out of its
-        /// window as the later line's first comes in.
-        var lastWord = ""
         /// Carousel: the words on the far side of the hand-over that turn
         /// the drum while this line is on it (`LyricLayer.carouselWords`).
         var words: [CarouselWord] = []
+        /// Moving type: the line on the far side, whole (`LyricLayer.posterLine`).
+        var line: PosterLine? = nil
     }
 
     /// The carry for `row`, given which neighbours share its layout.
@@ -184,22 +188,24 @@ struct StageCarry: Equatable {
     /// fades from here, so it never sits over the next line's.
     static func handoverStart(_ carry: StageCarry?, composition: LyricComposition) -> Double? {
         guard composition.carriesStage, let hand = carry?.outgoing else { return nil }
+        // (Not as early as a layout's own first sign of the next line.)
+        if let timing = composition.posterTiming { return PosterTiming(lead: min(0.52, timing.lead), span: timing.span).handover(hand) }
         switch composition {
         case .torque: return StageMotion.torqueHandover(hand)
-        case .hinge: return StageMotion.hingeHandover(hand)
         case .road: return StageMotion.roadHandover(hand)
         case .carousel: return StageMotion.carouselHandover(hand)
-        default: return StageMotion.portalHandover(hand)
+        default: return StageMotion.hingeHandover(hand)
         }
     }
 
     /// When a line taken over to comes on the stage, ahead of its own start:
-    /// Hinge's next face and Portal's next word are on their way in by then.
+    /// Hinge's next face and Carousel's next words are on their way in by then.
     static func comesOn(_ carry: StageCarry?, composition: LyricComposition) -> Double? {
         guard let hand = carry?.incoming else { return nil }
+        if let timing = composition.posterTiming { return timing.handover(hand) }
         switch composition {
         case .hinge: return StageMotion.hingeHandover(hand)
-        case .portal: return StageMotion.portalHandover(hand)
+        case .torque: return StageMotion.torqueHandover(hand)
         // (The layer looks for it no more than a second ahead.)
         case .carousel: return max(StageMotion.carouselHandover(hand) - StageMotion.carouselAhead, hand.laterStart - 0.98)
         default: return nil
@@ -208,12 +214,12 @@ struct StageCarry: Equatable {
 
     static func heldUntil(_ carry: StageCarry?, composition: LyricComposition) -> Double? {
         guard composition.carriesStage, let hand = carry?.outgoing else { return nil }
+        if let timing = composition.posterTiming { return timing.handover(hand) + timing.span }
         switch composition {
         case .torque: return StageMotion.torqueHandover(hand) + StageMotion.torqueHandoverSpan
-        case .hinge: return StageMotion.hingeHandover(hand) + StageMotion.hingeTurn
         case .road: return StageMotion.roadHandover(hand) + StageMotion.roadHandoverSpan
         case .carousel: return StageMotion.carouselHandover(hand) + StageMotion.carouselTrail
-        default: return StageMotion.portalHandover(hand) + StageMotion.portalLift
+        default: return StageMotion.hingeHandover(hand) + StageMotion.hingeTurn
         }
     }
 }
@@ -222,29 +228,20 @@ extension StageMotion {
     /// Torque: when the column starts its turn from one line's last face to
     /// the next line's first, as between two faces of one line: facing the
     /// new line as its first word is sung, never before the last word has
-    /// landed, and never before the new line is on the stage.
+    /// landed. (The new line is on the stage by then: `StageCarry.comesOn`.)
     static func torqueHandover(_ hand: StageCarry.Hand) -> Double {
         let start = hand.boundary.nextOnset
-        let early = start - lead - torqueTurnLead
-        let turn = min(start - lead, max(early, hand.boundary.lastOnset + torqueUnit))
-        return max(turn, hand.laterStart)
+        return min(start - lead, max(start - lead - torqueLineLead, hand.boundary.lastOnset + 2 * torqueUnit))
     }
 
     /// Torque: the hand-over turn's length, with its overshoot settled.
-    static let torqueHandoverSpan = 3 * torqueUnit * (1 + torqueLaunch)
+    static let torqueHandoverSpan = torqueLineUnits * torqueUnit * (1 + torqueLaunch) + 3 * torqueRowLag
 
     /// Hinge: when the wheel starts to roll on from a line's last face to
     /// the next line's first, as between two faces of one line. Both lines
     /// work their places out from it, so the two turn as one wheel.
     static func hingeHandover(_ hand: StageCarry.Hand) -> Double {
         ahead(hingeRollLead, of: hand.boundary)
-    }
-
-    /// Portal: when the window passes from one line to the next: the last
-    /// word lifts out of it as the next line's first comes up into it.
-    /// The next line draws the window from here.
-    static func portalHandover(_ hand: StageCarry.Hand) -> Double {
-        ahead(portalHandoverLead, of: hand.boundary)
     }
 
     /// `share` seconds before the next line's first word arrives, but no
@@ -261,9 +258,4 @@ extension StageMotion {
 
     /// Road: the hand-over's length: the step back, then over the crest.
     static let roadHandoverSpan = RoadGeometry.rush + RoadGeometry.crestDelay + RoadGeometry.crestTime
-
-    /// Portal: how far ahead of the next line's first word it starts, and how
-    /// long the line before takes to fade from round the window.
-    static let portalHandoverLead = 0.2
-    static let portalLift = 0.35
 }

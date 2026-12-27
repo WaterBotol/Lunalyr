@@ -69,7 +69,12 @@ final class DesktopPlayerModel: ObservableObject {
     /// The last Up Next read: while a new song's is being read, the one
     /// before it, less the song that started, stands in.
     private var lastUpNext: [QueuedTrack] = []
+    /// The song it was read for (its key).
+    private var lastUpNextOf: String?
     private var lastTrack: NowPlayingMonitor.Track?
+    /// The song playing. The monitor says so just before its own `current`
+    /// changes: read there, the queue was put together for the last song.
+    private var playing: NowPlayingMonitor.Track?
     private var historyCount = 0
     @Published private(set) var status: Status = .idle {
         didSet { statusRevision &+= 1 }
@@ -102,9 +107,16 @@ final class DesktopPlayerModel: ObservableObject {
     /// A preview's model: holds made-up songs, never searches, reads the
     /// queue or plays anything.
     let isPreview: Bool
+    private let monitor: NowPlayingMonitor
+    private let readQueue: @MainActor (PlayerKind) async throws -> PlayerQueueSnapshot
 
-    init(defaults: UserDefaults = .standard, preview: Bool = false) {
+    /// (Tests bring a monitor, an Up Next and a queue of their own.)
+    init(defaults: UserDefaults = .standard, preview: Bool = false, monitor: NowPlayingMonitor = .shared,
+         upNext: AnyPublisher<[QueuedTrack], Never>? = nil,
+         readQueue: @escaping @MainActor (PlayerKind) async throws -> PlayerQueueSnapshot = { try await $0.searcher.queue() }) {
         self.defaults = defaults
+        self.monitor = monitor
+        self.readQueue = readQueue
         isPreview = preview
         player = PlayerKind(rawValue: defaults.string(forKey: Self.playerKey) ?? "") ?? .appleMusic
         showsRemaining = defaults.string(forKey: Self.timeModeKey) != "total"
@@ -112,21 +124,21 @@ final class DesktopPlayerModel: ObservableObject {
         $query.removeDuplicates().debounce(for: .milliseconds(300), scheduler: DispatchQueue.main)
             .sink { [weak self] _ in self?.runSearch() }.store(in: &cancellables)
         // Songs that finish are remembered, in the order they played.
-        NowPlayingMonitor.shared.$current.sink { [weak self] track in self?.noteTrack(track) }
+        monitor.$current.sink { [weak self] track in self?.noteTrack(track) }
             .store(in: &cancellables)
         // The strip follows the song.
-        NowPlayingMonitor.shared.$current.map { $0?.persistentID ?? $0.map { "\($0.title)|\($0.artist)" } }
+        monitor.$current.map { $0?.persistentID ?? $0.map { "\($0.title)|\($0.artist)" } }
             .removeDuplicates().dropFirst()
             .debounce(for: .milliseconds(500), scheduler: DispatchQueue.main)
             .sink { [weak self] _ in
                 self?.refreshQueue()
             }.store(in: &cancellables)
         // What Music says plays next, when it is read.
-        MusicQueueReader.shared.$upNext.removeDuplicates()
+        (upNext ?? MusicQueueReader.shared.$upNext.eraseToAnyPublisher()).removeDuplicates()
             .sink { [weak self] tracks in
                 guard let self else { return }
                 self.upNext = tracks
-                if !tracks.isEmpty { self.lastUpNext = tracks }
+                if !tracks.isEmpty { self.lastUpNext = tracks; self.lastUpNextOf = self.playing.map { PlayerFaces.Song($0).key } }
                 self.recompose()
             }.store(in: &cancellables)
     }
@@ -135,7 +147,7 @@ final class DesktopPlayerModel: ObservableObject {
 
     /// The player that is actually playing: the strip shows its songs, whatever
     /// the search is pointed at. Falls back to the search's player when none is.
-    var playingKind: PlayerKind { NowPlayingMonitor.shared.activePlayer ?? player }
+    var playingKind: PlayerKind { monitor.activePlayer ?? player }
     private var queueKind: PlayerKind?
 
     /// Whether the player should stay on screen without the pointer: a search
@@ -244,8 +256,10 @@ final class DesktopPlayerModel: ObservableObject {
     }
 
     private func noteTrack(_ track: NowPlayingMonitor.Track?) {
-        let kind = NowPlayingMonitor.shared.activePlayer
+        let kind = monitor.activePlayer
         defer { lastTrack = track; lastKind = kind }
+        playing = track
+        turned(from: lastTrack, to: track)
         guard let previous = lastTrack, let track,
               Self.belongsInHistory(previous: previous, from: lastKind, next: track, in: kind) else { return }
         if let skip = skipping {
@@ -259,9 +273,45 @@ final class DesktopPlayerModel: ObservableObject {
         }
         historyCount += 1
         history.append(PlayerQueueItem(id: "h-\(historyCount)", title: previous.title, artist: previous.artist,
-                                       index: 0, persistentID: previous.persistentID))
+                                       album: previous.album, duration: previous.duration, index: 0, persistentID: previous.persistentID))
         if history.count > 24 { history.removeFirst(history.count - 24) }
         recompose()
+    }
+
+    /// The songs either side of the one playing, for the cards a swipe
+    /// brings: kept from song to song, whether or not the player shows.
+    private func turned(from previous: NowPlayingMonitor.Track?, to track: NowPlayingMonitor.Track?) {
+        guard let track, !track.isStream, !track.isAdvert else { return }
+        let faces = PlayerFaces.shared, song = PlayerFaces.Song(track)
+        // (Another release of the same name moves no card, but has its own cover.)
+        guard faces.playing?.key != song.key else { faces.plays(song); return }
+        // (Another player's songs are not before this one's.)
+        faces.plays(song, afresh: lastKind != nil && monitor.activePlayer != nil && lastKind != monitor.activePlayer)
+        // Gone back to, a song is followed by the one it was gone back from,
+        // until Up Next is read again. (Where it was read: the list is not to
+        // show an Up Next of one song that nobody read.)
+        if faces.wentBack, let previous {
+            let then = lastUpNextOf == PlayerFaces.Song(previous).key ? lastUpNext : lastUpNext.firstIndex { $0.matches(previous) }.map { Array(lastUpNext[($0 + 1)...]) }
+            if let then {
+                lastUpNext = [track, previous].map { QueuedTrack(title: $0.title, artist: $0.artist, album: $0.album ?? "", duration: $0.duration, genre: $0.genre, identifier: nil, isCurrent: false) } + then
+                lastUpNextOf = nil
+            }
+        }
+        // The list's mark goes with it now, not when the list is next read.
+        if let row = row(of: song.key) { fetched = fetched.enumerated().map { var copy = $1; copy.isCurrent = $0 == row; return copy } }
+        recompose()
+    }
+
+    private func row(of song: String) -> Int? {
+        PlayerSleeves.row(of: song, in: fetched).flatMap { PlayerFace.key(title: fetched[$0].title, artist: fetched[$0].artist) == song ? $0 : nil }
+    }
+
+    /// The song before `song` where a list is played in its own order; nil
+    /// where that order is not the list's. (Not the row above it in `queue`:
+    /// after going back, that is the song gone back from.)
+    func listed(before song: String) -> PlayerQueueItem? {
+        guard !shuffleOn, let row = row(of: song), row > 0 else { return nil }
+        return fetched[row - 1]
     }
 
     /// A click on an Up Next song skips through the songs before it: from
@@ -287,7 +337,7 @@ final class DesktopPlayerModel: ObservableObject {
     private func recompose() {
         let music = playingKind == .appleMusic
         let upNextItems = music
-            ? Self.upNextItems(Self.upNextNow(read: upNext, last: lastUpNext, playing: NowPlayingMonitor.shared.current),
+            ? Self.upNextItems(Self.upNextNow(read: upNext, last: lastUpNext, playing: playing),
                                playlist: fetched)
             : []
         showsUpNext = !upNextItems.isEmpty
@@ -295,10 +345,10 @@ final class DesktopPlayerModel: ObservableObject {
         let now: PlayerQueueItem
         if let nowIndex {
             now = fetched[nowIndex]
-        } else if !upNextItems.isEmpty, let track = NowPlayingMonitor.shared.current {
+        } else if !upNextItems.isEmpty, let track = playing {
             // Playing something outside the library (no playlist to read):
             // Up Next still says what follows it.
-            now = PlayerQueueItem(id: "now", title: track.title, artist: track.artist, index: 0, isCurrent: true,
+            now = PlayerQueueItem(id: "now", title: track.title, artist: track.artist, album: track.album, duration: track.duration, index: 0, isCurrent: true,
                                   persistentID: track.persistentID)
         } else {
             queue = fetched
@@ -330,10 +380,12 @@ final class DesktopPlayerModel: ObservableObject {
 
     /// Up Next as queue rows: each knows how far ahead it is, and carries
     /// the library ID of the same song in the playlist read, when there is
-    /// one (title and artist match).
+    /// one (title, artist and album match: with the first two alone it was
+    /// some other release's, and so was the cover read by it).
     nonisolated static func upNextItems(_ tracks: [QueuedTrack], playlist: [PlayerQueueItem]) -> [PlayerQueueItem] {
         let n = LyricQuery.normalize
-        let ids = Dictionary(playlist.compactMap { item in item.persistentID.map { ("\(n(item.title))|\(n(item.artist))", $0) } },
+        func song(_ title: String, _ artist: String, _ album: String?) -> String { "\(n(title))|\(n(artist))|\(ArtworkProvider.release(album))" }
+        let ids = Dictionary(playlist.filter { $0.album != nil }.compactMap { item in item.persistentID.map { (song(item.title, item.artist, item.album), $0) } },
                              uniquingKeysWith: { first, _ in first })
         // A row keeps its id as songs move up, so the list slides rather
         // than redrawing: Music's item id, or the song, counted when repeated.
@@ -343,8 +395,8 @@ final class DesktopPlayerModel: ObservableObject {
             let repeats = seen[key, default: 0]
             seen[key] = repeats + 1
             return PlayerQueueItem(id: "u-\(key)" + (repeats > 0 ? "-\(repeats)" : ""),
-                            title: track.title, artist: track.artist, index: 0,
-                            persistentID: ids["\(n(track.title))|\(n(track.artist))"], upNextStep: offset + 1)
+                            title: track.title, artist: track.artist, album: track.album, duration: track.duration, index: 0,
+                            persistentID: ids[song(track.title, track.artist, track.album)], upNextStep: offset + 1)
         }
     }
 
@@ -352,11 +404,11 @@ final class DesktopPlayerModel: ObservableObject {
     func refreshQueue() {
         guard !isPreview else { return }
         queueTask?.cancel()
-        let searcher = playingKind.searcher
+        let searcher = playingKind.searcher, readQueue = readQueue
         if queueKind != searcher.kind { queue = []; fetched = []; queueKind = searcher.kind }
         queueTask = Task { [weak self] in
             do {
-                let snapshot = try await searcher.queue()
+                let snapshot = try await readQueue(searcher.kind)
                 let items = snapshot.items
                 guard !Task.isCancelled, let self else { return }
                 // A player between two songs answers with nothing; keep what
@@ -435,7 +487,7 @@ final class DesktopPlayerModel: ObservableObject {
         let searcher = playingKind.searcher
         // The strip moves to the song at once; the player catches up after.
         // It plays inside the playlist that is playing, which carries on after it.
-        if let steps = item.upNextStep, steps > 1, let playing = NowPlayingMonitor.shared.current {
+        if let steps = item.upNextStep, steps > 1, let playing = monitor.current {
             skipping = ((playing.title, playing.artist), (item.title, item.artist), Date().addingTimeInterval(8))
         }
         if item.upNextStep != nil {

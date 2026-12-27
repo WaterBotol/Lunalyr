@@ -343,6 +343,9 @@ final class LyricStyle {
     var creditCues: Bool { LyricCreditCues.isOn(in: defaults) }
     var openingTitle: Bool { OpeningTitle.isOn(in: defaults) }
     var openingTitleCover: Bool { OpeningTitle.showsCover(in: defaults) }
+    /// Whether the title stays for the whole song here, and which card it is.
+    var openingTitleKeeps: Bool { OpeningTitle.keeps(in: defaults) }
+    var titleCard: TitleCardStyle { .stored(in: defaults) }
 }
 
 /// A lyric style that is not being edited, as preferences: its values in
@@ -437,17 +440,27 @@ struct SurfaceStyle: DynamicProperty {
 
     @MainActor init(_ role: Role = .lyrics) { self.role = role }
 
-    @MainActor var wrappedValue: LyricStyle { Self.resolve(styles ?? .shared, role: role, surface: surface, display: display) }
+    /// The style found by `update`, which SwiftUI calls before every body:
+    /// a lyric frame asks for it dozens of times, and each search goes
+    /// through several published values.
+    private var found: LyricStyle?
+
+    @MainActor var wrappedValue: LyricStyle {
+        found ?? Self.resolve(styles ?? .shared, role: role, surface: surface, display: display)
+    }
 
     @MainActor static func resolve(_ styles: LyricStyles, role: Role, surface: LyricsSurface?, display: String?) -> LyricStyle {
         role == .wallpaper ? styles.wallpaperStyle(for: display) : styles.style(for: surface, display: display)
     }
 
-    func update() {
-        MainActor.assumeIsolated {
+    mutating func update() {
+        let style = MainActor.assumeIsolated {
             let styles = styles ?? .shared
-            relay.follow(styles, style: Self.resolve(styles, role: role, surface: surface, display: display))
+            let style = Self.resolve(styles, role: role, surface: surface, display: display)
+            relay.follow(styles, style: style)
+            return style
         }
+        found = style
     }
 }
 

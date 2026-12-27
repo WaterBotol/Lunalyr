@@ -28,6 +28,8 @@ struct LookPicture: View {
 
     private var desktop: CGSize { previewDisplay.size }
     private var nothingPlaying: Bool { playing.current == nil }
+    /// Just the wallpaper: no line to show, sample or other.
+    @ObservedObject private var alone = WallpaperOnly.shared
     private var showsFloating: Bool { floating.isFloating && object != .covers }
     @AppStorage(OpeningTitle.settingKey) private var showsOpeningTitle = true
     @AppStorage(OpeningTitle.alwaysKey) private var keepsOpeningTitle = ShippedDefaults.openingTitleAlways
@@ -37,11 +39,11 @@ struct LookPicture: View {
             ZStack(alignment: .topLeading) {
                 if nothingPlaying {
                     SampleWallpaper()
-                    if !showsFloating { SampleLyricScene(desktop: desktop) }
+                    if !showsFloating, !alone.isOn { SampleLyricScene(desktop: desktop) }
                 } else {
                     SettingsLivePreview(desktopSize: desktop, desktopPicture: previewDisplay.desktopPicture)
                 }
-                if showsFloating {
+                if showsFloating, !alone.isOn {
                     FloatingScene(desktop: desktop, options: floating, sample: nothingPlaying)
                         .environment(\.lyricSurface, .floating)
                 }
@@ -49,7 +51,7 @@ struct LookPicture: View {
         }
         .overlay { selection }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(nothingPlaying ? "Picture of the desktop, with a sample line" : "Picture of the desktop")
+        .accessibilityLabel(nothingPlaying && !alone.isOn ? "Picture of the desktop, with a sample line" : "Picture of the desktop")
     }
 
     // MARK: Selection
@@ -89,7 +91,7 @@ struct LookPicture: View {
                         }
                     }
                 }
-                if nothingPlaying && !showsFloating {
+                if nothingPlaying && !showsFloating && !alone.isOn {
                     Text("Sample")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.85))
@@ -179,11 +181,23 @@ struct SampleLyricScene: View {
             let lineEnd = 1 + Double(words.count) * Self.beat
             let plain = [Bool](repeating: false, count: words.count)
             let glue = plain
-            LyricLineView(words: words, time: lineEnd + 0.9, stageSize: stage, baseSize: metrics.baseSize,
-                          composition: composition, seed: 3, lineEnd: lineEnd, exitStart: lineEnd + 1.2,
-                          glue: glue, liftsBackingVocals: false)
-                .modifier(FittedLyricStage(available: stage, userScale: CGFloat(settings.lyricScale)))
-                .frame(width: stage.width, height: stage.height)
+            // A page, or a chat, is all of the desktop, not a line on it.
+            let whole = composition == .book || composition == .textMessages
+            Group {
+                if whole {
+                    LyricLineView(words: words, time: lineEnd + 0.9, stageSize: desktop, baseSize: metrics.baseSize,
+                                  composition: composition, seed: 3, lineEnd: lineEnd, exitStart: lineEnd + 1.2,
+                                  glue: glue, liftsBackingVocals: false)
+                } else {
+                    LyricLineView(words: words, time: lineEnd + 0.9, stageSize: stage, baseSize: metrics.baseSize,
+                                  composition: composition, seed: 3, lineEnd: lineEnd, exitStart: lineEnd + 1.2,
+                                  glue: glue, liftsBackingVocals: false)
+                        // A ground covers the whole desktop, whatever the size of the words.
+                        .environment(\.lyricStageReach, composition.paintsGround ? CGSize(width: (desktop.width / 0.75 - stage.width) / 2, height: (desktop.height / 0.75 - stage.height) / 2) : .zero)
+                        .modifier(FittedLyricStage(available: stage, userScale: composition.paintsGround ? 1 : CGFloat(settings.lyricScale)))
+                        .frame(width: stage.width, height: stage.height)
+                }
+            }
                 .environment(\.lyricInk, LyricInk())
                 .frame(width: desktop.width, height: desktop.height)
                 .scaleEffect(LyricViewportMetrics.previewScale(desktop: desktop, inside: proxy.size))
@@ -312,7 +326,7 @@ struct FloatingScene: View {
         if sample {
             lines(SampleLyric.lines.map { $0.joined(separator: " ") }.joined(separator: " "), next: nil, size: textSize)
         } else {
-            TimelineView(.periodic(from: .now, by: playing.isPlaying ? 0.25 : 30)) { _ in
+            FrameTimeline(interval: playing.isPlaying ? 0.25 : 30) { _ in
                 let resolved = models.resolved
                 let now = resolved.lyricNow(resolved)
                 lines(now.line ?? playing.current?.title ?? "", next: now.next, size: textSize)
@@ -383,6 +397,7 @@ struct TitleCardHandles: View {
     @AppStorage(OpeningTitle.Placement.leftKey) private var left: Double?
     @AppStorage(OpeningTitle.Placement.liftKey) private var lift: Double?
     @AppStorage(OpeningTitle.Placement.scaleKey) private var scale: Double?
+    @AppStorage(TitleCardStyle.key) private var look = TitleCardStyle.classic
     @State private var start: (box: CGRect, placement: OpeningTitle.Placement)?
 
     private var baseSize: CGFloat { LyricViewportMetrics(size: desktop).baseSize }
@@ -390,7 +405,7 @@ struct TitleCardHandles: View {
 
     var body: some View {
         let placement = OpeningTitle.Placement.resolved(left: left, lift: lift, scale: scale)
-        let frame = OpeningTitle.box(in: desktop, baseSize: baseSize, placement: placement)
+        let frame = OpeningTitle.box(in: desktop, baseSize: baseSize, placement: placement, look: look)
         let box = CGRect(x: frame.minX * unit, y: frame.minY * unit, width: frame.width * unit, height: frame.height * unit)
         ZStack(alignment: .topLeading) {
             if showsSample { sample }
@@ -430,7 +445,7 @@ struct TitleCardHandles: View {
                                 reading: nil,
                                 cover: OpeningTitle.cover(playing.currentTrackArtwork, enabled: OpeningTitle.showsCover),
                                 baseSize: baseSize,
-                                mood: .neutral)
+                                mood: .neutral, look: look, played: look.tellsTime ? 74 : nil, length: look.tellsTime ? 201 : 0)
             .frame(width: desktop.width, height: desktop.height)
             .scaleEffect(unit, anchor: .topLeading)
             .frame(width: picture.width, height: picture.height, alignment: .topLeading)
@@ -443,13 +458,13 @@ struct TitleCardHandles: View {
             .onChanged { value in
                 let origin = start ?? {
                     let placement = OpeningTitle.Placement.stored()
-                    return (OpeningTitle.box(in: desktop, baseSize: baseSize, placement: placement), placement)
+                    return (OpeningTitle.box(in: desktop, baseSize: baseSize, placement: placement, look: look), placement)
                 }()
                 if start == nil { start = origin }
                 let delta = CGSize(width: value.translation.width / max(0.01, unit),
                                    height: value.translation.height / max(0.01, unit))
                 Self.dragged(origin.box, placement: origin.placement, by: delta, resizing: resizing,
-                             desktop: desktop, baseSize: baseSize).store()
+                             desktop: desktop, baseSize: baseSize, look: look).store()
             }
             .onEnded { _ in start = nil }
     }
@@ -458,22 +473,22 @@ struct TitleCardHandles: View {
     /// has been dragged by `delta`: moved, or scaled from its lower-left
     /// corner along its diagonal; kept on screen.
     static func dragged(_ box: CGRect, placement: OpeningTitle.Placement, by delta: CGSize, resizing: Bool,
-                        desktop: CGSize, baseSize: CGFloat) -> OpeningTitle.Placement {
+                        desktop: CGSize, baseSize: CGFloat, look: TitleCardStyle = .classic) -> OpeningTitle.Placement {
         if resizing {
             let diagonal = CGPoint(x: box.width, y: -box.height)
             let length = diagonal.x * diagonal.x + diagonal.y * diagonal.y
             guard length > 1 else { return placement }
             let along = ((diagonal.x + delta.width) * diagonal.x + (diagonal.y + delta.height) * diagonal.y) / length
-            var scaled = OpeningTitle.placement(for: box, in: desktop, scale: placement.scale * Double(max(0.1, along)))
+            var scaled = OpeningTitle.placement(for: box, in: desktop, scale: placement.scale * Double(max(0.1, along)), look: look)
             // The lower-left corner stays put.
-            scaled.corner = OpeningTitle.placement(for: box, in: desktop, scale: 1).corner
+            scaled.corner = OpeningTitle.placement(for: box, in: desktop, scale: 1, look: look).corner
             return scaled
         }
         let moved = box.offsetBy(dx: delta.width, dy: delta.height)
-        let wanted = OpeningTitle.placement(for: moved, in: desktop, scale: placement.scale)
+        let wanted = OpeningTitle.placement(for: moved, in: desktop, scale: placement.scale, look: look)
         // Kept on screen, as the card itself is.
-        let kept = OpeningTitle.box(in: desktop, baseSize: baseSize, placement: wanted)
-        return OpeningTitle.placement(for: kept, in: desktop, scale: placement.scale)
+        let kept = OpeningTitle.box(in: desktop, baseSize: baseSize, placement: wanted, look: look)
+        return OpeningTitle.placement(for: kept, in: desktop, scale: placement.scale, look: look)
     }
 }
 

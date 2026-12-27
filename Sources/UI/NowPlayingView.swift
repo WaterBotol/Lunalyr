@@ -44,6 +44,10 @@ struct NowPlayingView: View {
     @StateObject private var backdrop = BackdropLuminance()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var extras = LunalyrExtras.shared
+    /// Just the wallpaper: no lyrics, and colours of its own (`WallpaperOnly`).
+    @ObservedObject private var alone = WallpaperOnly.shared
+    /// The hour the wallpaper alone was last looked at, which picks for what a song would.
+    @State private var aloneHour = 0
     @ObservedObject private var karaokeOptions = KaraokeOptions.shared
     @ObservedObject private var karaokeScreen = KaraokeScreen.shared
     /// Karaoke's drama compilations: whether there is a part to show.
@@ -58,7 +62,13 @@ struct NowPlayingView: View {
     /// A Book page covers the lyric stage (`BookCoversWallpaper`): the
     /// wallpaper under its paper is paused and hidden.
     @State private var bookCovers = false
+    /// A layout's own ground covers all of it for now (`GroundCoversWallpaper`).
+    @State private var groundCovers = false
+    /// Lyrics are drawn as high as the menu bar (`LyricsReachTop`).
+    @State private var lyricsReachTop = false
     @State private var palette = ColorExtractor.fallbackHSBPalette
+    /// The colours `palette` was made from (`ColorExtractor.varied`).
+    @State private var paletteCover = ColorExtractor.fallbackHSBPalette
     @State private var wallpaperPalette = AlbumWallpaperPalette(grid: ColorExtractor.fallbackHSBPalette)
     @State private var previousWallpaperPalette: AlbumWallpaperPalette?
     @State private var paletteChangedAt = Date.distantPast
@@ -115,6 +125,10 @@ struct NowPlayingView: View {
     /// its last frame after a song change keeps its own backdrop (shown
     /// whole) rather than the next song's.
     @State private var videoCovers: [MusicVideoSource: NSImage] = [:]
+    /// A song opens on its cover (`MusicVideoOpening`).
+    @StateObject private var opening = MusicVideoOpeningRun()
+    /// Or on its title (`TitleOpening`).
+    @StateObject private var titled = TitleOpeningRun()
     /// Ambient motion under Reduce Motion, matching the visualisers.
     private static let reducedMotionRate = 0.15
     /// How long the text backing takes to come or go when the lyric stage
@@ -134,7 +148,12 @@ struct NowPlayingView: View {
 
     /// The wallpaper itself also stops under a Book page, which covers it
     /// (the lyrics keep `renderingPaused`).
-    private var backgroundPaused: Bool { renderingPaused || bookHides }
+    /// So does one that is drawn, while a layout's ground is over it; a
+    /// music video keeps the song's time.
+    private var backgroundPaused: Bool { renderingPaused || bookHides || groundCovers && !currentLayerIsVideo }
+    private var currentLayerIsVideo: Bool {
+        switch currentLayer { case .musicVideo, .musicVideoPending: return true; default: return false }
+    }
 
     /// The page covers the wallpaper.
     private var bookHides: Bool { bookCovers }
@@ -182,6 +201,14 @@ struct NowPlayingView: View {
             case .desktop, .motion, .custom, .musicVideo, .musicVideoPending, .karaokeVideos, .karaokeDramas,
                  .karaokeDesktopPicture: return false
             case .shader, .visualizer, .generated, .albumGradient: return true
+            }
+        }
+
+        /// Of those, the ones that need nothing of the wallpaper's clock.
+        var keepsOwnTime: Bool {
+            switch self {
+            case .shader, .visualizer, .generated, .albumGradient: return true
+            default: return false
             }
         }
 
@@ -380,7 +407,13 @@ struct NowPlayingView: View {
 
     /// What the background is chosen from: the held choice, once there is
     /// one (see `choiceHold`).
-    private var backgroundInputs: BackgroundInputs { choiceHold.choice ?? liveInputs }
+    private var backgroundInputs: BackgroundInputs {
+        guard !alone.isOn else {
+            let seed = TrackMood.seed(title: "wallpaper", artist: String(aloneHour))
+            return BackgroundInputs(mood: TrackMood.derive(genre: nil, wordsPerSecond: 0, artworkSaturation: artworkSaturation, seed: seed), seed: seed)
+        }
+        return choiceHold.choice ?? liveInputs
+    }
 
     /// The playing song's cover colours are applied and its lyrics are no
     /// longer loading: its background can be chosen.
@@ -444,17 +477,19 @@ struct NowPlayingView: View {
     struct DrawnStage: Equatable {
         var layer: BackgroundLayer
         var value: Double
+        /// How bright its brightest parts are (`StageMeter.Reading.spots`).
+        var spots = 0.0
     }
 
     /// Keeps `layer`'s readings, when it is the layer on screen (the one a
     /// crossfade is heading to); the layer fading out reports none.
-    private func stageMeasured(_ layer: BackgroundLayer) -> ((Double) -> Void)? {
+    private func stageMeasured(_ layer: BackgroundLayer) -> ((StageMeter.Reading) -> Void)? {
         guard layer == currentLayer else { return nil }
         return { value in
-            let reading = DrawnStage(layer: layer, value: value)
+            let reading = DrawnStage(layer: layer, value: value.mean, spots: value.spots)
             if drawnStage != reading {
                 drawnStage = reading
-                BackdropLog.drawn(value, layer: layer.traceName)
+                BackdropLog.drawn(value.mean, layer: layer.traceName)
             }
         }
     }
@@ -502,7 +537,7 @@ struct NowPlayingView: View {
     /// Whether this wallpaper draws the lyrics: as its display's choice
     /// says (`DisplayLyrics`), and always as the raised karaoke screen.
     private var drawsLyrics: Bool {
-        Self.drawsLyrics(settingsPreview: isSettingsPreview,
+        !alone.isOn && Self.drawsLyrics(settingsPreview: isSettingsPreview,
                          choice: floatingOptions.choice(for: FloatingFrame.cachedKey(displayID)),
                          karaokeScreen: !isSettingsPreview && karaokeScreen.raised == displayID)
     }
@@ -542,22 +577,34 @@ struct NowPlayingView: View {
         if lyricsVM.notFound, wall.noLyrics == .notice, let at = lyricsVM.notFoundAt {
             ends.append(at.addingTimeInterval(Self.noticeHoldDuration + Self.noticeFadeDuration))
         }
-        let lyricsAdvance = drawsLyrics && nowPlaying.current != nil && nowPlaying.isPlaying
-            && !lyricsVM.lines.isEmpty && lyricsVM.plainLines.isEmpty
         // An outgoing layer only needs the clock until its fade ends, which
         // is already one of the transition deadlines.
         return FrameClockPolicy.quietAfter(.init(
             backgroundAnimates: WallpaperTransition.backgroundAnimates(
                 layers: crossfade.entries.map { (animates: animatesWithClock($0.layer), isReady: $0.isReady) },
                 held: crossfade.isHeld),
-            lyricsAdvance: lyricsAdvance, transitionsEnd: ends))
+            // (The lyrics keep a clock of their own, `LyricStage`: they need none of this one.)
+            lyricsAdvance: false, transitionsEnd: ends))
     }
 
     /// Whether `layer` needs the frame clock: a still album gradient under
     /// Reduce Motion does not.
     private func animatesWithClock(_ layer: BackgroundLayer) -> Bool {
-        layer.animatesWithClock && !(reduceMotion && layer == .albumGradient)
+        layer.animatesWithClock && !(reduceMotion && layer == .albumGradient) && !keepsOwnTime(layer)
     }
+
+    /// The scenes draw themselves from their display's own link (`SceneDrive`),
+    /// and what only drifts has a clock to itself (`DriftingLayer`).
+    private func keepsOwnTime(_ layer: BackgroundLayer) -> Bool { layer.keepsOwnTime }
+
+    /// How fast they go.
+    private var sceneDrive: SceneDrive {
+        let speed = wall.effectSpeed
+        return SceneDrive(interval: frameInterval, ambient: speed * (reduceMotion ? Self.reducedMotionRate : 1), speed: speed)
+    }
+
+    /// Whether the backgrounds listen: as chosen, or as chosen for the wallpaper alone.
+    private var hearsSound: Bool { alone.isOn ? alone.hearsMusic : wall.audioReactiveEnabled }
 
     var body: some View {
         let isHovered = !isSettingsPreview && hover.isActive(on: displayID)
@@ -567,7 +614,7 @@ struct NowPlayingView: View {
         let clockIdle = FrameClockPolicy.isIdle(quietAfter: quietAfter, now: Date())
         // Power state is read once per update, never once per frame.
         let economical = wall.sparesGPU
-        let chat = !isSettingsPreview && chatState.displays.contains(FloatingFrame.cachedKey(displayID))
+        let chat = !isSettingsPreview && !alone.isOn && chatState.displays.contains(FloatingFrame.cachedKey(displayID))
         GeometryReader { geometry in
             let mood = self.mood
             let chatLayout = chat ? ChatScreen.layout(in: geometry.size, top: chatTop, sidebarShown: chatSidebarShown) : nil
@@ -577,7 +624,7 @@ struct NowPlayingView: View {
             // One timeline drives the gradient and the pattern so they share a
             // frame clock; the lyrics keep their own (see LyricStage). It stops
             // while the surface is hidden, and while nothing on it can change.
-            TimelineView(.animation(minimumInterval: frameInterval, paused: backgroundPaused || clockIdle)) { timeline in
+            FrameTimeline(interval: frameInterval, paused: backgroundPaused || clockIdle) { timeline in
                 let now = timeline.date.timeIntervalSinceReferenceDate
 
                 let speed = wall.effectSpeed
@@ -592,7 +639,6 @@ struct NowPlayingView: View {
                 // audio; no global deformation or beat overlay remains.
                 let flowPhase = VisualClock.ambientFlow.advance(to: now, rate: ambientSpeed * 0.70)
                 let visualizerPhase = VisualClock.flow.advance(to: now, rate: speed * VisualClock.visualizerRate)
-                let patternPhase = flowPhase * 0.5
                 let cover = wallpaperPalette(at: renderingPaused ? .distantFuture : Date(timeIntervalSinceReferenceDate: now))
 
                 // Background switches are crossfaded from a timestamp
@@ -602,7 +648,7 @@ struct NowPlayingView: View {
                 // that has not yet had anything to draw holds the fade at its
                 // start.
                 let layers = crossfade.layers(at: Date(), duration: backgroundFadeDuration, isOpaque: \.isOpaque)
-                let phases = LayerPhases(colour: colourPhase, flow: flowPhase, pattern: patternPhase,
+                let phases = LayerPhases(colour: colourPhase, flow: flowPhase,
                                          visualizer: visualizerPhase, economical: economical)
                 let stage = stagePresence(at: Date())
 
@@ -615,6 +661,12 @@ struct NowPlayingView: View {
                     ForEach(layers, id: \.layer) { drawn in
                         crossfaded(drawn.layer, opacity: drawn.opacity,
                                    phases: phases, size: area, cover: cover, stage: stage)
+                    }
+                    if opening.covers {
+                        MusicVideoOpeningView(stage: opening.stage).ignoresSafeArea().allowsHitTesting(false)
+                    }
+                    if settings.introduction == .title {
+                        TitleOpeningView(stage: titled.stage).ignoresSafeArea().allowsHitTesting(false)
                     }
                   }
                   // Under a Book page the wallpaper is hidden, the paper's
@@ -636,7 +688,8 @@ struct NowPlayingView: View {
                         accent: lyricAccent,
                         trackSeed: trackSeed,
                         palette: cover.artworkStops,
-                        interval: isSettingsPreview ? frameInterval : wall.lyricInterval,
+                        plain: Double(cover.plain),
+                        interval: isSettingsPreview ? frameInterval : wall.effectiveAnimationRate.interval,
                         paused: renderingPaused,
                         // The measured brightness behind the lyrics, so text
                         // colours over Your wallpaper or an imported picture
@@ -652,6 +705,14 @@ struct NowPlayingView: View {
                     .frame(width: area.width, height: area.height)
                     // Under the player; clearer while its seek bar is dragged.
                     .modifier(PlayerHoverFocus(hovered: isHovered, displayID: effectDisplay))
+                    // The cover and title of a song's opening have the
+                    // middle; it is empty again before the first word.
+                    .environment(\.lyricTitleLeft, titled.left)
+                    .opacity(opening.hidesWords || titled.holds ? 0 : 1)
+                    // (Out at once: the next song's card was up for a moment before its introduction.)
+                    .animation(opening.hidesWords ? .easeOut(duration: 0.10) : .easeInOut(duration: 0.35), value: opening.hidesWords)
+                    // (The last song's words are seen to go before its title comes.)
+                    .animation(.easeInOut(duration: titled.holds ? TitleOpening.clears : 0.35), value: titled.holds)
                     .environment(\.menuBarPage, chat ? nil : stripHeight.map {
                         // (All of it that shows: under a page the strip's foot is the short one.)
                         .init(displayID: displayID, height: $0 - MenuBarCoverMotion.longestTail + MenuBarCoverMotion.tail,
@@ -670,7 +731,13 @@ struct NowPlayingView: View {
                 .onPreferenceChange(BookCoversWallpaper.self) { covers in
                     if bookCovers != covers { bookCovers = covers }
                 }
-                // The words, copies and echoes on screen are decoration for
+                .onPreferenceChange(GroundCoversWallpaper.self) { covers in
+                    if groundCovers != covers { groundCovers = covers }
+                }
+                .onPreferenceChange(LyricsReachTop.self) { reach in
+                    if lyricsReachTop != reach { lyricsReachTop = reach }
+                }
+                // The words on screen are decoration for
                 // assistive technology; the element below speaks for them.
                 .accessibilityHidden(true)
                 .frame(width: area.width, height: area.height)
@@ -699,14 +766,16 @@ struct NowPlayingView: View {
             // sung. It keeps its own slow clock, because the background clock
             // above idles while the lyrics run on theirs.
             .overlay {
-                TimelineView(.animation(minimumInterval: 1, paused: renderingPaused)) { _ in
-                    Color.clear
-                        .accessibilityElement()
-                        .accessibilityLabel("Lyrics")
-                        .accessibilityValue(accessibleLyric(at: accessiblePlaybackTime))
-                        .accessibilityAddTraits(.updatesFrequently)
+                if !alone.isOn {
+                    FrameTimeline(interval: 1, paused: renderingPaused) { _ in
+                        Color.clear
+                            .accessibilityElement()
+                            .accessibilityLabel("Lyrics")
+                            .accessibilityValue(accessibleLyric(at: accessiblePlaybackTime))
+                            .accessibilityAddTraits(.updatesFrequently)
+                    }
+                    .allowsHitTesting(false)
                 }
-                .allowsHitTesting(false)
             }
             .onChange(of: geometry.size, initial: true) { _, size in
                 if viewportSize != size { viewportSize = size }
@@ -717,6 +786,7 @@ struct NowPlayingView: View {
             updatePalette(nowPlaying.artwork, for: nowPlaying.artworkTrack)
             rememberVideoCover()
         }
+        .task(id: AloneColours(isOn: alone.isOn, colours: alone.colours)) { await colourAlone() }
         .onChange(of: desiredLayer) { _, next in
             // Hold the old layers alive just long enough to fade them out.
             // A layer that never had anything to draw was never seen, so the
@@ -780,6 +850,11 @@ struct NowPlayingView: View {
             backdrop.track(mode: source.mode, customPath: source.path, placement: source.placement,
                            displayID: displayID, screen: source.screen)
         }
+        // A music video's opening: which song, and whether its video and
+        // cover are in.
+        .onChange(of: openingScene, initial: true) { _, scene in followOpening(scene) }
+        .onChange(of: titleScene, initial: true) { _, scene in followTitle(scene) }
+        .onChange(of: openingVideoShows, initial: true) { _, shows in if let source = shows.source { opening.videoShows(source) } }
         // Stop the frame clock the moment the last fade or notice ends.
         .task(id: quietAfter) {
             guard let quietAfter, quietAfter > Date() else { return }
@@ -810,8 +885,96 @@ struct NowPlayingView: View {
         .environment(\.lyricSurface, .desktop)
     }
 
+    // MARK: A song's opening
+
+    /// What the opening goes by. Every wallpaper has one (`MusicVideoOpening`),
+    /// while nothing else has its screen: Karaoke has its own start, a Book
+    /// page its title page, the chat screen its header; a paused or covered
+    /// wallpaper shows nobody anything, and a wallpaper alone has no songs.
+    private var openingScene: MusicVideoOpeningRun.Scene {
+        let track = nowPlaying.current, source = musicVideoHere, allowed = settings.introduction == .cover && introduces
+        let videos = wall.effectiveBackgroundMode == .musicVideo && showsMusicVideoHere
+        let own = nowPlaying.artworkTrack.flatMap { of in track.map { of.isSameTrack(as: $0) } } ?? false
+        let missing = videos && (track.map { source == nil && (musicVideo.lacksVideo(for: $0) || musicVideoOverdue == $0) } ?? false)
+        return .init(allowed: allowed, track: track, video: videos ? source : nil, missing: missing, wallpaper: !videos || missing,
+                     cover: own ? nowPlaying.artwork : nil)
+    }
+
+    /// Nothing else has this surface's screen.
+    private var introduces: Bool {
+        !isSettingsPreview && !extras.karaoke && !bookCovers && !chatState.displays.contains(FloatingFrame.cachedKey(displayID)) && !renderingPaused && !alone.isOn
+    }
+
+    private var titleScene: TitleOpeningRun.Scene {
+        guard settings.introduction == .title, introduces else { return .init(allowed: false, track: nowPlaying.current) }
+        let track = nowPlaying.current, own = paletteTrack.flatMap { of in track.map { of.isSameTrack(as: $0) } } ?? false
+        return .init(allowed: true, track: track, colour: own ? CalmColours.key(of: wallpaperPalette.artworkStops, plain: Double(wallpaperPalette.plain)) : nil)
+    }
+    private func followTitle(_ scene: TitleOpeningRun.Scene) {
+        if titled.still != reduceMotion { titled.still = reduceMotion }
+        titled.scale = NSScreen.screens.first { $0.versoDisplayID == displayID }?.backingScaleFactor ?? 2
+        titled.drawsWords = drawsLyrics && extras.lyricsVisible
+        titled.energy = {
+            let audio = AudioReactiveController.shared
+            return audio.drivesVisuals ? min(1, max(0, audio.levels.rms * 1.6 + audio.levels.bass * 0.9)) : nil
+        }
+        var scene = scene
+        scene.behind = lyricBackdrop(for: wallpaperPalette) ?? 0
+        titled.follow(scene)
+    }
+
+    private struct OpeningVideo: Equatable {
+        var track: NowPlayingMonitor.Track?
+        var source: MusicVideoSource?
+    }
+    /// The song's video, once its layer is the wallpaper and has a picture.
+    private var openingVideoShows: OpeningVideo {
+        guard crossfade.isReady, case .musicVideo(let source) = currentLayer, drawnLayers.contains(currentLayer) else { return OpeningVideo() }
+        return OpeningVideo(track: nowPlaying.current, source: source)
+    }
+
+    private func followOpening(_ scene: MusicVideoOpeningRun.Scene) {
+        if opening.still != reduceMotion { opening.still = reduceMotion }
+        opening.size = { [displayID] in
+            let screen = NSScreen.screens.first { $0.versoDisplayID == displayID }
+            return (screen?.frame.size ?? viewportSize, screen?.backingScaleFactor ?? 2)
+        }
+        opening.drawsWords = drawsLyrics && extras.lyricsVisible
+        opening.shade = 1 - (1 - min(1, max(0, wall.musicVideoDim))) * (1 - WallpaperShade.scrimAtStage(strength: max(0, wall.scrimStrength)))
+        opening.makeCard = { track, pictures in openingCard(track, pictures) }
+        opening.follow(scene)
+    }
+
+    /// The opening's title and artist, set in the title card's own faces,
+    /// and where that card will be once the video has opened.
+    private func openingCard(_ track: NowPlayingMonitor.Track, _ pictures: MusicVideoOpening.Pictures) -> MusicVideoOpeningStage.Card {
+        let screen = opening.size(), size = viewportSize.width > 0 ? viewportSize : screen.size, places = MusicVideoOpening.Places(size)
+        let type = look.settings, mood = self.mood
+        let metrics = OpeningTitle.TypeMetrics(track.title, font: type.lyricFace(size: 100, hero: true, mood: mood))
+        func line(_ text: String, _ size: CGFloat, _ look: @escaping (CGFloat) -> AnyView) -> (image: CGImage, size: CGSize)? {
+            MusicVideoOpeningStage.line(text, type: size, width: places.widest, scale: screen.scale, leading: places.beside, look: look)
+        }
+        let album = track.album.flatMap { $0.isEmpty || $0 == track.title ? nil : $0 } ?? ""
+        return .init(pictures: pictures, lines: [
+            line(track.title, places.titleSize * metrics.scale) { AnyView(Text(track.title).font(type.lyricFont(size: $0, hero: true, mood: mood)).cardLine(metrics, size: $0).foregroundStyle(.white)) },
+            line(track.artist, places.artistSize) { AnyView(Text(track.artist).font(type.uiFont(size: $0, mood: mood)).foregroundStyle(.white.opacity(0.82))) },
+            line(album, places.albumSize) { AnyView(Text(album).font(type.uiFont(size: $0, mood: mood)).foregroundStyle(.white.opacity(0.55))) }
+        ], corner: openingCorner(size: size))
+    }
+
+    /// The card's place, when there will be one: the same card the lyrics draw (`OpeningTitle.schedule`).
+    private func openingCorner(size: CGSize) -> MusicVideoOpening.Corner? {
+        guard look.openingTitle, look.openingTitleCover, look.titleCard.hasCover, drawsLyrics, extras.lyricsVisible else { return nil }
+        let words: OpeningTitle.Words = !lyricsVM.lines.isEmpty ? .timed(firstLine: OpeningTitle.firstSung(lyricsVM.lines))
+            : lyricsVM.plainLines.isEmpty ? .none : .showing
+        let lands = MusicVideoOpening.turnsAt(onVideo: openingScene.video != nil) + MusicVideoOpening.Turn.wordsBack
+        guard let card = OpeningTitle.schedule(words: words, previewLead: wall.nextWordPreviewLead, keep: look.openingTitleKeeps),
+              card.end > lands else { return nil }
+        return .init(size: size, baseSize: LyricViewportMetrics(size: size).baseSize, placement: .stored(), compact: card.size == .compact, look: look.titleCard)
+    }
+
     private struct LayerPhases {
-        let colour: Double, flow: Double, pattern: Double, visualizer: Double
+        let colour: Double, flow: Double, visualizer: Double
         let economical: Bool
     }
 
@@ -878,8 +1041,24 @@ struct NowPlayingView: View {
         if bookCovers {
             return .init(available: true, tail: MenuBarCoverMotion.tail, content: AnyView(BookPaper.colour.frame(maxWidth: .infinity, maxHeight: .infinity)))
         }
+        // A song's introduction, the same as below the strip: a twin of it.
+        let introduction = opening.covers ? AnyView(MusicVideoOpeningView(stage: opening.stage.pair()).frame(width: size.width, height: size.height)
+            .frame(width: size.width, height: height, alignment: .top).clipped().allowsHitTesting(false)) : nil
+        if let introduction, opening.onVideo {
+            // As deep as over anything else, until the video itself is up there.
+            let there = opening.reachedTop
+            return .init(available: true, tail: there ? MenuBarCoverMotion.blackTail : MenuBarCoverMotion.tail, deep: !there,
+                         content: AnyView(Color.black.frame(maxWidth: .infinity, maxHeight: .infinity).overlay(alignment: .top) { introduction }))
+        }
         let sources = layers.map(\.layer.menuBarStrip)
-        return .init(available: !sources.contains(.none), tail: MenuBarStripFeed.Strip.tail(for: sources), content: AnyView(content))
+        return .init(available: !sources.contains(.none), tail: MenuBarStripFeed.Strip.tail(for: sources),
+                     deep: opening.centred || !lyricsReachTop && !titleReaches(height - MenuBarCoverMotion.longestTail + MenuBarCoverMotion.tail, size: size), content: AnyView(content.overlay(alignment: .top) { introduction }))
+    }
+
+    /// Whether the song's title has been put up beside the menu bar, within `depth` of the top.
+    private func titleReaches(_ depth: CGFloat, size: CGSize) -> Bool {
+        guard look.openingTitle, drawsLyrics else { return false }
+        return OpeningTitle.box(in: size, baseSize: LyricViewportMetrics(size: size).baseSize, placement: .stored(), look: look.titleCard).minY < depth
     }
 
     private func renewShaderClock(_ trigger: ShaderEpochPolicy.Trigger) {
@@ -896,13 +1075,6 @@ struct NowPlayingView: View {
     @ViewBuilder
     private func backgroundLayer(_ layer: BackgroundLayer, phases: LayerPhases, size: CGSize,
                                  cover: AlbumWallpaperPalette, stage: Double, strip: CGFloat? = nil) -> some View {
-        // The colour field drifted on a metronome and answered the music only
-        // by leaning its blobs 5% wider -- effectively deaf, which made
-        // "Colour only" the one mode that ignored what was playing. It now
-        // orbits on the same clock as everything else, at a third the rate:
-        // the blobs are large and slow, so they need far less of it than a
-        // shader does to read as moving with the track.
-        let colourFlow = phases.flow * 0.34
         let backing = textBackingAmount(for: layer, cover: cover, size: size)
         // The album tint follows the palette's fade.
         let tint = albumTint(at: renderingPaused ? .distantFuture : Date())
@@ -950,7 +1122,7 @@ struct NowPlayingView: View {
                                      youTubeFraming: wall.musicVideoFraming,
                                      libraryFraming: wall.musicVideoFraming,
                                      artwork: videoCovers[source] ?? nowPlaying.artwork,
-                                     revealsAtOnce: isHeld(layer), onFirstFrame: firstFrameDrawn(layer))
+                                     revealsAtOnce: isHeld(layer), onFirstFrame: firstFrameDrawn(layer), opening: isSettingsPreview ? nil : opening.link)
                 scrim
                 textBacking(backing, presence: stage, size: size)
             }
@@ -1037,9 +1209,9 @@ struct NowPlayingView: View {
                 // effect's own pass, at a bounded resolution.
                 ShaderBackgroundView(style: style, time: phases.colour, flow: phases.flow, palette: cover,
                                      vividness: wall.vividness, paused: backgroundPaused,
-                                     preview: isSettingsPreview, sensitivity: wall.audioReactiveEnabled ? wall.audioSensitivity : nil, economical: phases.economical, boosted: wall.boosts,
+                                     preview: isSettingsPreview, sensitivity: hearsSound ? wall.audioSensitivity : nil, economical: phases.economical,
                                      displayID: effectDisplay, onStageMeasured: stageMeasured(layer),
-                                     mirror: feedsStrip(layer))
+                                     mirror: feedsStrip(layer), drive: sceneDrive)
                     .ignoresSafeArea()
                 scrim
                 textBacking(backing, presence: stage, size: size)
@@ -1049,39 +1221,53 @@ struct NowPlayingView: View {
             ZStack {
                 AudioVisualizerView(style: style, time: phases.visualizer, paused: backgroundPaused, preview: isSettingsPreview,
                     palette: tint > 0 ? cover : nil, albumWeight: tint, onFirstFrame: firstFrameDrawn(layer),
-                    onStageMeasured: stageMeasured(layer), mirror: feedsStrip(layer))
+                    onStageMeasured: stageMeasured(layer), mirror: feedsStrip(layer), drive: sceneDrive)
                     .ignoresSafeArea()
                 scrim
                 textBacking(backing, presence: stage, size: size)
             }
 
         case .albumGradient:
-            let turn = reduceMotion ? 0 : sin(phases.flow * 0.16) * 0.2
             ZStack {
-                LinearGradient(colors: cover.gradientStops(vividness: wall.vividness).map(AlbumWallpaperPalette.color),
-                    startPoint: UnitPoint(x: 0, y: 0.22 + turn), endPoint: UnitPoint(x: 1, y: 0.78 - turn))
-                    .ignoresSafeArea()
+                DriftingLayer(drive: sceneDrive, slowest: SceneDrive.field, paused: backgroundPaused || reduceMotion) { flow in
+                    let turn = reduceMotion ? 0 : sin(flow * 0.16) * 0.2
+                    LinearGradient(colors: cover.gradientStops(vividness: wall.vividness).map(AlbumWallpaperPalette.color),
+                        startPoint: UnitPoint(x: 0, y: 0.22 + turn), endPoint: UnitPoint(x: 1, y: 0.78 - turn))
+                        .ignoresSafeArea()
+                }
                 scrim
                 textBacking(backing, presence: stage, size: size)
             }
 
         case .generated(let pattern, let seed):
             ZStack {
-                // Drawn at a bounded pixel budget, richness included.
-                AnimatedGradientView(
-                    palette: cover,
-                    time: colourFlow,
-                    vividness: wall.vividness,
-                    economical: phases.economical
-                )
-                if let pattern {
-                    LinePatternView(
-                        seed: seed,
-                        phase: phases.pattern,
-                        style: pattern,
-                        top: strip.map { (height: $0, size: size) }
-                    )
-                    .opacity(wall.patternOpacity)
+                DriftingLayer(drive: sceneDrive, slowest: pattern?.slowest ?? SceneDrive.field, paused: backgroundPaused) { flow in
+                    ZStack {
+                        // Drawn at a bounded pixel budget, richness included.
+                        // The colour field drifted on a metronome and answered
+                        // the music only by leaning its blobs 5% wider --
+                        // effectively deaf, which made "Colour only" the one
+                        // mode that ignored what was playing. It now orbits on
+                        // the same clock as everything else, at a third the
+                        // rate: the blobs are large and slow, so they need far
+                        // less of it than a shader does to read as moving with
+                        // the track.
+                        AnimatedGradientView(
+                            palette: cover,
+                            time: flow * 0.34,
+                            vividness: wall.vividness,
+                            economical: phases.economical
+                        )
+                        if let pattern {
+                            LinePatternView(
+                                seed: seed,
+                                phase: flow * 0.5,
+                                style: pattern,
+                                top: strip.map { (height: $0, size: size) }
+                            )
+                            .opacity(wall.patternOpacity)
+                        }
+                    }
                 }
                 scrim
                 textBacking(backing, presence: stage, size: size)
@@ -1117,7 +1303,8 @@ struct NowPlayingView: View {
     }
 
     private var scrim: some View {
-        let strength = wall.scrimStrength
+        // There for the lyrics to be read on; a wallpaper alone is shown as it is.
+        let strength = alone.isOn ? 0 : wall.scrimStrength
         return LinearGradient(
             colors: WallpaperShade.scrim.map { .black.opacity($0 * strength) },
             startPoint: .top, endPoint: .bottom
@@ -1183,8 +1370,9 @@ struct NowPlayingView: View {
         let target = hasLyrics ? LyricLegibility.pastelBackingTarget(increaseContrast: wall.increaseContrast)
             : LyricLegibility.targetContrast(baseSize: LyricViewportMetrics(size: size).baseSize)
         let behind = backingBackdrop(for: layer, cover: cover)
-        return LyricLegibility.stageBacking(forLuminance: behind.luminance, existingDarkening: behind.existing,
-                                            target: target)
+        let whole = LyricLegibility.stageBacking(forLuminance: behind.luminance, existingDarkening: behind.existing, target: target)
+        guard hasLyrics, let drawnStage, drawnStage.layer == layer else { return whole }
+        return max(whole, LyricLegibility.spotBacking(forSpots: drawnStage.spots, existingDarkening: behind.existing, increaseContrast: wall.increaseContrast))
     }
 
     /// The luminance behind the lyrics, and the darkening already over it.
@@ -1287,22 +1475,46 @@ struct NowPlayingView: View {
             ?? LyricLegibility.unknownBackdropLuminance
     }
 
-    private func applyPalette(_ extracted: [SIMD3<Double>], hasArtwork: Bool) {
+    private func applyPalette(_ cover: [SIMD3<Double>], hasArtwork: Bool) {
+        // (Whatever the cover, more than one colour.)
+        let (extracted, plain) = ColorExtractor.varied(cover)
         let now = Date()
         // While paused the colours change at once, with the layers.
         let start = fadeStart
         albumTintAtChange = albumTint(at: now)
         previousWallpaperPalette = wallpaperPalette(at: now)
-        wallpaperPalette = AlbumWallpaperPalette(grid: extracted)
+        wallpaperPalette = AlbumWallpaperPalette(grid: extracted, plain: plain)
         paletteChangedAt = start
         hasAlbumPalette = hasArtwork
         palette = extracted
+        paletteCover = cover
         SongStartLog.note("display \(displayID)\(isSettingsPreview ? " preview" : ""): palette applied (\(hasArtwork ? "cover" : "fallback"))")
         if let request = paletteRequest {
             paletteRequest = (request.image, request.track, false)
             paletteTrack = request.track
         }
+        DesktopWallpaperController.shared.currentPlain = plain
         DesktopWallpaperController.shared.currentPalette = extracted
+    }
+
+    private struct AloneColours: Equatable { let isOn: Bool, colours: WallpaperColours }
+
+    /// With the wallpaper alone, the colours chosen for it, kept up with the
+    /// day if they follow it; turned off, the playing song's again.
+    private func colourAlone() async {
+        guard alone.isOn else {
+            guard aloneHour != 0 else { return }
+            aloneHour = 0
+            paletteRequest = nil
+            updatePalette(nowPlaying.artwork, for: nowPlaying.artworkTrack)
+            return
+        }
+        while !Task.isCancelled {
+            let now = Date(), grid = alone.colours.grid(at: now)
+            aloneHour = 1 + Int(now.timeIntervalSinceReferenceDate / 3600)
+            if grid != paletteCover || !hasAlbumPalette { applyPalette(grid, hasArtwork: true) }
+            try? await Task.sleep(for: .seconds(WallpaperColours.step), tolerance: .seconds(30))
+        }
     }
 
     private var albumAccent: SIMD3<Double> { ColorExtractor.accent(in: palette) }
@@ -1316,6 +1528,8 @@ struct NowPlayingView: View {
     /// cover for another track (the next song on the album) needs no new
     /// colours, only the note that they are that track's now.
     private func updatePalette(_ artwork: NSImage?, for track: NowPlayingMonitor.Track?) {
+        // (With the wallpaper alone the last song leaving takes no colours with it.)
+        guard !alone.isOn else { return }
         if let request = paletteRequest, request.image === artwork {
             paletteRequest = (artwork, track, request.inFlight)
             if !request.inFlight { paletteTrack = track }

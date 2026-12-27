@@ -3,7 +3,7 @@ import SwiftUI
 import XCTest
 @testable import VersoCustom
 
-/// A held word (Scattered, Constellation, Echo) keeps its layout's swell and
+/// A held word (Scattered) keeps its layout's swell and
 /// dim while an action draws its letters (`LivelyHeldSwell`), and loses its
 /// glow for as long, so the letters are seen as they are.
 @MainActor

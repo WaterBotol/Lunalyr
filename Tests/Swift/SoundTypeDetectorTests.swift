@@ -90,6 +90,38 @@ final class SoundTypeDetectorTests: XCTestCase {
         }
     }
 
+    /// The owner, 25 Dec 2026: "i cant pinpoint what sound is causing a
+    /// movement". A singer who holds a note plainly was taken for a chord, so
+    /// no voice ever moved what was the voice's; the tune is now known by its
+    /// notes, and how high each is.
+    func testAPlainVoiceIsTheTuneAndItsPitchIsFollowed() {
+        let synth = SoundSynth(seconds: 9.5, fs: 48_000, seed: 14)
+        synth.vocal(SoundFixtures.melody(), gain: 0.30, vibrato: 0)
+        let r = Runs.run(synth.fixture("plain voice"))
+        XCTAssertGreaterThanOrEqual(r.spans(.vocal).inside, 0.6)
+        XCTAssertLessThanOrEqual(r.p95(.pad), 0.25)
+        var right = 0, all = 0
+        for note in SoundFixtures.melody() where note.duration >= 0.25 {
+            let reads = r.reads.filter { $0.presentationTime > note.start + 0.14 && $0.presentationTime < note.start + note.duration - 0.03 }
+            guard !reads.isEmpty else { continue }
+            let midi = 45 + 48 * Double(reads.map(\.tunePitch).sorted()[reads.count / 2])
+            all += 1; if abs(midi - note.midi) < 0.7 { right += 1 }
+        }
+        XCTAssertGreaterThanOrEqual(right, all - 1, "\(right) of \(all) notes")
+        XCTAssertGreaterThanOrEqual(Int(r.reads.last?.tuneOnsets ?? 0), 6, "each phrase's notes are marked")
+    }
+
+    /// Each note of a chord has its own place, and only those light.
+    func testAChordLightsItsOwnNotes() throws {
+        let reads = Runs.pad.reads.filter { (1.6...2.6).contains($0.presentationTime) }
+        func most(_ place: Int) -> Float { reads.map { $0.notes[place] }.max() ?? 0 }
+        let chord = SoundFixtures.chords[0].map { Int($0) - 48 }.filter { $0 >= 0 }
+        for place in chord { XCTAssertGreaterThan(most(place), 0.3, "note \(place)") }
+        for place in 0..<20 where !chord.contains(where: { abs($0 - place) <= 1 }) { XCTAssertLessThan(most(place), 0.1, "note \(place)") }
+        let drums = try XCTUnwrap(Runs.snare.reads.map { read in (0..<SoundNotes.count).map { read.notes[$0] }.max() ?? 0 }.max())
+        XCTAssertLessThan(drums, 0.45, "a drum has no note")
+    }
+
     func testPadChordsArePad() {
         let r = Runs.pad
         XCTAssertGreaterThanOrEqual(r.spans(.pad).inside, 0.6)

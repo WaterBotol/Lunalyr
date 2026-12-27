@@ -42,6 +42,14 @@ final class ArtistAliasTests: XCTestCase {
      {"name":"Someone Else","score":40}]}
     """.utf8)
 
+    /// The styles of the one with the most to say, where two artists share a name.
+    func testAnArtistsStylesAreRead() throws {
+        let json = #"{"artists":[{"name":"The Made Ups","score":100,"tags":[{"count":18,"name":"Dream Pop"},{"count":6,"name":"shoegaze"},{"count":0,"name":"rock"}]},{"name":"The Made Ups","score":92,"tags":[{"count":1,"name":"polka"}]},{"name":"Somebody Else","score":80,"tags":[{"count":90,"name":"metal"}]}]}"#
+        let found = try reply(Data(json.utf8))
+        XCTAssertEqual(ArtistAliases.styles(found, for: "The Made Ups"), ["dream pop": 18, "shoegaze": 6, "rock": 0]); XCTAssertEqual(ArtistAliases.styles(found, for: "Nobody"), [:])
+        XCTAssertEqual(MusicKind.of(styles: ArtistAliases.styles(found, for: "The Made Ups")), .dream)
+    }
+
     private func reply(_ data: Data) throws -> ArtistAliases.Reply { try JSONDecoder().decode(ArtistAliases.Reply.self, from: data) }
 
     func testPicksNativeNamesOfTheOneArtistNamed() throws {

@@ -4,8 +4,8 @@ import XCTest
 @testable import VersoCustom
 
 /// "Below lyrics" readings fill in syllable by syllable with the sung word
-/// in every layout, not only the stage ones: Scattered, Editorial,
-/// Constellation and Echo (one shaped run per glued word), the rolling
+/// in every layout, not only the stage ones: Scattered (one shaped run per
+/// glued word), the rolling
 /// stages Spoken and Cutout (one rolling word per run), and lyric
 /// cards. Each token keeps its share of its run's reading; the shares
 /// written together are exactly the reading drawn before, so nothing
@@ -70,7 +70,7 @@ final class ReadingSyllableRevealTests: XCTestCase {
         }
     }
 
-    // MARK: Scattered, Editorial, Constellation, Echo
+    // MARK: Scattered
 
     /// The run's reading at `time`, as `ScatteredLyricText` draws it.
     private func scattered(line index: Int, composition: LyricComposition, at time: Double,
@@ -99,13 +99,11 @@ final class ReadingSyllableRevealTests: XCTestCase {
     /// あなたを思い出す is one shaped run; its reading fills in as 思, い,
     /// 出 and す are sung (19.56, 20.57, 20.92, 21.13).
     func testScatteredReadingFillsInWithItsRun() {
-        for composition in [LyricComposition.scattered, .echo] {
-            XCTAssertEqual(scattered(line: 1, composition: composition, at: 19.0), ["anata o"], "\(composition)")
-            XCTAssertEqual(scattered(line: 1, composition: composition, at: 19.8), ["anata o omo"], "\(composition)")
-            XCTAssertEqual(scattered(line: 1, composition: composition, at: 20.7), ["anata o omoi"], "\(composition)")
-            XCTAssertEqual(scattered(line: 1, composition: composition, at: 21.0), ["anata o omoida"], "\(composition)")
-            XCTAssertEqual(scattered(line: 1, composition: composition, at: 21.5), ["anata o omoidasu"], "\(composition)")
-        }
+        XCTAssertEqual(scattered(line: 1, composition: .scattered, at: 19.0), ["anata o"])
+        XCTAssertEqual(scattered(line: 1, composition: .scattered, at: 19.8), ["anata o omo"])
+        XCTAssertEqual(scattered(line: 1, composition: .scattered, at: 20.7), ["anata o omoi"])
+        XCTAssertEqual(scattered(line: 1, composition: .scattered, at: 21.0), ["anata o omoida"])
+        XCTAssertEqual(scattered(line: 1, composition: .scattered, at: 21.5), ["anata o omoidasu"])
         // Reduce Motion: a share is there from its onset, with no fade.
         XCTAssertEqual(scattered(line: 1, composition: .scattered, at: 20.50, reduceMotion: true), ["anata o omo"])
         XCTAssertEqual(scattered(line: 1, composition: .scattered, at: 20.55, reduceMotion: true), ["anata o omoi"])
@@ -138,8 +136,8 @@ final class ReadingSyllableRevealTests: XCTestCase {
         settings.nextWordPreviewLead = 0.45
         let words = [LyricsFetcher.Word(text: "夜", start: 10, end: 11), .init(text: "空", start: 12, end: 13),
                      .init(text: "星", start: 13, end: 14)]
-        for (ahead, composition) in [(true, LyricComposition.scattered), (true, .echo), (false, .scattered)] {
-            for key in [LyricComposition.scattered.rawValue, LyricComposition.echo.rawValue, settings.wordControlsKey] {
+        for (ahead, composition) in [(true, LyricComposition.scattered), (false, .scattered)] {
+            for key in [LyricComposition.scattered.rawValue, settings.wordControlsKey] {
                 settings.nextWordPreviewByStyle[key] = ahead
             }
             for glue in [[false, false, false], [false, false, true]] {
@@ -306,7 +304,7 @@ final class ReadingSyllableRevealTests: XCTestCase {
     /// layouts (each run its own reading), by share elsewhere.
     func testCardsPairReadingsAsTheWallpaperDoes() {
         let line = Self.lines[1]
-        let stage = LyricCard.Animation(line: line, composition: .portal, mood: .neutral, seed: 0,
+        let stage = LyricCard.Animation(line: line, composition: .hinge, mood: .neutral, seed: 0,
                                         romanized: Self.readings[1], display: .below)
         XCTAssertEqual(StageRun.make(stage.words, glue: stage.glue).map { StageLyricView.reading(of: $0, in: stage.readings) },
                        ["anata o", "omoidasu"])

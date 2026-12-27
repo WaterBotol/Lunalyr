@@ -159,6 +159,9 @@ final class VisualizerTests: XCTestCase {
             let visiblePixels = idle.enumerated().filter { $0.offset % 4 != 3 && $0.element > 16 }.count
             XCTAssertGreaterThan(visiblePixels, width * height / 100, "\(style.title) has a visible idle scene")
             XCTAssertNotEqual(idle, later, "\(style.title) moves during silence")
+            // Plainly, not by a shade here and there (the owner: "still be movement").
+            let moved = zip(idle, later).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }
+            XCTAssertGreaterThan(Double(moved) / Double(width * height * 3), 0.4, "\(style.title) moves enough to be seen")
             var sound = AudioSnapshot()
             sound.bands = (0..<64).map { Float(0.4 + 0.35 * sin(Double($0) * 0.3)) }
             sound.components = [Float](repeating: 0.6, count: 8)

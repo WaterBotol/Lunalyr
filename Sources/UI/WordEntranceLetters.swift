@@ -48,6 +48,8 @@ struct LetterEntrance: Equatable {
         default: return 0.9
         }
     }
+    /// The longest of them (`drop`).
+    static let longest = 1.35
     static func pace(sung: Double) -> Double { min(2.2, max(1, 0.5 / max(0.1, sung))) }
 
     /// Whether `text` makes the entrance letter by letter: before it does and
@@ -58,14 +60,14 @@ struct LetterEntrance: Equatable {
 
     /// Nil where the word enters whole, before it is sung, and once it is in.
     static func make(_ style: WordArrival, text: String, start: Double, end: Double, at time: Double, size: CGFloat, seed: UInt64,
-                     whole: Bool, previewed: Bool = false, parts: [LyricsFetcher.Word] = [], boundaries: [Double] = []) -> LetterEntrance? {
+                     whole: Bool, previewed: Bool = false, parts: [LyricsFetcher.Word] = [], boundaries: [Double] = [], speed: Double = 1) -> LetterEntrance? {
         guard applies(style, text: text, whole: whole), time >= start || (previewed && time > start - 4) else { return nil }
         var pieces: [Part] = []
         if parts.count > 1, boundaries.count == parts.count + 1 {
             pieces = zip(parts, boundaries).map { Part(from: $1, after: max(0, $0.start - start)) }
         }
         let sung = pieces.isEmpty ? end - start : (end - start) / Double(pieces.count)
-        let pace = pace(sung: sung)
+        let pace = pace(sung: sung) * speed
         guard time - start < (pieces.last?.after ?? 0) + span(style) / pace else { return nil }
         return LetterEntrance(style: style, age: time - start, size: size, pace: pace, seed: Int(seed % 9973),
                               rightToLeft: LyricScript.isRightToLeft(text), previewed: previewed, parts: pieces)

@@ -40,7 +40,7 @@ final class LooksTests: XCTestCase {
 
     func testBuiltInsAreTheDesignersSixFromRealOptions() {
         XCTAssertEqual(Look.earlier.map(\.name), ["Matched", "Quiet", "Night drive", "Poster", "Star chart", "Collage"])
-        XCTAssertEqual(Set(Look.builtIns.map(\.id)).count, 14)
+        XCTAssertEqual(Set(Look.builtIns.map(\.id)).count, 14 + 1 + LyricMix.all.count)
         for look in Look.builtIns {
             XCTAssertTrue(look.isBuiltIn)
             XCTAssertNotNil(look.entrance, look.name)
@@ -72,11 +72,25 @@ final class LooksTests: XCTestCase {
 
     // MARK: Applying
 
+    /// A mix changes the layouts and nothing else, undoes whole, and gives way to one layout, or to Custom Mix.
+    func testAMixLeavesTheRestAlone() {
+        for look in Look.ready {
+            let s = stores(); s.looks.apply(builtIn("Night drive")); let before = stored(s.defaults), undo = UndoManager()
+            s.looks.apply(look, undoManager: undo)
+            let after = stored(s.defaults), changed = Set(after.keys).union(before.keys).filter { after[$0] != before[$0] }
+            XCTAssertEqual(changed, ["lyricComposition", VersoCustom.Settings.lyricMixKey, LookStore.Keys.current], look.name)
+            XCTAssertEqual(s.settings.playingMix, look.values.mix); XCTAssertFalse(s.looks.isEdited); XCTAssertEqual(s.looks.displayName, look.name)
+            undo.undo(); XCTAssertNil(s.settings.playingMix); XCTAssertEqual(s.settings.lyricComposition, .spoken)
+            s.looks.apply(look); s.settings.layoutChoice = nil; XCTAssertNil(s.settings.playingMix); XCTAssertTrue(s.settings.takesTurns); XCTAssertTrue(s.looks.isEdited)
+            s.looks.apply(look); s.settings.lyricComposition = .heavy; XCTAssertNil(s.settings.lyricMix)
+        }
+    }
+
     func testApplyingSetsExactlyTheCoveredKeys() {
-        for look in Look.builtIns {
+        for look in Look.builtIns where !look.isMix {
             let s = stores()
             s.settings.lyricScale = 1.3
-            s.settings.wordArrivalByStyle = ["echo": WordArrival.orbit.rawValue]
+            s.settings.wordArrivalByStyle = ["torque": WordArrival.orbit.rawValue]
             let before = stored(s.defaults)
             s.looks.apply(look)
             let after = stored(s.defaults)
@@ -90,7 +104,7 @@ final class LooksTests: XCTestCase {
             XCTAssertEqual(s.settings.fontChoice, look.typeface)
             XCTAssertEqual(s.highlights.mode, look.palette)
             XCTAssertEqual(s.settings.arrival(in: look.layout ?? .scattered), look.entrance)
-            if look.layout != .echo { XCTAssertEqual(s.settings.wordArrivalByStyle["echo"], WordArrival.orbit.rawValue, "other layouts keep theirs") }
+            XCTAssertEqual(s.settings.wordArrivalByStyle["torque"], WordArrival.orbit.rawValue, "other layouts keep theirs")
             XCTAssertEqual(s.settings.lyricScale, 1.3)
             XCTAssertEqual(s.looks.current, look.id)
             XCTAssertFalse(s.looks.isEdited)
@@ -121,7 +135,7 @@ final class LooksTests: XCTestCase {
     func testEditingACoveredSettingMarksTheLookEdited() {
         let edits: [(String, (Stores) -> Void)] = [
             ("wallpaper", { $0.settings.backgroundMode = .pattern }),
-            ("layout", { $0.settings.lyricComposition = .echo }),
+            ("layout", { $0.settings.lyricComposition = .torque }),
             ("typeface", { $0.settings.selectFontChoice(.serif) }),
             ("entrance", { $0.settings.wordArrivalByStyle["spoken"] = WordArrival.pop.rawValue }),
             ("highlight", { $0.highlights.mode = .complement }),
@@ -148,10 +162,10 @@ final class LooksTests: XCTestCase {
         s.settings.lyricScale = 1.5
         s.settings.vividness = 0.4
         s.settings.effectSpeed = 2
-        s.settings.wordArrivalByStyle["echo"] = WordArrival.pop.rawValue
+        s.settings.wordArrivalByStyle["torque"] = WordArrival.pop.rawValue
         XCTAssertFalse(s.looks.isEdited)
         XCTAssertEqual(s.looks.displayName, "Night drive")
-        s.settings.lyricComposition = .echo
+        s.settings.lyricComposition = .torque
         s.settings.lyricComposition = .spoken
         XCTAssertFalse(s.looks.isEdited, "putting it back clears edited")
         XCTAssertGreaterThan(published, 0)
@@ -163,16 +177,16 @@ final class LooksTests: XCTestCase {
     func testSaveRenameDeleteAndPersist() {
         let s = stores()
         s.settings.backgroundMode = .shader
-        s.settings.lyricComposition = .echo
+        s.settings.lyricComposition = .torque
         s.settings.selectFontChoice(.slab)
-        s.settings.wordArrivalByStyle["echo"] = WordArrival.mix.rawValue
+        s.settings.wordArrivalByStyle["torque"] = WordArrival.mix.rawValue
         s.settings.wordEntranceMix = [WordArrival.pop.rawValue, WordArrival.glide.rawValue]
         s.highlights.mode = .custom
         s.highlights.setCustom(Color(.sRGB, red: 0.2, green: 0.4, blue: 0.6))
         let saved = s.looks.saveCurrent(as: "  Late  ")
         XCTAssertEqual(saved.name, "Late")
         XCTAssertFalse(saved.isBuiltIn)
-        XCTAssertEqual(saved.summary, "Visualisers · Echo · Rockwell")
+        XCTAssertEqual(saved.summary, "Visualisers · Torque · Rockwell")
         XCTAssertEqual(saved.entrance, .mix)
         XCTAssertEqual(saved.values.entranceMix, [WordArrival.pop.rawValue, WordArrival.glide.rawValue])
         XCTAssertEqual(saved.values.highlightCustomHex, "#336699")
@@ -241,7 +255,7 @@ final class LooksTests: XCTestCase {
         XCTAssertNil(s.looks.current)
         XCTAssertFalse(s.looks.isEdited)
         XCTAssertEqual(s.looks.displayName, "Custom")
-        s.settings.lyricComposition = .mosaic
+        s.settings.lyricComposition = .cutout
         XCTAssertFalse(s.looks.isEdited)
         XCTAssertNil(s.defaults.object(forKey: LookStore.Keys.current))
         XCTAssertNil(s.defaults.object(forKey: LookStore.Keys.saved))

@@ -3,8 +3,8 @@ import SwiftUI
 import XCTest
 @testable import VersoCustom
 
-/// The stage layouts' shared motion (Hinge, Portal, Mosaic, Torque,
-/// Fable): arrivals that start from rest, ranks that carry their speed, a
+/// The stage layouts' shared motion (Hinge, Torque, Road, Carousel):
+/// arrivals that start from rest, ranks that carry their speed, a
 /// live word that hands over gradually, stacks that never jump at an onset,
 /// one exit for every layout, and Reduce Motion as dissolves. Each test
 /// failed on the motion the layouts had before (POLISH-AUDIT L2, L3, L5,
@@ -96,18 +96,17 @@ final class StageMotionTests: XCTestCase {
 
     // MARK: L11: Reduce Motion
 
-    func testReduceMotionDissolvesEachStepAndFableNeedsNone() {
+    func testReduceMotionDissolvesEachStep() {
         let line = runs(4, step: 0.6)
         let onset = line[2].start
         let shown = StageLyricView.shownRuns(line, at: onset + 0.05)
-        let step = StageLyricView.reducedDissolve(shown, composition: .torque, at: onset + 0.05, reduceMotion: true)
+        let step = StageLyricView.reducedDissolve(shown, at: onset + 0.05, reduceMotion: true)
         XCTAssertNotNil(step)
         XCTAssertGreaterThan(step ?? 0, 0)
         XCTAssertLessThan(step ?? 1, 1)
-        XCTAssertNil(StageLyricView.reducedDissolve(shown, composition: .torque, at: onset + 0.05, reduceMotion: false))
-        XCTAssertNil(StageLyricView.reducedDissolve(shown, composition: .fable, at: onset + 0.05, reduceMotion: true))
+        XCTAssertNil(StageLyricView.reducedDissolve(shown, at: onset + 0.05, reduceMotion: false))
         let later = StageLyricView.shownRuns(line, at: onset + 0.3)
-        XCTAssertNil(StageLyricView.reducedDissolve(later, composition: .torque, at: onset + 0.3, reduceMotion: true),
+        XCTAssertNil(StageLyricView.reducedDissolve(later, at: onset + 0.3, reduceMotion: true),
                      "Over after the reduced dissolve")
         // Ranks and arrivals are steps, so nothing travels between dissolves.
         let ranks = StageLyricView.ranks(shown, at: onset + 0.05, speed: 1, seed: 3, reduceMotion: true)
@@ -152,8 +151,6 @@ final class StageMotionTests: XCTestCase {
         // Without a colour it appears at its onset, as before.
         XCTAssertNil(colour(run.revealed(at: 1.33), "ti"))
     }
-
-    // MARK: L19: Mosaic's morph
 
     // MARK: Drawing
 

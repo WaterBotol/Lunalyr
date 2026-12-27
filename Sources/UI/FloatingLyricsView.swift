@@ -8,6 +8,7 @@ import SwiftUI
 final class FloatingLyricsPalette: ObservableObject {
     static let shared = FloatingLyricsPalette()
     @Published var grid: [SIMD3<Double>] = ColorExtractor.fallbackHSBPalette
+    @Published var plain = 0.0
 }
 
 /// What the floating window's content needs from its controller.
@@ -56,7 +57,7 @@ struct FloatingLyricsView: View {
                                     margin: margin) {
                     // Laid out in the box; drawn wherever it reaches.
                     LyricStage(size: box, mood: look.mood, accent: look.accent, trackSeed: look.seed,
-                               palette: look.cover.artworkStops, interval: settings.lyricInterval,
+                               palette: look.cover.artworkStops, plain: palette.plain, interval: settings.effectiveAnimationRate.interval,
                                paused: !state.active, textSize: CGFloat(options.textSize),
                                // The title card has a window of its own.
                                titleMode: .none)
@@ -113,7 +114,7 @@ struct FloatingTitleCardView: View {
                                                                     videoDim: wallpaper.settings.musicVideoDim),
                                     margin: margin) {
                     LyricStage(size: box, mood: look.mood, accent: look.accent, trackSeed: look.seed,
-                               palette: look.cover.artworkStops, interval: settings.lyricInterval,
+                               palette: look.cover.artworkStops, plain: palette.plain, interval: settings.effectiveAnimationRate.interval,
                                paused: !state.active, textSize: CGFloat(options.textSize), titleMode: .only,
                                titleStays: !options.showsLyrics)
                         .equatable()

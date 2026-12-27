@@ -30,7 +30,8 @@ final class SceneProgram: @unchecked Sendable {
     let isBuilt: Bool
 
     /// Compiles `style`; slow, so off the main thread but in tests.
-    init(_ style: ShaderStyle, device: MTLDevice, library: MTLLibrary) throws {
+    /// `packs`: see `packed`; false only to compare with.
+    init(_ style: ShaderStyle, device: MTLDevice, library: MTLLibrary, packs: Bool = true) throws {
         let passes = style.passes
         isBuilt = passes.count > 1
         let samples = isBuilt ? 4 : 1
@@ -59,11 +60,12 @@ final class SceneProgram: @unchecked Sendable {
         solid = isBuilt ? device.makeDepthStencilState(descriptor: near) : nil
         flat = isBuilt ? device.makeDepthStencilState(descriptor: any) : nil
         let loader = MTKTextureLoader(device: device)
-        pictures = try style.pictures.map { picture in
+        let loaded: [MTLTexture] = try style.pictures.map { picture in
             guard let url = Bundle.main.url(forResource: picture.name, withExtension: picture.kind) else { throw Missing(name: picture.name) }
             return try loader.newTexture(URL: url, options: [.SRGB: false, .generateMipmaps: picture.softens, .origin: MTKTextureLoader.Origin.topLeft,
                                                               .textureUsage: MTLTextureUsage.shaderRead.rawValue, .textureStorageMode: MTLStorageMode.private.rawValue])
         }
+        pictures = !packs ? loaded : Self.packed(loaded, which: style.pictures.map(\.softens), on: device)
         bodies = style.bodies
         step = try bodies.map { bodies in
             guard let function = library.makeFunction(name: bodies.step) else { throw Missing(name: bodies.step) }
@@ -72,6 +74,29 @@ final class SceneProgram: @unchecked Sendable {
     }
 
     struct Missing: Error { var name: String }
+
+    /// The same pictures in about half the memory, on the graphics chips that can keep them so: a scene of eight large ones
+    /// held 120 MB. Only those that are softened anyway. One that numbers what is where on it (`softens` false) has to stay
+    /// exact. Whatever goes wrong, the picture as it was loaded is used.
+    static func packed(_ pictures: [MTLTexture], which soft: [Bool], on device: MTLDevice) -> [MTLTexture] {
+        guard device.supportsFamily(.apple8), soft.contains(true), let command = device.makeCommandQueue()?.makeCommandBuffer(), let blit = command.makeBlitCommandEncoder() else { return pictures }
+        let all = zip(pictures, soft).map { picture, soft -> MTLTexture in
+            guard soft, picture.width * picture.height > 250_000 else { return picture }
+            let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: picture.pixelFormat, width: picture.width, height: picture.height, mipmapped: picture.mipmapLevelCount > 1)
+            descriptor.mipmapLevelCount = picture.mipmapLevelCount
+            descriptor.usage = .shaderRead; descriptor.storageMode = .private; descriptor.compressionType = .lossy
+            guard let packed = device.makeTexture(descriptor: descriptor) else { return picture }
+            // (Size by size: copied whole, in one call, parts of it came out wrong on an M5, in every launch and not in the same
+            // scenes: pink blocks over the crossing, no large lantern. `testPackedPicturesAreThePictures`.)
+            for level in 0..<picture.mipmapLevelCount {
+                let size = MTLSize(width: max(1, picture.width >> level), height: max(1, picture.height >> level), depth: 1)
+                blit.copy(from: picture, sourceSlice: 0, sourceLevel: level, sourceOrigin: MTLOrigin(), sourceSize: size, to: packed, destinationSlice: 0, destinationLevel: level, destinationOrigin: MTLOrigin())
+            }
+            return packed
+        }
+        blit.endEncoding(); command.commit(); command.waitUntilCompleted()
+        return command.status == .completed ? all : pictures
+    }
 }
 
 extension ShaderStyle {
@@ -79,22 +104,46 @@ extension ShaderStyle {
     /// count by.)
     var passes: [SceneProgram.Pass] {
         typealias Pass = SceneProgram.Pass
-        func dots(_ vertex: String, _ copies: Int) -> Pass { Pass(vertex: vertex, fragment: "wlDotFragment", kind: .point, count: 1, copies: copies, blend: .over) }
+        func dots(_ vertex: String, _ copies: Int, _ fragment: String = "wlDotFragment") -> Pass { Pass(vertex: vertex, fragment: fragment, kind: .point, count: 1, copies: copies, blend: .over) }
         switch self {
+        case .pinScreen: return [Pass(fragment: "wlPinsBackground"), Pass(vertex: "wlPinsFrame", fragment: "wlPinsFrameFragment", count: 54, copies: 4, depth: true), Pass(vertex: "wlPinsVertex", fragment: "wlPinsFragment", kind: .triangleStrip, count: 7, copies: 256 * 230, depth: true)]
+        case .soapBubble: return [Pass(fragment: "wlBubblesBackground"), Pass(vertex: "wlBubbleDust", fragment: "wlBubbleDustFragment", count: 6, copies: 420, blend: .over), Pass(vertex: "wlBubbleVertex", fragment: "wlBubbleFragment", count: 6, copies: 14, blend: .over), Pass(vertex: "wlBubbleDrops", fragment: "wlBubbleDropsFragment", count: 6, copies: 8 * 12, blend: .over)]
+        case .speakers: return [Pass(vertex: "wlSpeakersVertex", fragment: "wlSpeakersBackground"), dots("wlSpeakersDust", 360 + 90, "wlMoteFragment")]
+        case .balloonNight: return [Pass(fragment: "wlBalloonsBackground"), Pass(vertex: "wlBalloonVertex", fragment: "wlBalloonFragment", count: 6, copies: 7, blend: .over), Pass(vertex: "wlBalloonMist", fragment: "wlBalloonMistFragment", count: 6, blend: .over)]
+        case .valves: return [Pass(vertex: "wlValvesVertex", fragment: "wlValvesBackground"), dots("wlValvesDust", 120, "wlMoteFragment")]
+        case .lanterns: return [Pass(vertex: "wlLanternAir", fragment: "wlLanternRiver"), Pass(vertex: "wlLanternVertex", fragment: "wlLanternFragment", count: 6, copies: 76, blend: .over)]
+        case .tape: return [Pass(vertex: "wlTapeVertex", fragment: "wlTapeBackground"), dots("wlTapeDust", 70, "wlMoteFragment")]
+        case .piano: return [Pass(vertex: "wlPianoVertex", fragment: "wlPianoBackground")]
+        case .ferrisWheel: return [Pass(fragment: "wlFerrisBackground"), Pass(vertex: "wlFerrisHaze", fragment: "wlFerrisHazeFragment", count: 6, blend: .over), Pass(vertex: "wlFerrisCarousel", fragment: "wlFerrisCarouselFragment", count: 6, copies: 2, blend: .over), Pass(vertex: "wlFerrisSteelUnder", fragment: "wlFerrisSteelFragment", count: 6, copies: 1104, blend: .over), Pass(vertex: "wlFerrisCabinUnder", fragment: "wlFerrisCabinFragment", count: 6, copies: 24, blend: .over), Pass(vertex: "wlFerrisStreak", fragment: "wlFerrisStreakFragment", count: 6, copies: 420, blend: .over), Pass(vertex: "wlFerrisBulbUnder", fragment: "wlFerrisBulbFragment", count: 6, copies: 1936, blend: .over), Pass(vertex: "wlFerrisSteelBack", fragment: "wlFerrisSteelFragment", count: 6, copies: 552, blend: .over), Pass(vertex: "wlFerrisBulbBack", fragment: "wlFerrisBulbFragment", count: 6, copies: 908, blend: .over), Pass(vertex: "wlFerrisCabin", fragment: "wlFerrisCabinFragment", count: 6, copies: 24, blend: .over), Pass(vertex: "wlFerrisSteelFront", fragment: "wlFerrisSteelFragment", count: 6, copies: 552, blend: .over), Pass(vertex: "wlFerrisBulbFront", fragment: "wlFerrisBulbFragment", count: 6, copies: 1028, blend: .over), Pass(vertex: "wlFerrisRain", fragment: "wlFerrisRainFragment", count: 6, copies: 420, blend: .over)]
+        case .thunderstorm: return [Pass(vertex: "wlStormVertex", fragment: "wlStormBackground"), Pass(vertex: "wlStormTree", fragment: "wlStormTreeFragment", kind: .triangleStrip, count: 40754, blend: .over), Pass(vertex: "wlStormFront", fragment: "wlStormFrontFragment", count: 6, copies: 288, blend: .over), Pass(vertex: "wlStormRain", fragment: "wlStormRainFragment", count: 6, copies: 420, blend: .over)]
+        case .campfire: return [Pass(fragment: "wlCampfireBackground"), Pass(vertex: "wlCampfireMist", fragment: "wlCampfireMistFragment", count: 6, blend: .over), Pass(vertex: "wlCampfireSmoke", fragment: "wlCampfireSmokeFragment", count: 6, blend: .over), Pass(vertex: "wlCampfireFlame", fragment: "wlCampfireFlameFragment", count: 6, copies: 11, blend: .over), Pass(vertex: "wlCampfireSpark", fragment: "wlCampfireSparkFragment", count: 6, copies: 186, blend: .over), Pass(vertex: "wlCampfireFly", fragment: "wlCampfireFlyFragment", count: 6, copies: 34, blend: .over), Pass(vertex: "wlCampfireFront", fragment: "wlCampfireFrontFragment", count: 6, blend: .over)]
+        case .phoneBox: return [Pass(vertex: "wlPhoneVertex", fragment: "wlPhoneBackground")]
+        case .musicBox: return [Pass(vertex: "wlMusicVertex", fragment: "wlMusicGround"), Pass(vertex: "wlMusicPin", fragment: "wlMusicPinFragment", count: 6, copies: 12000, blend: .over), Pass(vertex: "wlMusicVertex", fragment: "wlMusicComb", blend: .over)]
+        case .projector: return [Pass(vertex: "wlProjectorVertex", fragment: "wlProjectorBackground"), Pass(vertex: "wlProjectorDust", fragment: "wlProjectorDustFragment", kind: .point, count: 1, copies: 1700, blend: .over)]
         case .nebula: return [Pass(fragment: "wlNebulaBackground")]
         case .waves: return [Pass(fragment: "wlWavesBackground")]
         case .wormhole: return [Pass(fragment: "wlWormholeBackground")]
         case .paper: return [Pass(fragment: "wlPaperGround")]
+        case .flutedGlass: return [Pass(fragment: "wlFlutedGlassBackground")]
+        case .metalWall: return [Pass(fragment: "wlMetalWallBackground")]
+        case .satin: return [Pass(fragment: "wlSatinBackground")]
         case .pulse: return [Pass(fragment: "wlPulseGround"), dots("wlPulseVertex", 17_000)]
         case .ripple: return [Pass(fragment: "wlRippleGround"), dots("wlRippleVertex", 250 * 170)]
-        case .ridges: return [Pass(fragment: "wlRidgesGround"), Pass(vertex: "wlRidgesVertex", fragment: "wlRidgesFragment", count: 960, copies: 150, depth: true)]
-        case .blocks: return [Pass(fragment: "wlBlocksGround"), Pass(vertex: "wlBlocksVertex", fragment: "wlBlocksFragment", count: 24, copies: 124 * 116, depth: true)]
-        case .ferro: return [Pass(fragment: "wlFerroGround"), Pass(vertex: "wlFerroVertex", fragment: "wlFerroFragment", kind: .triangleStrip, count: 722, copies: 200, depth: true),
-                              Pass(vertex: "wlFerroDrops", fragment: "wlFerroFragment", kind: .triangleStrip, count: 42, copies: 12 * 24, depth: true)]
-        case .jellyfish: return [Pass(fragment: "wlJellyGround"), Pass(vertex: "wlJellyArms", fragment: "wlJellyArmsFragment", kind: .triangleStrip, count: 96, copies: 7 * 14, blend: .over),
-                                 Pass(vertex: "wlJellyVertex", fragment: "wlJellyFragment", kind: .triangleStrip, count: 114, copies: 7 * 20, blend: .over)]
-        case .flock: return [Pass(fragment: "wlFlockGround"), Pass(vertex: "wlFlockVertex", fragment: "wlFlockFragment", count: 6, copies: SceneBodies.Kind.flock.count, blend: .over)]
-        case .lightTrails: return [Pass(fragment: "wlLightTrails")]
+        case .ridges: return [Pass(fragment: "wlRidgesGround"), Pass(vertex: "wlRidgesVertex", fragment: "wlRidgesFragment", kind: .triangleStrip, count: 562, copies: 258, depth: true)]
+        case .blocks: return [Pass(fragment: "wlBlocks2Ground"), Pass(vertex: "wlBlocks2Vertex", fragment: "wlBlocks2Fragment", count: 18, copies: 74 * 62, depth: true)]
+        case .ferro: return [Pass(vertex: "wlFerro2Pool", fragment: "wlFerro2Ground"), Pass(vertex: "wlFerro2Under", fragment: "wlFerro2Fragment", kind: .triangleStrip, count: 422, copies: 100, blend: .over, depth: true), Pass(vertex: "wlFerro2Vertex", fragment: "wlFerro2Fragment", kind: .triangleStrip, count: 562, copies: 140, blend: .over, depth: true), Pass(vertex: "wlFerro2Drops", fragment: "wlFerro2Fragment", kind: .triangleStrip, count: 42, copies: 12 * 18, blend: .over, depth: true)]
+        case .jellyfish: return [Pass(fragment: "wlJellyGround"), Pass(vertex: "wlJellyPlankton", fragment: "wlJellyPlanktonFragment", kind: .point, count: 1, copies: 1100, blend: .over), Pass(vertex: "wlJellyVertex", fragment: "wlJellyFragment", kind: .triangleStrip, count: 114, copies: 17 * 20, blend: .over),
+                                 Pass(vertex: "wlJellyArms", fragment: "wlJellyArmsFragment", kind: .triangleStrip, count: 96, copies: 14 * 7 + 2 * 32 + 53, blend: .over)]
+        case .flock: return [Pass(vertex: "wlFlockLakeVertex", fragment: "wlFlockGround"), Pass(vertex: "wlFlockMirrorVertex", fragment: "wlFlockMirrorFragment", count: 6, copies: SceneBodies.Kind.flock.count / 3, blend: .over),
+                              Pass(vertex: "wlFlockVertex", fragment: "wlFlockFragment", count: 6, copies: SceneBodies.Kind.flock.count, blend: .over), Pass(vertex: "wlFlockReedsVertex", fragment: "wlFlockReeds", count: 6, blend: .over)]
+        case .wetWindow: return [Pass(fragment: "wlWetGround"), Pass(vertex: "wlWetTrack", fragment: "wlWetTrackFragment", kind: .triangleStrip, count: 82, copies: SceneBodies.Kind.wetWindow.count, blend: .over),
+                                 Pass(vertex: "wlWetDrop", fragment: "wlWetDropFragment", count: 6, copies: SceneBodies.Kind.wetWindow.count, blend: .over)]
+        case .northernLights: return [Pass(fragment: "wlNorthernLights2Background"), Pass(vertex: "wlNorthStar", fragment: "wlNorthStarFragment", kind: .point, count: 1, copies: 2700, blend: .light), Pass(vertex: "wlNorth2Curtain", fragment: "wlNorth2CurtainFragment", kind: .triangleStrip, count: 2 * 560, copies: 10, blend: .light), Pass(vertex: "wlNorth2Land", fragment: "wlNorth2LandFragment", count: 6, blend: .over)]
+        case .mistyLake: return [Pass(fragment: "wlMistyLake2Background")]
+        case .moonlitSea: return [Pass(fragment: "wlMoonlitSeaBackground")]
+        case .promenade: return [Pass(fragment: "wlPromenade2Background")]
+        case .wetCrossing: return [Pass(vertex: "wlWetCrossing2Vertex", fragment: "wlWetCrossing2Background")]
+        case .lightTrails: return [Pass(vertex: "wlCityVertex", fragment: "wlLightTrails")]
         }
     }
 }
@@ -142,25 +191,49 @@ final class SceneSoundBuffers {
 
 extension ShaderStyle {
     struct Picture { var name: String, kind: String, softens: Bool }
-    /// Light Trails is lit from a photograph: how light each place is, and
-    /// which window it belongs to, and the road with its traffic by itself (made by
-    /// Tools/city-night.swift).
+    /// Light Trails is lit from a photograph: the light and the colour of each
+    /// place, which window it belongs to, the road with its traffic by itself, and the
+    /// walls between the windows (made by Tools/city-night.swift). Flock flies over one: its evening sky, and what
+    /// stands before it, trees and reeds (Tools/lake-evening.swift). Wet Window looks through one (Tools/wet-window.swift).
     var pictures: [Picture] {
-        self == .lightTrails ? [Picture(name: "CityNight", kind: "jpg", softens: true), Picture(name: "CityWindows", kind: "png", softens: false),
-                                 Picture(name: "CityRoad", kind: "jpg", softens: true)] : []
+        switch self {
+        case .lightTrails: return [Picture(name: "CityNight", kind: "jpg", softens: true), Picture(name: "CityWindows", kind: "png", softens: false),
+                                   Picture(name: "CityRoad", kind: "jpg", softens: true), Picture(name: "CityWalls", kind: "jpg", softens: true)]
+        case .wetWindow: return [Picture(name: "RainGlass", kind: "jpg", softens: true), Picture(name: "RainBehind", kind: "jpg", softens: true), Picture(name: "RainLamps", kind: "png", softens: false)]
+        case .northernLights: return [Picture(name: "NorthSky", kind: "jpg", softens: true), Picture(name: "NorthGround", kind: "jpg", softens: true), Picture(name: "NorthShape", kind: "jpg", softens: true), Picture(name: "NorthLight", kind: "png", softens: true)]
+        case .mistyLake: return [Picture(name: "MistHill", kind: "jpg", softens: true), Picture(name: "MistDepth", kind: "jpg", softens: true), Picture(name: "MistLamps", kind: "png", softens: true), Picture(name: "MistOwners", kind: "png", softens: false), Picture(name: "MistCloud", kind: "jpg", softens: true), Picture(name: "MistRipple", kind: "jpg", softens: true), Picture(name: "MistRows", kind: "png", softens: true)]
+        case .moonlitSea: return [Picture(name: "SeaSurface", kind: "jpg", softens: true), Picture(name: "SeaTone", kind: "png", softens: false), Picture(name: "SeaSky", kind: "jpg", softens: true)]
+        case .promenade: return [Picture(name: "PromenadeDark", kind: "jpg", softens: true), Picture(name: "PromenadeLight", kind: "jpg", softens: true), Picture(name: "PromenadeLamps", kind: "png", softens: false)]
+        case .wetCrossing: return [Picture(name: "Crossing", kind: "jpg", softens: true), Picture(name: "CrossingLamps", kind: "png", softens: false), Picture(name: "CrossingCar", kind: "png", softens: true)]
+        case .flock: return [Picture(name: "LakeSky", kind: "jpg", softens: true), Picture(name: "LakeShapes", kind: "jpg", softens: true)]
+        case .soapBubble: return [Picture(name: "BubbleRoom", kind: "jpg", softens: true), Picture(name: "BubbleCorner", kind: "jpg", softens: true)]
+        case .speakers: return [Picture(name: "SpeakersLamps0", kind: "jpg", softens: true), Picture(name: "SpeakersLamps1", kind: "jpg", softens: true), Picture(name: "SpeakersLamps2", kind: "jpg", softens: true), Picture(name: "SpeakersLamps3", kind: "jpg", softens: true), Picture(name: "SpeakersParts", kind: "png", softens: false)]
+        case .balloonNight: return [Picture(name: "BalloonsValley", kind: "jpg", softens: true), Picture(name: "BalloonsLight", kind: "jpg", softens: true), Picture(name: "BalloonsPanels", kind: "png", softens: true), Picture(name: "BalloonsCover", kind: "png", softens: true), Picture(name: "BalloonsPlace", kind: "png", softens: true)]
+        case .valves: return [Picture(name: "ValvesLamps0", kind: "jpg", softens: true), Picture(name: "ValvesLamps1", kind: "jpg", softens: true), Picture(name: "ValvesLamps2", kind: "jpg", softens: true), Picture(name: "ValvesLamps3", kind: "jpg", softens: true)]
+        case .lanterns: return [Picture(name: "LanternA", kind: "jpg", softens: true), Picture(name: "LanternB", kind: "jpg", softens: true), Picture(name: "LanternUnder", kind: "jpg", softens: true), Picture(name: "LanternsA", kind: "jpg", softens: true), Picture(name: "LanternsB", kind: "jpg", softens: true), Picture(name: "LanternsUnder", kind: "jpg", softens: true), Picture(name: "LanternBank", kind: "jpg", softens: true), Picture(name: "LanternWater", kind: "jpg", softens: true), Picture(name: "LanternMist", kind: "jpg", softens: true)]
+        case .tape: return [Picture(name: "TapeLamps0", kind: "jpg", softens: true), Picture(name: "TapeLamps1", kind: "jpg", softens: true), Picture(name: "TapeLamps2", kind: "jpg", softens: true), Picture(name: "TapeLamps3", kind: "jpg", softens: true), Picture(name: "TapeTape", kind: "png", softens: true)]
+        case .piano: return [Picture(name: "Piano0", kind: "jpg", softens: true), Picture(name: "Piano1", kind: "jpg", softens: true), Picture(name: "Piano2", kind: "jpg", softens: true), Picture(name: "Piano3", kind: "jpg", softens: true), Picture(name: "PianoAbove", kind: "jpg", softens: true), Picture(name: "PianoColours", kind: "jpg", softens: true), Picture(name: "PianoMap", kind: "png", softens: false)]
+        case .ferrisWheel: return [Picture(name: "FerrisFair", kind: "jpg", softens: true), Picture(name: "FerrisGround", kind: "png", softens: true), Picture(name: "FerrisCabin", kind: "png", softens: true), Picture(name: "FerrisCabinmask", kind: "png", softens: true), Picture(name: "FerrisLife", kind: "jpg", softens: true), Picture(name: "FerrisCarousel", kind: "png", softens: true), Picture(name: "FerrisMore", kind: "jpg", softens: true)]
+        case .thunderstorm: return [Picture(name: "StormLamps0", kind: "jpg", softens: true), Picture(name: "StormLamps1", kind: "jpg", softens: true), Picture(name: "StormLamps2", kind: "jpg", softens: true), Picture(name: "StormLamps3", kind: "jpg", softens: true), Picture(name: "StormTree", kind: "png", softens: false), Picture(name: "StormField", kind: "jpg", softens: true), Picture(name: "StormFront", kind: "jpg", softens: true)]
+        case .campfire: return [Picture(name: "CampfireFire", kind: "jpg", softens: true), Picture(name: "CampfireRest", kind: "jpg", softens: true), Picture(name: "CampfireFlame", kind: "jpg", softens: false), Picture(name: "CampfireLife", kind: "jpg", softens: true), Picture(name: "CampfireFront", kind: "png", softens: true)]
+        case .phoneBox: return [Picture(name: "BoxLamps", kind: "jpg", softens: true), Picture(name: "BoxFog", kind: "jpg", softens: true), Picture(name: "BoxColours", kind: "jpg", softens: true), Picture(name: "BoxReceiver", kind: "jpg", softens: true), Picture(name: "BoxAir", kind: "jpg", softens: true)]
+        case .musicBox: return [Picture(name: "MusicComb", kind: "jpg", softens: true), Picture(name: "MusicWorks", kind: "jpg", softens: true), Picture(name: "MusicMore", kind: "jpg", softens: true), Picture(name: "MusicCombTone", kind: "jpg", softens: true), Picture(name: "MusicTone", kind: "jpg", softens: true)]
+        case .projector: return [Picture(name: "ProjectorLamps0", kind: "jpg", softens: true), Picture(name: "ProjectorLamps1", kind: "jpg", softens: true), Picture(name: "ProjectorLamps2", kind: "jpg", softens: true)]
+        default: return []
+        }
     }
     /// The scene whose pieces are where they are because of where they were.
-    var bodies: SceneBodies.Kind? { self == .flock ? .flock : nil }
+    var bodies: SceneBodies.Kind? { self == .flock ? .flock : self == .wetWindow ? .wetWindow : self == .pinScreen ? .pins : self == .soapBubble ? .bubbles : nil }
 }
 
-/// Flock's birds on one surface, moved on the GPU.
+/// Flock's birds, or Wet Window's running drops, on one surface, moved on the GPU.
 @MainActor
 final class SceneBodies {
     enum Kind {
-        case flock
-        var step: String { "wlFlockStep" }
-        var count: Int { 26_000 }
-        /// Bytes each: `Bird` in SceneShaders.metal.
+        case flock, wetWindow, pins, bubbles
+        var step: String { switch self { case .flock: return "wlFlockStep"; case .wetWindow: return "wlWetStep"; case .pins: return "wlPinsStep"; case .bubbles: return "wlBubbleStep" } }
+        var count: Int { switch self { case .flock: return 38_000; case .wetWindow: return 48; case .pins: return 256 * 230; case .bubbles: return 13 } }
+        /// Bytes each: `Bird`, `Run`, `Pin` and `Suds` in SceneShaders.metal.
         var size: Int { 32 }
     }
     /// `Plate` in SceneShaders.metal.

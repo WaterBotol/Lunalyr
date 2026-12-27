@@ -302,7 +302,7 @@ struct PlayerResultsList: View {
                         Color.white.opacity(P.Fill.placeholder)
                     } else {
                         RemoteCover(url: result.artworkURL, symbol: result.kind == .album ? "square.stack" : "music.note",
-                                    lookup: result.artworkURL == nil && player == .appleMusic ? (result.title, result.artist) : nil,
+                                    lookup: result.artworkURL == nil && player == .appleMusic ? PlayerFaces.Song(title: result.title, artist: result.artist, album: result.album).track : nil,
                                     persistentID: { if case .libraryTrack(let id) = result.target { return id } else { return nil } }())
                     }
                 }
@@ -458,6 +458,8 @@ struct PlayerQueueList: View {
         .accessibilityLabel(item.artist.isEmpty ? item.title : "\(item.title) by \(item.artist)")
         .accessibilityHint(current ? "Now playing" : place == .earlier ? "Played earlier" : "Up next")
         .accessibilityAddTraits(.isButton)
+        // (An element of its own loses the button's press.)
+        .accessibilityAction { onTap(item) }
         .accessibilityAction(named: current ? (isPlaying ? "Pause" : "Play") : "Play") { onTap(item) }
     }
 
@@ -470,7 +472,7 @@ struct PlayerQueueList: View {
         } else if preview != nil {
             Color.white.opacity(P.Fill.placeholder)
         } else {
-            RemoteCover(url: nil, symbol: "music.note", lookup: (item.title, item.artist), persistentID: item.persistentID)
+            RemoteCover(url: nil, symbol: "music.note", lookup: PlayerFaces.Song(item).track, persistentID: item.persistentID)
         }
     }
 }

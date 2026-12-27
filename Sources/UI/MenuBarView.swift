@@ -24,6 +24,7 @@ struct MenuBarView: View {
     /// times a second, which must not redraw the panel.
     @State private var audioPhase = MenuBarAudioStatus.Phase.hidden
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var alone = WallpaperOnly.shared
 
     var body: some View {
         let statuses = MenuBarStatusBanners.raised(playing: playing, settings: settings, extras: extras,
@@ -50,8 +51,6 @@ struct MenuBarView: View {
                 .opacity(0)
                 .accessibilityHidden(true)
         }
-        // The panel acts on the monitor whose menu bar it opened from.
-        .onAppear { MenuBarMonitor.panelOpened() }
         .onReceive(models.resolved.audio.$state.removeDuplicates()) {
             audioPhase = MenuBarAudioStatus.phase(after: audioPhase, state: $0)
         }
@@ -75,19 +74,22 @@ struct MenuBarView: View {
             }
             // What's new, the first launch after an update (WhatsNew.swift).
             WhatsNewSlot(state: whatsNew ?? .shared)
-            MenuBarNowPlaying()
-                .focusSection()
+            if !alone.isOn { MenuBarNowPlaying().focusSection() }
             if !statuses.isEmpty {
                 MenuPanelSeparator()
                 MenuBarStatusBanners(statuses: statuses, audioPhase: audioPhase)
                     .focusSection()
                     .transition(.asymmetric(insertion: .opacity, removal: .identity))
             }
-            MenuPanelSeparator()
-            MenuBarTiles()
-                .focusSection()
-            MenuPanelSeparator()
-            if extras.karaoke {
+            if !alone.isOn {
+                MenuPanelSeparator()
+                MenuBarTiles()
+                    .focusSection()
+                MenuPanelSeparator()
+            }
+            if alone.isOn {
+                MenuBarWallpaperOnly(alone: alone).focusSection()
+            } else if extras.karaoke {
                 // Karaoke's own settings in place of the usual rows.
                 MenuBarKaraokePanel()
             } else {
@@ -295,17 +297,10 @@ struct MenuBarView: View {
 /// Layout row all act on and report that monitor, as Settings then does.
 /// With Same on Every Monitor on, every monitor already shows one look.
 enum MenuBarMonitor {
-    /// The display under the pointer: the menu bar just clicked is on it.
-    @MainActor static func clickedDisplay() -> String? {
-        let pointer = NSEvent.mouseLocation
-        guard let screen = NSScreen.screens.first(where: { NSMouseInRect(pointer, $0.frame, false) }),
-              let id = screen.versoDisplayID else { return nil }
-        return FloatingFrame.cachedKey(id)
-    }
-
-    @MainActor static func panelOpened() {
+    /// `MenuBarItem` says which screen the panel opened on.
+    @MainActor static func panelOpened(on screen: NSScreen) {
         guard !AppRuntime.isUnitTesting, !LyricStyles.shared.sameEverywhere,
-              NSScreen.screens.count > 1, let display = clickedDisplay() else { return }
-        LyricStyles.shared.edit(display: display)
+              NSScreen.screens.count > 1, let id = screen.versoDisplayID else { return }
+        LyricStyles.shared.edit(display: FloatingFrame.cachedKey(id))
     }
 }

@@ -282,6 +282,39 @@ final class WallpaperEnergyTests: XCTestCase {
         XCTAssertEqual(requests.count, 3, "compiled effects are kept")
     }
 
+    /// With a new wallpaper for each song, every scene there had been kept its pictures for as long as the app ran.
+    @MainActor
+    func testScenesNobodySeesLetGoOfTheirPictures() throws {
+        let gpu = try shaderGPU(); var now: TimeInterval = 100, made: [ShaderStyle] = []
+        let cache = ShaderPipelineCache(compiler: { style, gpu, done in made.append(style); done(try? SceneProgram(style, device: gpu.device, library: gpu.library)); return true }, gpus: { _ in gpu }, clock: { now })
+        func show(_ style: ShaderStyle) { XCTAssertNotNil(cache.pipeline(for: style, on: gpu), style.title) }
+        func there(_ style: ShaderStyle) -> Bool { let is_ = cache.isSettled(style, on: gpu); return is_ }
+        show(.nebula); show(.flock); now += 60; show(.soapBubble)
+        XCTAssertTrue(there(.flock), "the one seen last stays")
+        now += 60; show(.wetCrossing)
+        XCTAssertTrue(there(.soapBubble)); XCTAssertFalse(there(.flock), "the one before it goes"); XCTAssertTrue(there(.nebula), "one without pictures stays")
+        // In a crossfade both are being drawn, however many there were.
+        now += 1; show(.soapBubble); now += 1; show(.wetCrossing); now += 1; show(.northernLights)
+        XCTAssertTrue(there(.soapBubble)); XCTAssertTrue(there(.wetCrossing))
+        // One that a surface shows stays, though it has long stood still under a full-screen app.
+        let renderer = ShaderBackgroundRenderer(cache: cache); _ = renderer.adoptDisplayGPU(); renderer.frame = .init(style: .northernLights, time: 3, flow: 2, palette: AlbumWallpaperPalette(grid: ColorExtractor.fallbackHSBPalette), vividness: 1, budget: ShaderRenderBudget.preview)
+        now += 600; show(.flock); now += 600; show(.soapBubble); now += 600; show(.flock); XCTAssertTrue(there(.northernLights)); _ = renderer
+        // Shown again, it is made again.
+        let before = made.count; now += 60; show(.wetCrossing); XCTAssertEqual(made.count, before + 1); XCTAssertEqual(made.last, .wetCrossing)
+    }
+
+    /// The soft pictures are kept in about half the memory; one that says what is where stays exact.
+    @MainActor
+    func testPicturesArePackedOnTheGraphicsChip() throws {
+        let gpu = try shaderGPU(); guard gpu.device.supportsFamily(.apple8) else { throw XCTSkip("this chip cannot") }
+        let program = try SceneProgram(.piano, device: gpu.device, library: gpu.library); XCTAssertEqual(program.pictures.count, ShaderStyle.piano.pictures.count)
+        for (texture, picture) in zip(program.pictures, ShaderStyle.piano.pictures) {
+            XCTAssertEqual(texture.compressionType, picture.softens ? .lossy : .lossless, picture.name); XCTAssertEqual(texture.mipmapLevelCount > 1, picture.softens, picture.name)
+            if picture.softens { XCTAssertLessThan(Double(texture.allocatedSize), Double(texture.width * texture.height) * 4 * 4 / 3 * 0.65, picture.name) }
+        }
+        print("ZZ piano", program.pictures.reduce(0) { $0 + $1.allocatedSize } / 1_000_000, "MB")
+    }
+
     @MainActor
     func testAnEffectStillCompilingIsNotSettled() throws {
         let gpu = try shaderGPU()
@@ -700,7 +733,9 @@ final class WallpaperEnergyTests: XCTestCase {
             let red = try metalRender(style, palette: cover(0.0), size: size, vividness: 1), blue = try metalRender(style, palette: cover(0.6), size: size, vividness: 1)
             let heard = try metalRender(style, palette: cover(0.0), size: size, vividness: 1, music: loud, sound: song)
             func mean(_ pixels: [UInt8], _ channel: Int) -> Double { stride(from: channel, to: pixels.count, by: 4).reduce(0) { $0 + Double(pixels[$1]) } / Double(pixels.count / 4) / 255 }
-            XCTAssertGreaterThan(mean(red, 0), mean(red, 2), "\(style.title) in a red cover"); XCTAssertGreaterThan(mean(blue, 2), mean(blue, 0), "\(style.title) in a blue one")
+            // (These keep their own light, lamps, a blue night, a fire or brass: there the cover shows in how far the two differ.)
+            if [.wetWindow, .moonlitSea, .promenade, .wetCrossing, .campfire, .musicBox].contains(style) { XCTAssertGreaterThan(mean(blue, 2) - mean(blue, 0), mean(red, 2) - mean(red, 0) + 0.02, style.title) }
+            else { XCTAssertGreaterThan(mean(red, 0), mean(red, 2), "\(style.title) in a red cover"); XCTAssertGreaterThan(mean(blue, 2), mean(blue, 0), "\(style.title) in a blue one") }
             for pixels in [red, blue, heard] {
                 let light = 0.2126 * mean(pixels, 0) + 0.7152 * mean(pixels, 1) + 0.0722 * mean(pixels, 2)
                 XCTAssertGreaterThan(light, 0.02, style.title); XCTAssertLessThan(light, 0.72, style.title)
@@ -710,12 +745,50 @@ final class WallpaperEnergyTests: XCTestCase {
         }
     }
 
+    /// The pictures in half the memory (`SceneProgram.packed`) are the same pictures: whole blocks of five wallpapers were pink
+    /// or missing, in every launch, and in which ones hung on what had been loaded before. So all of them, twice over, small
+    /// (their softened sizes) and large (the picture itself).
+    @MainActor
+    func testPackedPicturesAreThePictures() throws {
+        let palette = AlbumWallpaperPalette(grid: ColorExtractor.fallbackHSBPalette), all = ShaderStyle.allCases.filter { !$0.pictures.isEmpty }
+        for (size, times) in [(CGSize(width: 192, height: 108), 2), (CGSize(width: 1600, height: 900), 1)] {
+            let whole = try all.map { style in try autoreleasepool { try metalRender(style, palette: palette, size: size, vividness: 1, packs: false) } }
+            for _ in 0..<times { for (style, whole) in zip(all, whole) { try autoreleasepool {
+                let packed = try metalRender(style, palette: palette, size: size, vividness: 1)
+                var far = 0; for i in whole.indices { far += abs(Int(whole[i]) - Int(packed[i])) }
+                XCTAssertLessThan(Double(far) / Double(whole.count), 1.2, "\(style.title), \(Int(size.width)) wide")
+            } } }
+        }
+    }
+
+    /// "all the wallpapers work on any aspect ratio right???" (the owner, 27 Dec 2026): a vertical screen
+    /// cuts nothing off at its sides, and the lake reaches its foot; a very wide one still has water in it.
+    @MainActor
+    func testVerticalAndVeryWideScreensShowTheWholePicture() throws {
+        let palette = AlbumWallpaperPalette(grid: ColorExtractor.fallbackHSBPalette)
+        /// How much neighbours along a strip of the picture differ, 0 to 255 (red, green and blue together).
+        func detail(_ style: ShaderStyle, _ size: CGSize, columns: Range<Int>, rows: Range<Int>) throws -> Double {
+            let pixels = try metalRender(style, palette: palette, size: size, vividness: 1), wide = Int(size.width)
+            var most = 0.0, sum = 0.0, count = 0.0
+            for x in columns { for y in rows.dropLast() { for c in 0..<3 {
+                let step = abs(Double(pixels[(y * wide + x) * 4 + c]) - Double(pixels[((y + 1) * wide + x) * 4 + c])); most = max(most, step); sum += step; count += 1
+            } } }
+            return style == .mistyLake || style == .flock ? sum / count : most
+        }
+        let vertical = CGSize(width: 180, height: 320), wide = CGSize(width: 640, height: 180)
+        for style in [ShaderStyle.pulse, .ferro] { for side in [0..<3, 177..<180] {
+            XCTAssertLessThan(try detail(style, vertical, columns: side, rows: 0..<320), 12, "\(style.title) is cut off at \(side)")
+        } }
+        XCTAssertGreaterThan(try detail(.mistyLake, vertical, columns: 0..<180, rows: 270..<320), 0.25, "the lake is flat at its foot")
+        XCTAssertGreaterThan(try detail(.flock, wide, columns: 0..<640, rows: 130..<180), 1.5, "no water with the trees in it")
+    }
+
     @MainActor
     private func metalRender(_ style: ShaderStyle, palette: AlbumWallpaperPalette, size: CGSize,
-                             vividness: Double, music: ShaderBackgroundRenderer.Music = .init(), sound: SceneSound? = nil) throws -> [UInt8] {
+                             vividness: Double, music: ShaderBackgroundRenderer.Music = .init(), sound: SceneSound? = nil, packs: Bool = true) throws -> [UInt8] {
         let gpu = try shaderGPU()
         let device = gpu.device
-        let pipeline = try SceneProgram(style, device: gpu.device, library: gpu.library)
+        let pipeline = try SceneProgram(style, device: gpu.device, library: gpu.library, packs: packs)
         let width = Int(size.width), height = Int(size.height)
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
         descriptor.usage = [.renderTarget]
@@ -756,5 +829,56 @@ final class WallpaperEnergyTests: XCTestCase {
             context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         }
         return pixels
+    }
+
+    /// A scene on screen draws by itself, from its display's link, at the rate
+    /// it is given, and stops with the wallpaper (25 Dec 2026: SwiftUI's clock
+    /// used to work out the whole desktop again for every frame of it).
+    @MainActor func testASceneKeepsItsOwnTime() async throws {
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 120), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let view = NSView(frame: CGRect(x: 0, y: 0, width: 200, height: 120))
+        var times: [Double] = []
+        let ticker = SceneTicker { times.append($0) }
+        ticker.run(SceneDrive(interval: 1.0 / 30, ambient: 1, speed: 1), for: view)
+        XCTAssertFalse(ticker.isRunning, "no window yet, no clock")
+        window.contentView = view
+        ticker.run(SceneDrive(interval: 1.0 / 30, ambient: 1, speed: 1), for: view)
+        XCTAssertTrue(ticker.isRunning)
+        window.orderFrontRegardless(); defer { window.close() }
+        try await Task.sleep(for: .seconds(1))
+        if times.count > 5 {
+            // (Behind a locked screen a link may not run; when it does, forwards and no faster than asked.)
+            XCTAssertLessThan(times.count, 45)
+            XCTAssertTrue(zip(times, times.dropFirst()).allSatisfy { $0 < $1 })
+        }
+        ticker.run(nil, for: view)
+        let stopped = times.count
+        try await Task.sleep(for: .seconds(0.2))
+        XCTAssertEqual(times.count, stopped); XCTAssertFalse(ticker.isRunning)
+        ticker.stop()
+    }
+
+    /// Nothing to move to for a few seconds, and a listening scene is drawn
+    /// half as often; the first sound has it back at once.
+    @MainActor func testAListeningSceneRestsInSilence() {
+        var rest = SceneRest(); let drive = SceneDrive(interval: 1.0 / 60, ambient: 1, speed: 1)
+        XCTAssertFalse(rest.look(hears: true, level: 0, at: 100)); XCTAssertEqual(rest.paced(drive), drive)
+        XCTAssertFalse(rest.look(hears: true, level: 0, at: 102.9))
+        XCTAssertTrue(rest.look(hears: true, level: 0, at: 103)); XCTAssertEqual(rest.paced(drive)?.interval, SceneRest.interval)
+        XCTAssertFalse(rest.look(hears: true, level: 0, at: 160), "told once")
+        var slow = drive; slow.interval = 1.0 / 15
+        XCTAssertEqual(rest.paced(slow), slow, "never faster than was chosen"); XCTAssertNil(rest.paced(nil))
+        XCTAssertTrue(rest.look(hears: true, level: 0.3, at: 160.1)); XCTAssertEqual(rest.paced(drive), drive)
+        // A break of a second or two is no silence, and a scene that does not listen keeps its rate.
+        for i in 0..<20 { XCTAssertFalse(rest.look(hears: true, level: i % 4 == 0 ? 0.2 : 0, at: 161 + Double(i) * 0.5)) }
+        for i in 0..<20 { XCTAssertFalse(rest.look(hears: false, level: 0, at: 200 + Double(i))) }
+    }
+
+    /// The clocks it reads are every surface's: slowed for the ambient scenes, forwards only.
+    @MainActor func testTheSharedClocks() {
+        let drive = SceneDrive(interval: 1.0 / 60, ambient: 1, speed: 1), start = Date().timeIntervalSinceReferenceDate + 100
+        var last = drive.phases(at: start)
+        for i in 1...60 { let next = drive.phases(at: start + Double(i) / 60); XCTAssertGreaterThan(next.colour, last.colour); XCTAssertGreaterThan(next.flow, last.flow); XCTAssertGreaterThan(next.visualizer, last.visualizer); last = next }
     }
 }

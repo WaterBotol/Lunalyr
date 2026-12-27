@@ -41,8 +41,7 @@ final class NativeGroupingPreviewTests: XCTestCase {
         ]
     }
 
-    static let layouts: [(LyricComposition, Double)] = [(.mosaic, 0.9), (.hinge, 0.58), (.portal, 0.05),
-                                                         (.torque, 0.75), (.fable, 0.12)]
+    static let layouts: [(LyricComposition, Double)] = [(.hinge, 0.58), (.torque, 0.75), (.carousel, 0.12)]
 
     func testWriteNativeGroupingSheets() throws {
         let environment = ProcessInfo.processInfo.environment
@@ -55,50 +54,45 @@ final class NativeGroupingPreviewTests: XCTestCase {
                                 notifications: NotificationCenter())
         let stage = CGSize(width: 960, height: 400), base: CGFloat = 52, scale: CGFloat = 0.5
         let columns = 7
-        // Mosaic picks each word's setting by seed: three seeds show all three.
-        let seeds = [3, 8, 21]
         for (composition, hue) in Self.layouts {
-            let rowSeeds = composition == .mosaic ? seeds : [3]
-            let rows = Self.samples.count * rowSeeds.count
+            let seed = 3
+            let rows = Self.samples.count
             let cell = CGSize(width: (stage.width * scale).rounded(), height: (stage.height * scale).rounded())
             let sheet = NSImage(size: NSSize(width: cell.width * CGFloat(columns) + CGFloat(columns - 1) * 2,
                                              height: cell.height * CGFloat(rows) + CGFloat(rows - 1) * 2))
             var images: [(NSBitmapImageRep, CGRect)] = []
             var row = 0
             for sample in Self.samples {
-                for seed in rowSeeds {
-                    let first = sample.words.map(\.start).min() ?? 1
-                    let last = sample.words.map(\.end).max() ?? 1
-                    // Seven moments across the line, offset so most fall part way into a token.
-                    let span: Double = last - first
-                    let steps = Double(columns - 1)
-                    let times: [Double] = (0..<columns).map { (index: Int) -> Double in
-                        let offset: Double = span * Double(index) / steps
-                        return first + 0.13 + offset
-                    }
-                    for (column, time) in times.enumerated() {
-                        let view = ZStack {
-                            LinearGradient(colors: [Color(hue: hue, saturation: 0.55, brightness: 0.32),
-                                                    Color(hue: hue, saturation: 0.6, brightness: 0.08)],
-                                           startPoint: .topLeading, endPoint: .bottomTrailing)
-                            StageLyricView(words: sample.words, glue: sample.glue, time: time, stageSize: stage,
-                                           baseSize: base, mood: .neutral, composition: composition, seed: seed,
-                                           settings: settings)
-                                .environment(\.lyricInk, LyricInk())
-                                .environment(\.colorScheme, .dark)
-                            Text(String(format: "%@ %@ s%d %.2fs", composition.rawValue, sample.name, seed, time))
-                                .font(.system(size: 22)).foregroundStyle(.white.opacity(0.5))
-                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(8)
-                        }
-                        .frame(width: stage.width, height: stage.height)
-                        let rep = try LayoutReworkStageAPreviewTests.bitmap(view, size: stage,
-                                                                            window: [.portal, .mosaic].contains(composition))
-                        let y = sheet.size.height - CGFloat(row + 1) * cell.height - CGFloat(row) * 2
-                        images.append((rep, CGRect(x: CGFloat(column) * (cell.width + 2), y: y,
-                                                   width: cell.width, height: cell.height)))
-                    }
-                    row += 1
+                let first = sample.words.map(\.start).min() ?? 1
+                let last = sample.words.map(\.end).max() ?? 1
+                // Seven moments across the line, offset so most fall part way into a token.
+                let span: Double = last - first
+                let steps = Double(columns - 1)
+                let times: [Double] = (0..<columns).map { (index: Int) -> Double in
+                    let offset: Double = span * Double(index) / steps
+                    return first + 0.13 + offset
                 }
+                for (column, time) in times.enumerated() {
+                    let view = ZStack {
+                        LinearGradient(colors: [Color(hue: hue, saturation: 0.55, brightness: 0.32),
+                                                Color(hue: hue, saturation: 0.6, brightness: 0.08)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing)
+                        StageLyricView(words: sample.words, glue: sample.glue, time: time, stageSize: stage,
+                                       baseSize: base, mood: .neutral, composition: composition, seed: seed,
+                                       settings: settings)
+                            .environment(\.lyricInk, LyricInk())
+                            .environment(\.colorScheme, .dark)
+                        Text(String(format: "%@ %@ s%d %.2fs", composition.rawValue, sample.name, seed, time))
+                            .font(.system(size: 22)).foregroundStyle(.white.opacity(0.5))
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(8)
+                    }
+                    .frame(width: stage.width, height: stage.height)
+                    let rep = try LayoutReworkStageAPreviewTests.bitmap(view, size: stage, window: false)
+                    let y = sheet.size.height - CGFloat(row + 1) * cell.height - CGFloat(row) * 2
+                    images.append((rep, CGRect(x: CGFloat(column) * (cell.width + 2), y: y,
+                                               width: cell.width, height: cell.height)))
+                }
+                row += 1
             }
             sheet.lockFocus()
             NSColor.black.setFill()
@@ -111,8 +105,8 @@ final class NativeGroupingPreviewTests: XCTestCase {
         }
     }
 
-    /// Scattered and Echo, a row with the line's glue as written (as before
-    /// they parted a long run) above a row as the wallpaper now sets it.
+    /// Scattered, a row with the line's glue as written (as before it parted
+    /// a long run) above a row as the wallpaper now sets it.
     func testWriteFlowSheets() throws {
         let environment = ProcessInfo.processInfo.environment
         guard let dir = environment["LUNALYR_NATIVE_PREVIEW_DIR"] else {
@@ -121,7 +115,7 @@ final class NativeGroupingPreviewTests: XCTestCase {
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         let stage = CGSize(width: 960, height: 400), base: CGFloat = 52
         let picked = Self.samples.filter { ["ja", "ja-katakana", "zh", "ko", "th"].contains($0.name) }
-        for (composition, hue) in [(LyricComposition.scattered, 0.72), (.echo, 0.62)] {
+        for (composition, hue) in [(LyricComposition.scattered, 0.72)] {
             let sheet = VStack(spacing: 2) {
                 ForEach(Array(picked.enumerated()), id: \.offset) { _, sample in
                     ForEach([false, true], id: \.self) { parted in
@@ -165,7 +159,7 @@ final class NativeGroupingPreviewTests: XCTestCase {
                            startPoint: .topLeading, endPoint: .bottomTrailing)
             LyricLineView(words: sample.words, time: time, stageSize: stage, baseSize: base, mood: .neutral,
                           composition: composition, seed: 3, readings: [:], lineEnd: last + 0.4,
-                          exitStart: last + 2, glue: glue, phraseGlue: parted ? sample.glue : nil)
+                          exitStart: last + 2, glue: glue)
                 .modifier(FittedLyricStage(available: stage, userScale: 1, neutral: 0.75))
                 .frame(width: stage.width, height: stage.height)
             Text(String(format: "%@ %@ %@ %.2fs", composition.rawValue, sample.name, parted ? "now" : "was", time))

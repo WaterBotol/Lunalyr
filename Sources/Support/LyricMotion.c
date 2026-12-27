@@ -143,11 +143,10 @@ VCWordMotion vc_word_motion(double time, double start, double end, double cadenc
     if (reduced || m.heat <= 0) return m;
     double hot = fmin(m.heat, 1), held = smooth((duration - .25) / 1.1);
     double arc = sin(clamp(age / duration, 0, 1)*PI);
-    double wind = vc_noise2(seed, age*(.75 + .4*energy))*held;
-    m.x = vc_noise(seed ^ 0x9E37ULL, age*.6)*.025*held*hot;
-    m.y = (-.13*held*arc + wind*.055 - energy*.035)*hot;
-    m.scale = 1 + (held*arc*.12 + energy*.045)*hot;
-    m.angle = wind*1.2*hot;
+    /* A held word grows a little and slowly, once, and does not wander: they
+       "keep moving around and jiggling so much" (the owner, 25 Dec 2026). */
+    m.y = (-.02*held*arc - energy*.01)*hot;
+    m.scale = 1 + (held*arc*.04 + energy*.02)*hot;
     return m;
 }
 
@@ -297,15 +296,12 @@ VCWordPose vc_rolling_pose(int style, double rank, double age, double duration,
         p.angle = sin(phase+rank*.18)*(1.4+1.6*(1-focus));
     }
     if (!reduced && age >= 0) {
-        /* Noise, not a sine: zero at the onset (no step), never periodic, and
-           seeded per timed word so two lines never breathe in unison. */
+        /* One slow swell over the word, and no wandering: a held word is
+           still (the owner, 25 Dec 2026). */
         double sustain = smooth((duration-.35)/1.4);
         double vocalArc = sin(clamp(age/duration, 0, 1)*PI);
         double attack = smooth(age/.12);
-        double breath = vc_noise2(seed, age*(.32+energy*.3))*sustain*attack;
-        p.y += breath*.055*focus;
-        p.scale += focus*(sustain*vocalArc*.12+energy*.07*attack);
-        p.angle += vc_noise(seed ^ 0x5151ULL, age*.42)*energy*.75*focus;
+        p.scale += focus*(sustain*vocalArc*.045+energy*.03*attack);
         p.blur = smooth((h-2.4)/1.7)*1.6;
     }
     if (reduced) { p.angle = 0; p.blur = 0; }

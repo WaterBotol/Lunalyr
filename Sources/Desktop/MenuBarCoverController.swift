@@ -23,9 +23,11 @@ final class MenuBarCoverState: ObservableObject {
     var pageReceiver: (@MainActor (AnyView?, CGDirectDisplayID) -> Void)?
 }
 
-/// Hides the menu bar on every display with no app window over the desktop,
-/// by laying a strip of that display's wallpaper over it (`MenuBarCover` has
-/// the rules, `MenuBarStripFeed` the picture). Off by default.
+/// Hides the menu bar on every display with no app window over the desktop
+/// (`MenuBarCover` has the rules). macOS's own bar is faded there
+/// (`MenuBarFader`), which costs nothing to draw. Only on a macOS without
+/// that call is a strip of the display's wallpaper laid over it instead
+/// (`MenuBarStripFeed` has the picture).
 ///
 /// The strip's window sits just above the menu bar and its status items and
 /// below every open menu, and never takes a click, so the real menu bar is
@@ -62,6 +64,8 @@ final class MenuBarCoverController {
     }
 
     private let state: MenuBarCoverState
+    /// Fades macOS's own menu bars; nil where only the strip can hide them.
+    private let fader = MenuBarStrength.system.map(MenuBarFader.init)
     private var surfaces: [CGDirectDisplayID: Surface] = [:]
     private var sessions: [CGDirectDisplayID: MenuBarCoverSession] = [:]
     private var readings: [CGDirectDisplayID: MenuBarCover.Reading] = [:]
@@ -87,6 +91,7 @@ final class MenuBarCoverController {
         started = true
         state.receiver = { MenuBarCoverController.shared.feed($0, for: $1) }
         state.pageReceiver = { MenuBarCoverController.shared.surfaces[$1]?.view.showPage($0) }
+        fader?.returned = { MenuBarCoverController.shared.liftWallpapers() }
         DesktopOptions.shared.$hidesMenuBar.removeDuplicates()
             .combineLatest(DesktopCoverageMonitor.shared.$systemHidden.removeDuplicates())
             .sink { on, asleep in
@@ -196,11 +201,11 @@ final class MenuBarCoverController {
             var session = sessions[id] ?? MenuBarCoverSession()
             // The wallpaper hands its strip over before it is needed, and
             // says whether it can.
-            if bare {
+            if bare, fader == nil {
                 feeding[id] = max(reading.barHeight, reading.shade) + MenuBarCoverMotion.longestTail
                 prepare(id, on: screen, barHeight: reading.barHeight, shade: reading.shade)
             }
-            session.step(now: now, eligible: bare && available.contains(id),
+            session.step(now: now, eligible: bare && (fader != nil || available.contains(id)),
                          pointerInBar: MenuBarCover.pointerInBar(pointer, frame: screen.frame, barHeight: reading.barHeight,
                                                                  shown: !session.covered),
                          menus: reading.menus, panels: reading.panels)
@@ -215,8 +220,21 @@ final class MenuBarCoverController {
             surface.view.setCovering(covered.contains(id), reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
             if feeding[id] == nil { retire(id) }
         }
+        fader?.hide(covered, reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        liftWallpapers()
         watchPointer(!covered.isEmpty)
         schedule()
+    }
+
+    /// macOS shades a bright wallpaper behind its menu bar, and goes on when
+    /// the bar is away. The wallpaper goes over that shade from the moment
+    /// the bar starts to leave until it is all the way back, on displays
+    /// where nothing of the user's lies on the desktop.
+    private func liftWallpapers() {
+        guard let fader else { return }
+        let finder = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder"
+        let lifted = fader.displays.filter { MenuBarCover.lifts(readings[$0] ?? MenuBarCover.Reading(), finderInFront: finder, iconsOff: DesktopCoverage.desktopIconsOff) }
+        DesktopWallpaperController.shared.lift(Set(lifted))
     }
 
     private func schedule() {
@@ -275,7 +293,7 @@ final class MenuBarCoverController {
     /// The wallpaper's strip, as it draws it.
     private func feed(_ strip: MenuBarStripFeed.Strip, for id: CGDirectDisplayID) {
         guard let surface = surfaces[id] else { return }
-        surface.view.show(strip.content, tail: strip.tail)
+        surface.view.show(strip.content, tail: strip.tail, deep: strip.deep)
         let isBlack = strip.tail == MenuBarCoverMotion.blackTail
         guard strip.available != available.contains(id) || isBlack != black.contains(id) else { return }
         if strip.available { available.insert(id) } else { available.remove(id) }
@@ -351,10 +369,13 @@ final class MenuBarCoverView: NSView {
     var barHeight: CGFloat = 0 { didSet { if barHeight != oldValue { needsLayout = true; shapeEdge() } } }
     /// How far down macOS's own shade reaches (`MenuBarCover.shade`).
     var shade: CGFloat = 0 { didSet { if shade != oldValue { needsLayout = true; shapeEdge() } } }
-    /// How far down it is solid: past that shade only with the page on it,
-    /// which is then all there is up there. (Over another wallpaper it would
-    /// hide what a layout draws so high.)
-    private var solid: CGFloat { !page.isHidden && tail == MenuBarCoverMotion.tail ? max(barHeight, shade) : barHeight }
+    /// The wallpaper has nothing else up there (`MenuBarStripFeed.Strip.deep`).
+    private var deep = false
+    /// How far down it is solid: past the menu bar and over all of that
+    /// shade, which left a pale band under the menu bar on a dark wallpaper
+    /// (the owner, 26 Dec 2026), unless the strip would hide lyrics. A page
+    /// is all there is up there.
+    private var solid: CGFloat { (deep || !page.isHidden) && tail == MenuBarCoverMotion.tail ? max(barHeight, shade) : barHeight }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -381,11 +402,11 @@ final class MenuBarCoverView: NSView {
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    func show(_ content: AnyView, tail: CGFloat) {
+    func show(_ content: AnyView, tail: CGFloat, deep: Bool = false) {
         hosting.rootView = content
-        guard tail != self.tail else { return }
-        self.tail = tail
-        shapeEdge()
+        guard tail != self.tail || deep != self.deep else { return }
+        // (Not to or from the chat's sharp edge, which has fewer stops.)
+        reshape(moving: tail > 0 && self.tail > 0 && (tail == self.tail || deep != self.deep)) { self.tail = tail; self.deep = deep }
     }
 
     /// Nil: no page is up.
@@ -393,12 +414,16 @@ final class MenuBarCoverView: NSView {
         guard content != nil || !page.isHidden else { return }
         page.rootView = content ?? AnyView(EmptyView())
         guard page.isHidden != (content == nil) else { return }
-        let from = edge.presentation() ?? edge
+        reshape(moving: true) { page.isHidden = content == nil }
+    }
+
+    /// The edge goes down over the shade and up again, with what is up there.
+    private func reshape(moving: Bool, _ change: () -> Void) {
+        let from = edge.presentation() ?? edge, deepest = solid
         let before = (from.bounds, from.position, from.locations, from.colors)
-        page.isHidden = content == nil
+        change()
         shapeEdge()
-        guard shade > barHeight, covering, !still else { return }
-        // The edge goes down with the page as it comes, and up again.
+        guard moving, deepest != solid, covering, !still else { return }
         for (key, value) in [("bounds", NSValue(rect: before.0) as Any), ("position", NSValue(point: before.1)), ("locations", before.2 as Any), ("colors", before.3 as Any)] {
             let move = CABasicAnimation(keyPath: key)
             move.fromValue = value

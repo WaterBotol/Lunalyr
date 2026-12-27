@@ -15,7 +15,8 @@ import SwiftUI
 //
 // The road itself (dashes, edges, star streaks) is not drawn per line: it is
 // one layer under the whole stage (`RoadLayer`), so it never fades or doubles
-// between lines. Both read the same projection (`RoadGeometry`).
+// between lines. Both read the same projection (`RoadGeometry`). What goes
+// with the words, and the break, are in RoadRest.swift.
 //
 // Every move is a pure function of playback time, and every word is a flat
 // billboard (scale and offset only): `rotation3DEffect` draws at the stage's
@@ -26,10 +27,6 @@ extension StageLyricView {
     func roadBody(runs: [StageRun], shown: [StageRun]) -> some View {
         road(runs, shown: shown)
     }
-
-    /// Road leaves Reduce Motion to the shared dissolve between steps
-    /// (`StageLyricView.reducedDissolve`): under it nothing rushes or slides.
-    static let roadOwnsReduceMotion = false
 
     // MARK: The view
 
@@ -48,7 +45,8 @@ extension StageLyricView {
             Self.roadPose(run.id, plan: plan, runs: runs, at: time, speed: speed, exitStart: exitStart,
                           handover: handover, arrivedCount: arrived)
         }
-        let order = runs.indices.filter { poses[$0].opacity > 0.002 }.sorted { poses[$0].slot > poses[$1].slot }
+        // (Where a break follows, that has the stage from the line's end on.)
+        let order = rests && time >= exitStart ? [] : runs.indices.filter { poses[$0].opacity > 0.002 }.sorted { poses[$0].slot > poses[$1].slot }
         return ZStack(alignment: .bottom) {
             ForEach(order, id: \.self) { id in
                 // Each word lands at a place of its own across the road (a
@@ -58,6 +56,7 @@ extension StageLyricView {
             }
         }
         .frame(width: stage.width, height: stage.height, alignment: .bottom)
+        .background { if !order.isEmpty || !rests { roadAsides(runs, plan: plan, poses: poses, frame: frame, lane: lane) } }
     }
 
     @ViewBuilder
@@ -258,7 +257,7 @@ extension StageLyricView {
         // visible stretch of road.
         let step = count > 1 ? min(1, RoadGeometry.visibleSlots / Double(count - 1)) : 0
         let lineSlots = runs.indices.map { Double(count - 1 - $0) * step }
-        let seed = UInt64(truncatingIfNeeded: Int((runs[0].start * 1000).rounded()))
+        let seed = UInt64(truncatingIfNeeded: Int((LyricTempo.original(runs[0].start) * 1000).rounded()))
         let lateral = RoadGeometry.lateral(roles: roles, seed: seed)
         return RoadPlan(roles: roles, clocks: runs.map(\.start), held: held, lineTimed: phrasing.lineTimed,
                         lineSlots: lineSlots, lateral: lateral)

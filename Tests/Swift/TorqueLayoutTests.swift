@@ -95,10 +95,19 @@ final class TorqueLayoutTests: XCTestCase {
         XCTAssertEqual(reduced, StageLyricView.TorquePose())
     }
 
+    /// A word lands once: by Torque's own move, by the entrance chosen for
+    /// it, or, a small word with neither, by word presence.
+    func testAWordLandsOnce() {
+        for role in [StageLyricView.TorqueRole.focal, .content, .function] {
+            XCTAssertFalse(StageLyricView.torquePresenceLands(role, native: false), "\(role) makes its entrance")
+            XCTAssertEqual(StageLyricView.torquePresenceLands(role, native: true), role == .function)
+        }
+    }
+
     /// The column's turn never jumps, ends facing each phrase as it is sung,
     /// and no more than two faces are ever on screen.
     func testColumnTurnsSmoothlyAndShowsAtMostTwoFaces() {
-        let words = FableRenderTests.cases[1].words
+        let words = StagePhrasesTests.even("And if the night keeps calling out my name I will follow every echo down the empty streets until the morning finds us", step: 0.3)
         let (plan, runs) = plan(words)
         XCTAssertGreaterThan(plan.faces.count, 3)
         var previous: Double?
@@ -214,5 +223,19 @@ final class TorqueLayoutTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(plain.top, 2)
         XCTAssertGreaterThanOrEqual(plain.bottom, 2)
         XCTAssertGreaterThanOrEqual(tall.top, plain.top)
+    }
+
+    /// A face that would reach the song's kept title stands higher, by no
+    /// more than it needs; one that doesn't stays in the middle.
+    func testATallFaceStandsAboveTheTitle() {
+        let room = CGSize(width: 1500, height: 900), clear: CGFloat = 200
+        XCTAssertEqual(TorqueTurn.lift(size: CGSize(width: 800, height: 220), available: room, clear: clear), 0)
+        XCTAssertEqual(TorqueTurn.lift(size: CGSize(width: 800, height: 600), available: room, clear: nil), 0)
+        let tall = CGSize(width: 800, height: 420), fit = LyricStageFit.scale(content: tall, available: room)
+        let lift = TorqueTurn.lift(size: tall, available: room, clear: clear)
+        XCTAssertGreaterThan(lift, 0)
+        XCTAssertLessThanOrEqual(tall.height * fit / 2 - lift, clear)
+        // Never off the top, however tall it is.
+        XCTAssertLessThanOrEqual(tall.height * fit / 2 + lift, room.height / 2 + 0.01)
     }
 }

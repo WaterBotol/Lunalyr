@@ -24,15 +24,15 @@ final class LyricExtrasTests: XCTestCase {
         defer { cleanUp() }
         let memory = StyleMemory(defaults: defaults)
         XCTAssertNil(memory.remembered(for: song))
-        memory.remember(.init(composition: LyricComposition.echo.rawValue, colour: LyricColourMode.albumDrift.rawValue),
+        memory.remember(.init(composition: LyricComposition.hinge.rawValue, colour: LyricColourMode.albumDrift.rawValue),
                         for: song, scope: .artist)
-        XCTAssertEqual(memory.remembered(for: sameArtist)?.style.layout, .echo, "the artist's style applies to all their songs")
+        XCTAssertEqual(memory.remembered(for: sameArtist)?.style.layout, .hinge, "the artist's style applies to all their songs")
         XCTAssertEqual(memory.remembered(for: sameArtist)?.scope, .artist)
         memory.remember(.init(composition: LyricComposition.cutout.rawValue, colour: LyricColourMode.sungSweep.rawValue),
                         for: song, scope: .song)
         XCTAssertEqual(memory.remembered(for: song)?.style.layout, .cutout, "a song's own style wins")
         XCTAssertEqual(memory.remembered(for: song)?.style.colourMode, .sungSweep)
-        XCTAssertEqual(memory.remembered(for: sameArtist)?.style.layout, .echo)
+        XCTAssertEqual(memory.remembered(for: sameArtist)?.style.layout, .hinge)
         XCTAssertNil(memory.remembered(for: other))
         let reloaded = StyleMemory(defaults: defaults)
         XCTAssertEqual(reloaded.remembered(for: song)?.style.layout, .cutout)
@@ -65,8 +65,8 @@ final class LyricExtrasTests: XCTestCase {
 
     @MainActor
     func testARememberedStyleIsNamedUnderThePickerItOverrides() {
-        let both = StyleMemory.Style(composition: LyricComposition.echo.rawValue, colour: LyricColourMode.albumDrift.rawValue)
-        XCTAssertEqual(RememberedStyleNote.rememberedName(.layout, in: both), "Echo")
+        let both = StyleMemory.Style(composition: LyricComposition.hinge.rawValue, colour: LyricColourMode.albumDrift.rawValue)
+        XCTAssertEqual(RememberedStyleNote.rememberedName(.layout, in: both), "Hinge")
         XCTAssertEqual(RememberedStyleNote.rememberedName(.colour, in: both), "Album drift")
         let layoutOnly = StyleMemory.Style(composition: "automatic", colour: nil)
         XCTAssertEqual(RememberedStyleNote.rememberedName(.layout, in: layoutOnly), "Custom Mix")
@@ -147,7 +147,7 @@ final class LyricExtrasTests: XCTestCase {
         repeat {
             current = LyricComposition.cycled(after: current)
             seen.append(current)
-        } while current != nil && seen.count < 20
+        } while current != nil && seen.count < 60
         XCTAssertEqual(seen.compactMap { $0 }, LyricComposition.allCases)
         XCTAssertNil(seen.last ?? .scattered)
     }
@@ -158,7 +158,7 @@ final class LyricExtrasTests: XCTestCase {
         defer { cleanUp() }
         let memory = StyleMemory(defaults: defaults)
         let extras = LunalyrExtras(defaults: defaults)
-        memory.remember(.init(composition: LyricComposition.echo.rawValue, colour: nil), for: song, scope: .song)
+        memory.remember(.init(composition: LyricComposition.scattered.rawValue, colour: nil), for: song, scope: .song)
         let globalBefore = Settings.shared.lyricComposition
         extras.cycleLayout(settings: .shared, memory: memory, track: song)
         XCTAssertEqual(memory.remembered(for: song)?.style.layout, .spoken)
@@ -171,7 +171,7 @@ final class LyricExtrasTests: XCTestCase {
         let (defaults, cleanUp) = isolated()
         defer { cleanUp() }
         let extras = LunalyrExtras(defaults: defaults)
-        XCTAssertFalse(extras.showsMenuBarLine)
+        XCTAssertTrue(extras.showsMenuBarLine)
         XCTAssertFalse(extras.shortcutsEnabled, "global shortcuts are opt-in")
         XCTAssertTrue(extras.hidesWhileMirroring)
         extras.lyricsHidden = true
@@ -680,8 +680,7 @@ final class LyricExtrasTests: XCTestCase {
         let (defaults, cleanUp) = isolated()
         defer { cleanUp() }
         let extras = LunalyrExtras(defaults: defaults)
-        // The November 2026 defaults.
-        XCTAssertEqual(extras.lyricCardComposition, .fable)
+        XCTAssertEqual(extras.lyricCardComposition, .torque)
         extras.lyricCardComposition = .cutout
         let reloaded = LunalyrExtras(defaults: defaults)
         XCTAssertEqual(reloaded.lyricCardComposition, .cutout)
@@ -794,7 +793,8 @@ final class LyricExtrasTests: XCTestCase {
         let source = try XCTUnwrap(CGImageSourceCreateWithURL(file as CFURL, nil))
         XCTAssertEqual(CGImageSourceGetType(source) as String?, UTType.gif.identifier)
         let count = CGImageSourceGetCount(source)
-        XCTAssertGreaterThan(count, 12)
+        // (How many depends on the entrance that is set: frames that are alike are one.)
+        XCTAssertGreaterThan(count, 8)
         /// The frame showing `seconds` into the GIF.
         func frame(at seconds: Double, in frames: CGImageSource) throws -> Int {
             var elapsed = 0.0
@@ -978,12 +978,12 @@ final class RememberedFontTests: XCTestCase {
     func testTheFontIsSavedAndRestoredWithTheStyle() {
         let defaults = LunalyrTestEnvironment.isolatedDefaults("RememberedFontTests.save")
         let memory = StyleMemory(defaults: defaults)
-        memory.remember(.init(composition: "echo", colour: nil, font: "google", fontFamily: "Playfair Display"),
+        memory.remember(.init(composition: "hinge", colour: nil, font: "google", fontFamily: "Playfair Display"),
                         for: song, scope: .song)
         let restored = StyleMemory(defaults: defaults).remembered(for: song)?.style
         XCTAssertEqual(restored?.songFont, Settings.SongFont(choice: .google, family: "Playfair Display"))
-        XCTAssertEqual(restored?.layout, .echo)
-        XCTAssertEqual(LyricStyleMemorySection.describe(restored!), "Echo · Playfair Display")
+        XCTAssertEqual(restored?.layout, .hinge)
+        XCTAssertEqual(LyricStyleMemorySection.describe(restored!), "Hinge · Playfair Display")
         XCTAssertEqual(RememberedStyleNote.rememberedName(.font, in: restored!), "Playfair Display")
         XCTAssertEqual(StyleMemory.Style(composition: nil, colour: nil, font: "serif").songFont, .init(choice: .serif))
     }

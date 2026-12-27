@@ -55,6 +55,8 @@ final class LayoutColourMatrixTests: XCTestCase {
         let view = LyricLineView(words: words, time: 3.6, stageSize: stage, baseSize: 52, composition: composition,
                                  seed: 4, lineEnd: 6)
             .environment(\.lyricInk, ink)
+            // (Painted grounds bring colours of their own: here, the words over a wallpaper.)
+            .environment(\.lyricGround, .none)
             .frame(width: stage.width, height: stage.height)
             .background(wallpaper.map(grey) ?? Color.black)
         let renderer = ImageRenderer(content: view)
@@ -89,29 +91,6 @@ final class LayoutColourMatrixTests: XCTestCase {
         return ((bright, coloured), best)
     }
 
-    /// How much of the picture is in colour at all, light or deep.
-    static func tinted(_ composition: LyricComposition, ink: LyricInk) throws -> Int {
-        let renderer = ImageRenderer(content: LyricLineView(words: words, time: 3.6, stageSize: CGSize(width: 720, height: 300), baseSize: 52, composition: composition, seed: 4, lineEnd: 6)
-            .environment(\.lyricInk, ink).frame(width: 720, height: 300).background(.black))
-        guard let image = renderer.cgImage else { throw XCTSkip("no render") }
-        let bitmap = NSBitmapImageRep(cgImage: image)
-        var count = 0
-        for y in stride(from: 0, to: bitmap.pixelsHigh, by: 2) { for x in stride(from: 0, to: bitmap.pixelsWide, by: 2) {
-            guard let p = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
-            let lab = Perceptual.oklab(sRGB: SIMD3(Double(p.redComponent), Double(p.greenComponent), Double(p.blueComponent)))
-            if lab.l > 0.2, lab.chroma > 0.04 { count += 1 }
-        } }
-        return count
-    }
-
-    /// In Portal the window is in the album's colour and the word on it
-    /// white; in Mosaic the sung word's tile is, in every colour mode.
-    func testPortalsWindowAndMosaicsTileCarryTheColour() throws {
-        for composition in [LyricComposition.portal, .mosaic] { for mode in [LyricColourMode.standard, .albumDrift, .sungSweep] {
-            XCTAssertGreaterThan(try Self.tinted(composition, ink: Self.ink(mode)), 400, "\(composition.title) · \(mode.title)")
-        } }
-    }
-
     func testEveryLayoutCarriesEveryColourMode() throws {
         let modes: [LyricColourMode] = [.standard, .albumDrift, .customGradient, .sungSweep]
         let inks = Dictionary(uniqueKeysWithValues: modes.map { ($0, Self.ink($0)) })
@@ -124,16 +103,15 @@ final class LayoutColourMatrixTests: XCTestCase {
                 row.append(String(format: "%.2f", share))
                 XCTAssertGreaterThan(bright, 40, "\(composition.title) draws its words")
                 // Static white is white, except where a layout sets words
-                // on highlight tiles by design (Cutout's labels, Mosaic's
-                // tiles, Portal's window) or in coloured bubbles (Text messages' violet).
-                if mode == .standard, ![.cutout, .portal, .mosaic, .textMessages].contains(composition) {
+                // on highlight tiles by design (Cutout's labels) or in
+                // coloured bubbles (Text messages' violet).
+                if mode == .standard, ![.cutout, .textMessages].contains(composition) {
                     XCTAssertLessThan(share, 0.05, "\(composition.title) · Static white stays white")
                 }
                 // Text messages sets plain white type in its bubbles, as a chat
                 // app does (owner, 30 Nov); its own test holds that. Book
                 // prints in black ink on paper (`BookLayoutTests`).
-                // (Portal's sung word is white, on a window in the colour.)
-                if mode != .standard, ![.textMessages, .book, .portal].contains(composition) {
+                if mode != .standard, ![.textMessages, .book].contains(composition) {
                     XCTAssertGreaterThan(share, 0.5, "\(composition.title) · \(mode.title): sung words carry the colour")
                 }
             }
@@ -186,7 +164,7 @@ final class LayoutColourMatrixTests: XCTestCase {
             for composition in LyricComposition.allCases where ![.textMessages, .book].contains(composition) {
                 var row: [String] = []
                 for mode in modes {
-                    let still = [LyricComposition.scattered, .spoken, .hinge, .cutout, .portal].contains(composition)
+                    let still = [LyricComposition.scattered, .spoken, .hinge, .cutout].contains(composition)
                         && [LyricColourMode.customGradient, .sungSweep, .standard, .albumDrift].contains(mode)
                     let url = folder.flatMap { still && !$0.isEmpty
                         ? URL(fileURLWithPath: $0).appendingPathComponent(
@@ -201,7 +179,7 @@ final class LayoutColourMatrixTests: XCTestCase {
                     // sits on a tile, so less is measured there.
                     // Own colours with Pastel off are held to 1.5:1 (kept nearer
                     // what was picked); these deep picks go well past it.
-                    let floor = [LyricComposition.spoken, .cutout, .portal].contains(composition) ? 2.0 : 2.95
+                    let floor = [LyricComposition.spoken, .cutout].contains(composition) ? 2.0 : 2.95
                     XCTAssertGreaterThanOrEqual(result.contrast, floor, "\(composition.title) · \(mode.title) on \(wallpaper)")
                     if mode != .standard {
                         XCTAssertGreaterThan(share, 0.4, "\(composition.title) · \(mode.title): deep colour, not grey")
@@ -251,7 +229,7 @@ final class LayoutColourMatrixTests: XCTestCase {
     }
 
     /// The user's own highlight colour is the tile, exactly as picked, on
-    /// any wallpaper; Cutout and Portal draw it without calming it.
+    /// any wallpaper; Cutout draws it without calming it.
     func testOwnHighlightColourIsTheTileAsPicked() {
         for hex in ["#2B6CB0", "#F5E663"] {
             let picked = try! XCTUnwrap(LyricColourOptions.oklab(hex: hex))

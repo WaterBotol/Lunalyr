@@ -3,12 +3,11 @@ import SwiftUI
 import XCTest
 @testable import VersoCustom
 
-/// Contact sheets of Hinge and Portal for reviewing their layout,
-/// written only when LUNALYR_LAYOUT_PREVIEW_DIR is set (pass it as
+/// Contact sheets of Hinge for reviewing its layout, written only when
+/// LUNALYR_LAYOUT_PREVIEW_DIR is set (pass it as
 /// TEST_RUNNER_LUNALYR_LAYOUT_PREVIEW_DIR); skipped otherwise. One sheet per
-/// stage size; one row per layout and line, seven moments across the line.
-/// Broadside and Portal are drawn in a real (never shown) window, as on the
-/// desktop; Hinge with ImageRenderer. Settings come from an isolated suite.
+/// stage size; one row per layout and line, seven moments across the line,
+/// drawn with ImageRenderer. Settings come from an isolated suite.
 @MainActor
 final class LayoutReworkStageAPreviewTests: XCTestCase {
     struct Sample {
@@ -35,7 +34,7 @@ final class LayoutReworkStageAPreviewTests: XCTestCase {
         ]
     }
 
-    static let layouts: [(LyricComposition, Double)] = [(.hinge, 0.58), (.portal, 0.05)]
+    static let layouts: [(LyricComposition, Double)] = [(.hinge, 0.58)]
 
     /// Hinge is drawn with `ImageRenderer`: a window's cached display draws
     /// a word that is mid-swing a second time, flat, at the stage's corner.

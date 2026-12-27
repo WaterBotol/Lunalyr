@@ -2,8 +2,8 @@ import Foundation
 
 /// Which onboarding someone has been through. When onboarding changes enough
 /// that everyone who updates should see it, `current` goes up by one, and
-/// the next launch after the update shows it once (as from Settings ›
-/// General › Show Welcome Again…: finishing just closes).
+/// the next launch after the update shows it once (as from Show Welcome
+/// Again… in Settings: finishing just closes).
 ///
 ///     OnboardingRevision.decide(hasOnboarded: true, seen: 0)   // .afterUpdate
 ///
@@ -12,7 +12,8 @@ enum OnboardingRevision {
     /// 2: the 2.3 onboarding (permissions for sound, Karaoke, the new looks).
     /// 1 is everything before, which recorded nothing.
     /// 3: learning tunes while listening, which is on unless turned off, so
-    /// everyone who updates is told and can.
+    /// everyone who updates is told and can. (The shorter welcome made after
+    /// 2.5.0 stays at 3: it asks nothing new.)
     static let current = 3
     static let key = "custom.onboarding.revision"
 

@@ -64,6 +64,17 @@ final class SettingsWindowTests: XCTestCase {
         XCTAssertLessThan(portrait.width, 584)
     }
 
+    /// Twenty layouts leave the picture its size: what is over scrolls.
+    func testManyChoicesScrollUnderThePicture() {
+        let aspect = airDesktop.width / airDesktop.height, canvas = CGSize(width: 1100 - 186 - 286, height: 720)
+        XCTAssertEqual(LookCanvas.choicesRoom(canvas: canvas, aspect: aspect, choices: 160), 160, "a row or two stand as they are")
+        let room = LookCanvas.choicesRoom(canvas: canvas, aspect: aspect, choices: 420)
+        XCTAssertLessThan(room, 420); XCTAssertGreaterThan(room, 200, "two rows and the top of a third")
+        XCTAssertGreaterThan(LookCanvas.pictureSize(canvas: canvas, aspect: aspect, choices: room).height, 720 / 3)
+        let small = CGSize(width: SettingsWindowController.minimumWidth - 186 - 286, height: SettingsWindowController.minimumHeight)
+        XCTAssertGreaterThanOrEqual(LookCanvas.choicesRoom(canvas: small, aspect: aspect, choices: 420), 150)
+    }
+
     /// Pages remembered by earlier versions still open, and every place
     /// another surface links to lands on a page.
     func testStoredPagesAndDestinationsStillOpen() {
@@ -98,8 +109,8 @@ final class SettingsWindowTests: XCTestCase {
         XCTAssertEqual(Set(listed), Set(SettingsPage.allCases))
         XCTAssertEqual(listed.count, SettingsPage.allCases.count)
         XCTAssertEqual(listed.map(\.title), ["Wallpaper", "Layout", "Text", "Animated covers",
-                                             "Timing & sources", "Readings & translation",
-                                             "General", "Discord & sharing", "Performance"])
+                                             "Timing and sources", "Readings and translation",
+                                             "General and shortcuts", "Discord and sharing", "Performance"])
     }
 
     /// Every value `custom.settingsPage` has ever held opens a page the

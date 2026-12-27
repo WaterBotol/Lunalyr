@@ -27,6 +27,10 @@ int main(void) {
         assert(fabs(hot.y+hot.height/2-(f.y+f.height/2))<1e-8);
     }
     assert(vc_control_panel_frame((VCBox){0,0,200,150}).width==200);
+    /* The whole height of the screen, so a card swiped away is never cut off
+       below its top; the hover zone it falls back to is not. */
+    assert(vc_control_panel_frame((VCBox){0,0,2560,1440}).height==1440&&vc_control_panel_frame((VCBox){0,0,2560,1440}).width==780);
+    assert(vc_hover_keep_zone((VCBox){0,0,2560,1440}).height==780);
     assert(vc_hover_hot_zone((VCBox){NAN,0,300,200}).width==0);
 
     VCHoverSession state={0};

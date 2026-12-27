@@ -133,6 +133,13 @@ enum LyricLegibility {
         return backing(forLuminance: luminance, existingDarkening: existing, ceiling: 1.05 / target - 0.05, cap: cap)
     }
 
+    /// For what is bright behind a word or two while the rest is dark: 3.6:1 there, and never more shade than leaves the
+    /// wallpaper its own light. (Seen over 24 of them at their loudest, 27 Dec 2026: at 4.5:1 a fire and a lantern looked
+    /// put out, with none the words on a lit phone box were gone.)
+    static func spotBacking(forSpots luminance: Double, existingDarkening existing: Double, increaseContrast: Bool = false) -> Double {
+        backing(forLuminance: luminance, existingDarkening: existing, target: increaseContrast ? 4.5 : 3.6, cap: increaseContrast ? 0.45 : 0.32)
+    }
+
     // MARK: Readings and translations
 
     /// Readings and translations are white at this opacity.

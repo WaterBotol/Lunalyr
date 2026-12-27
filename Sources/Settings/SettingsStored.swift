@@ -19,17 +19,17 @@ extension Settings {
 
         /// Never Music video itself.
         static func musicVideoFallback(_ d: UserDefaults) -> BackgroundMode {
-            let stored: BackgroundMode = BackgroundMode(rawValue: d.string(forKey: "custom.musicVideoFallback") ?? "") ?? .auto
+            let stored: BackgroundMode = BackgroundMode(rawValue: d.string(forKey: "custom.musicVideoFallback") ?? "") ?? ShippedDefaults.musicVideoFallback
             return stored == .musicVideo ? .auto : stored
         }
 
         static func musicVideoDim(_ d: UserDefaults) -> Double {
-            let stored: Double = d.object(forKey: "custom.musicVideoDim") as? Double ?? 0.35
+            let stored: Double = d.object(forKey: "custom.musicVideoDim") as? Double ?? ShippedDefaults.musicVideoDim
             return min(Settings.musicVideoDimRange.upperBound, max(0, stored))
         }
 
         static func musicVideoBlur(_ d: UserDefaults) -> Double {
-            let stored: Double = d.object(forKey: "custom.musicVideoBlur") as? Double ?? 0
+            let stored: Double = d.object(forKey: "custom.musicVideoBlur") as? Double ?? ShippedDefaults.musicVideoBlur
             return min(Settings.musicVideoBlurRange.upperBound, max(0, stored))
         }
 
@@ -118,6 +118,11 @@ extension Settings {
             return saved.flatMap(LyricComposition.saved) ?? ShippedDefaults.lyricComposition
         }
 
+        static func lyricMix(_ d: UserDefaults) -> String? {
+            let saved = d.string(forKey: Settings.lyricMixKey) ?? ""
+            return saved == LyricMix.automatic || LyricMix.named(saved) != nil ? saved : nil
+        }
+
         static func wordRevealByStyle(_ d: UserDefaults) -> [String: Bool] {
             d.dictionary(forKey: "custom.wordRevealByStyle") as? [String: Bool] ?? ShippedDefaults.wordRevealByStyle
         }
@@ -132,17 +137,18 @@ extension Settings {
             d.dictionary(forKey: "custom.nextWordPreviewByStyle") as? [String: Bool] ?? ShippedDefaults.nextWordPreviewByStyle
         }
 
+        /// How fast each layout or entrance plays (`LyricTempo`).
+        static func speeds(_ d: UserDefaults, _ key: String) -> [String: Double] {
+            (d.dictionary(forKey: key) as? [String: Double] ?? [:]).mapValues { LyricTempo.kept($0) }.filter { $0.value != 1 }
+        }
+
         static func nextWordPreviewLead(_ d: UserDefaults) -> Double {
-            d.object(forKey: "custom.nextWordPreviewLead") as? Double ?? 0.45
+            d.object(forKey: "custom.nextWordPreviewLead") as? Double ?? ShippedDefaults.nextWordPreviewLead
         }
 
         /// A retired entrance reads as its replacement (`WordArrival.savedMix`).
         static func wordEntranceMix(_ d: UserDefaults) -> [String] {
             WordArrival.savedMix(d.stringArray(forKey: "custom.wordEntranceMix") ?? ShippedDefaults.wordEntranceMix)
-        }
-
-        static func echoStrength(_ d: UserDefaults) -> Double {
-            d.object(forKey: "echoStrength") as? Double ?? ShippedDefaults.echoStrength
         }
 
         static func lyricScale(_ d: UserDefaults) -> Double {

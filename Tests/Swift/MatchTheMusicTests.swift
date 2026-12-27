@@ -18,7 +18,6 @@ final class MatchTheMusicTests: XCTestCase {
         for (index, mood) in moods().enumerated() {
             let layout = rotation.layout(for: "Artist|Song \(index)", mood: mood)
             XCTAssertNotEqual(layout, previous, "song \(index) repeated the layout")
-            XCTAssertTrue(LyricLayoutRotation.suits(layout, mood: mood))
             previous = layout
         }
     }
@@ -41,14 +40,21 @@ final class MatchTheMusicTests: XCTestCase {
         XCTAssertEqual(seen, Set(LyricComposition.allCases).subtracting(LyricLayoutRotation.optIn))
     }
 
-    /// Cascade and Constellation skipped slow songs; both were merged
-    /// (27 Nov 2026), so only the busiest songs skip a layout now.
-    func testOnlyTheBusiestSongsSkipALayout() {
-        let slow = TrackMood.derive(genre: "ambient", wordsPerSecond: 0.8, artworkSaturation: 0.5, seed: 1)
-        XCTAssertLessThan(slow.energy, 0.3)
-        for layout in LyricComposition.allCases {
-            XCTAssertTrue(LyricLayoutRotation.suits(layout, mood: slow), layout.rawValue)
+    /// However loud or soft, no song's layout is passed over: a round is the
+    /// layouts in the mix, in turn.
+    func testEveryMoodTakesTheNextLayout() {
+        for mood in moods() {
+            let rotation = LyricLayoutRotation(defaults: LunalyrTestEnvironment.isolatedDefaults("MatchTheMusicTests"))
+            let round = rotation.sequence, songs = (0..<round.count).map { rotation.layout(for: "A|\($0)", mood: mood) }
+            XCTAssertEqual(songs, Array(round.dropFirst() + round.prefix(1)))
         }
+    }
+
+    /// With the rotation off, the song's energy still tells songs apart.
+    func testTheEnergyMatchHasMoreThanOneLayout() {
+        let sparse = TrackMood(energy: 0.2, face: .sans, background: .contours, motionRate: 1, intensity: 1, organic: 0.9)
+        XCTAssertEqual(LyricComposition.matching(sparse, seed: 0), .spoken)
+        XCTAssertEqual(LyricComposition.matching(.neutral, seed: 0), .scattered)
     }
 
     /// Every "Custom Mix" choice should actually vary across songs.
@@ -95,11 +101,11 @@ final class LayoutRotationChoiceTests: XCTestCase {
     func testALayoutSetToZeroNeverAppears() {
         let rotation = rotation()
         rotation.setCount(0, for: .cutout)
-        rotation.setCount(0, for: .echo)
+        rotation.setCount(0, for: .scattered)
         var seen = Set<LyricComposition>()
         for index in 0..<40 { seen.insert(rotation.layout(for: "A|\(index)", mood: .neutral)) }
         XCTAssertFalse(seen.contains(.cutout))
-        XCTAssertFalse(seen.contains(.echo))
+        XCTAssertFalse(seen.contains(.scattered))
         XCTAssertTrue(seen.contains(.hinge))
     }
 
@@ -128,10 +134,10 @@ final class LayoutRotationChoiceTests: XCTestCase {
     func testTheChoicesSurviveARelaunch() {
         let suite = LunalyrTestEnvironment.isolatedDefaults("LayoutRotationChoiceTests")
         let first = LyricLayoutRotation(defaults: suite)
-        first.setCount(4, for: .echo)
+        first.setCount(4, for: .scattered)
         first.setCount(0, for: .torque)
         let second = LyricLayoutRotation(defaults: suite)
-        XCTAssertEqual(second.count(for: .echo), 4)
+        XCTAssertEqual(second.count(for: .scattered), 4)
         XCTAssertEqual(second.count(for: .torque), 0)
         XCTAssertEqual(second.count(for: .cutout), 1)
     }
@@ -147,7 +153,7 @@ final class RemovedLayoutMigrationTests: XCTestCase {
         XCTAssertEqual(LyricComposition.saved("constellationEditorial"), .scattered, "as Constellation now is")
         XCTAssertEqual(LyricComposition.saved("broadside"), .hinge)
         XCTAssertNil(LyricComposition(rawValue: "broadside"))
-        XCTAssertEqual(LyricComposition.saved("echo"), .echo)
+        XCTAssertEqual(LyricComposition.saved("torque"), .torque)
         XCTAssertNil(LyricComposition.saved("automatic"))
         XCTAssertNil(LyricComposition(rawValue: "editorial"))
     }
@@ -163,7 +169,7 @@ final class RemovedLayoutMigrationTests: XCTestCase {
         }
         let fresh = Settings(defaults: LunalyrTestEnvironment.isolatedDefaults("RemovedLayoutMigrationTests.fresh"),
                              notifications: NotificationCenter())
-        XCTAssertNil(fresh.lyricComposition, "the November 2026 default: Custom Mix")
+        XCTAssertEqual(fresh.lyricComposition, .book, "the default since 25 Dec 2026")
     }
 
     func testRememberedStylesLooksAndTheRotationKeepWorking() throws {
@@ -190,26 +196,26 @@ final class RememberedLayoutOutsideTheMixTests: XCTestCase {
                                 notifications: NotificationCenter())
         settings.lyricComposition = nil
         let defaults = LunalyrTestEnvironment.isolatedDefaults("RememberedLayoutOutsideTheMixTests.rotation")
-        defaults.set([String: Int](), forKey: LyricLayoutRotation.countsKey) // Echo in the mix, as before the 2026 defaults
+        defaults.set([String: Int](), forKey: LyricLayoutRotation.countsKey) // one song each, as before the 2026 defaults
         let rotation = LyricLayoutRotation(defaults: defaults)
         func pick(_ remembered: String?, track: String = "A|One") -> LyricComposition {
             LyricComposition.selected(settings: settings, remembered: remembered, mood: .neutral, seed: 0,
                                       track: track, rotation: rotation)
         }
-        XCTAssertEqual(pick("echo"), .echo, "in the mix, the memory wins")
-        rotation.setCount(0, for: .echo)
-        let replaced = pick("echo")
-        XCTAssertNotEqual(replaced, .echo)
+        XCTAssertEqual(pick("hinge"), .hinge, "in the mix, the memory wins")
+        rotation.setCount(0, for: .hinge)
+        let replaced = pick("hinge")
+        XCTAssertNotEqual(replaced, .hinge)
         XCTAssertEqual(replaced, rotation.layout(for: "A|One", mood: .neutral), "the rotation's pick for the song")
         // The memory itself is untouched, and its colour still applies.
-        let style = StyleMemory.Style(composition: "echo", colour: LyricColourMode.albumDrift.rawValue)
-        XCTAssertEqual(style.layout, .echo)
+        let style = StyleMemory.Style(composition: "hinge", colour: LyricColourMode.albumDrift.rawValue)
+        XCTAssertEqual(style.layout, .hinge)
         XCTAssertEqual(style.colourMode, .albumDrift)
         // A fixed global layout, or the rotation switched off, leaves the memory in charge.
         defaults.set(false, forKey: LyricLayoutRotation.enabledKey)
-        XCTAssertEqual(pick("echo", track: "A|Two"), .echo)
+        XCTAssertEqual(pick("hinge", track: "A|Two"), .hinge)
         defaults.set(true, forKey: LyricLayoutRotation.enabledKey)
-        settings.lyricComposition = .portal
-        XCTAssertEqual(pick("echo", track: "A|Three"), .echo)
+        settings.lyricComposition = .torque
+        XCTAssertEqual(pick("hinge", track: "A|Three"), .hinge)
     }
 }

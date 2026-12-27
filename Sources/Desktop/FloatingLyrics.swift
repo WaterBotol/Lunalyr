@@ -122,16 +122,17 @@ struct LyricStyleProfiles {
     /// Every preference that belongs to a lyric style.
     static let keys: [String] = [
         // Settings
-        "fontChoice", "googleFontFamily", Settings.installedFontFamilyKey, "lyricComposition",
+        "fontChoice", "googleFontFamily", Settings.installedFontFamilyKey, "lyricComposition", Settings.lyricMixKey,
         "custom.wordRevealByStyle", "custom.wordArrivalByStyle", "custom.nextWordPreviewByStyle",
-        "custom.nextWordPreviewLead", "custom.wordEntranceMix", "echoStrength", "lyricScale", "custom.showInterludes",
+        Settings.layoutSpeedsKey, Settings.entranceSpeedsKey,
+        "custom.nextWordPreviewLead", "custom.wordEntranceMix", "lyricScale", "custom.showInterludes",
         MessageCard.settingKey,
         "custom.editorialTypography", "custom.editorialAmount", "custom.randomizeLyricFonts",
         // The two switches; their word lists are shared by both surfaces.
         Settings.wordSymbolsKey, Settings.actionWordsKey, Settings.actionWordStrengthKey,
         // Layout rotation, backing vocals, credits, the opening title
         LyricLayoutRotation.enabledKey, BackingVocals.settingKey, BackingVocals.styleKey, LyricCreditCues.settingKey,
-        OpeningTitle.settingKey, OpeningTitle.coverKey,
+        OpeningTitle.settingKey, OpeningTitle.coverKey, OpeningTitle.alwaysKey, TitleCardStyle.key,
         // Readings and translations shown
         RomanizationOptions.displayKey, LunalyrExtras.Keys.translations, LunalyrExtras.Keys.translationPlacement,
         // Text and highlight colours

@@ -80,7 +80,7 @@ final class MonitorLooksTests: XCTestCase {
 
     func testEveryConnectedDisplayStartsWithTodaysLook() {
         let s = stores([Self.a, Self.b]) { defaults in
-            defaults.set("echo", forKey: "lyricComposition")
+            defaults.set("cutout", forKey: "lyricComposition")
             defaults.set("serif", forKey: "fontChoice")
             defaults.set("visualizer", forKey: "backgroundMode")
             defaults.set(0.4, forKey: "vividness")
@@ -92,7 +92,7 @@ final class MonitorLooksTests: XCTestCase {
         XCTAssertEqual(s.defaults.string(forKey: MonitorLookSlots.editingKey), Self.a)
         for display in [Self.a, Self.b] {
             let desktop = s.styles.style(for: .desktop, display: display).settings
-            XCTAssertEqual(desktop.lyricComposition, .echo, display)
+            XCTAssertEqual(desktop.lyricComposition, .cutout, display)
             XCTAssertEqual(desktop.fontChoice, .serif, display)
             let wallpaper = s.styles.wallpaperStyle(for: display).settings
             XCTAssertEqual(wallpaper.backgroundMode, .visualizer, display)
@@ -100,7 +100,7 @@ final class MonitorLooksTests: XCTestCase {
             XCTAssertEqual(s.styles.style(for: .floating, display: display).settings.lyricComposition, .spoken, display)
         }
         let keptB = s.slots.saved(LookSlot(display: Self.b, surface: .desktop))
-        XCTAssertEqual(keptB?["lyricComposition"] as? String, "echo")
+        XCTAssertEqual(keptB?["lyricComposition"] as? String, "cutout")
         XCTAssertEqual(keptB?["backgroundMode"] as? String, "visualizer")
         XCTAssertNil(s.slots.saved(LookSlot(display: Self.a, surface: .desktop)), "the edited slot stays in the app's stores")
         XCTAssertNotNil(s.defaults.dictionary(forKey: LyricStyleProfiles.storeKey(.floating)),
@@ -112,12 +112,12 @@ final class MonitorLooksTests: XCTestCase {
             // Editing Floating: the desktop's style is the kept one, the live keys are Floating's.
             defaults.set(LyricsSurface.floating.rawValue, forKey: FloatingLyricsOptions.Keys.surface)
             defaults.set("torque", forKey: "lyricComposition")
-            defaults.set(["lyricComposition": "portal"], forKey: LyricStyleProfiles.storeKey(.desktop))
+            defaults.set(["lyricComposition": "carousel"], forKey: LyricStyleProfiles.storeKey(.desktop))
             defaults.set(["lyricComposition": "stale"], forKey: LyricStyleProfiles.storeKey(.floating))
         }
-        XCTAssertEqual(s.styles.style(for: .desktop, display: Self.a).settings.lyricComposition, .portal)
+        XCTAssertEqual(s.styles.style(for: .desktop, display: Self.a).settings.lyricComposition, .carousel)
         XCTAssertEqual(s.styles.style(for: .floating, display: Self.a).settings.lyricComposition, .torque)
-        XCTAssertEqual(s.styles.style(for: .desktop, display: Self.b).settings.lyricComposition, .portal)
+        XCTAssertEqual(s.styles.style(for: .desktop, display: Self.b).settings.lyricComposition, .carousel)
         XCTAssertEqual(s.styles.style(for: .floating, display: Self.b).settings.lyricComposition, .torque,
                        "copied from the live Floating style, not the stale kept one")
     }
@@ -131,7 +131,7 @@ final class MonitorLooksTests: XCTestCase {
         XCTAssertEqual(s.styles.style(for: .desktop, display: Self.c).settings.lyricComposition, .hinge)
         XCTAssertEqual(s.styles.wallpaperStyle(for: Self.c).settings.backgroundMode, .pattern)
         // A copy: changing the main display afterwards leaves it alone.
-        s.settings.lyricComposition = .portal
+        s.settings.lyricComposition = .carousel
         s.styles.reloadParked()
         XCTAssertEqual(s.styles.style(for: .desktop, display: Self.c).settings.lyricComposition, .hinge)
     }
@@ -139,18 +139,18 @@ final class MonitorLooksTests: XCTestCase {
     func testUnpluggingTheEditedMonitorEditsTheMainOneAndKeepsItsLook() {
         let s = stores([Self.a, Self.b])
         s.styles.edit(display: Self.b)
-        s.settings.lyricComposition = .mosaic
+        s.settings.lyricComposition = .road
         s.displays.connected = [Self.a]
         s.styles.displaysChanged()
         XCTAssertEqual(s.styles.editingDisplay, Self.a)
-        XCTAssertEqual(s.slots.saved(LookSlot(display: Self.b, surface: .desktop))?["lyricComposition"] as? String, "mosaic")
+        XCTAssertEqual(s.slots.saved(LookSlot(display: Self.b, surface: .desktop))?["lyricComposition"] as? String, "road")
     }
 
     // MARK: Drawing
 
     func testTwoDisplaysDrawDifferentLooksAtOnce() {
         let s = stores([Self.a, Self.b])
-        s.settings.lyricComposition = .echo
+        s.settings.lyricComposition = .cutout
         s.settings.fontChoice = .slab
         s.settings.backgroundMode = .visualizer
         s.styles.edit(display: Self.b)
@@ -161,7 +161,7 @@ final class MonitorLooksTests: XCTestCase {
         let onA = s.styles.style(for: .desktop, display: Self.a), onB = s.styles.style(for: .desktop, display: Self.b)
         XCTAssertTrue(onB === s.styles.edited, "the edited monitor draws with the app's stores")
         XCTAssertFalse(onA === onB)
-        XCTAssertEqual(onA.settings.lyricComposition, .echo)
+        XCTAssertEqual(onA.settings.lyricComposition, .cutout)
         XCTAssertEqual(onA.settings.fontChoice, .slab)
         XCTAssertEqual(s.styles.wallpaperStyle(for: Self.a).settings.backgroundMode, .visualizer)
         XCTAssertEqual(onB.settings.lyricComposition, .torque)
@@ -214,7 +214,7 @@ final class MonitorLooksTests: XCTestCase {
 
     func testSwitchingMonitorsKeepsTheOneLeftAndLoadsThePickedOne() {
         let s = stores([Self.a, Self.b])
-        s.settings.lyricComposition = .echo
+        s.settings.lyricComposition = .cutout
         s.settings.backgroundMode = .musicVideo
         s.settings.musicVideoFallback = .pattern
         s.settings.vividness = 0.6
@@ -225,7 +225,7 @@ final class MonitorLooksTests: XCTestCase {
         XCTAssertEqual(s.styles.editingDisplay, Self.b)
         XCTAssertEqual(s.defaults.string(forKey: MonitorLookSlots.editingKey), Self.b)
         let keptA = s.slots.saved(LookSlot(display: Self.a, surface: .desktop))
-        XCTAssertEqual(keptA?["lyricComposition"] as? String, "echo")
+        XCTAssertEqual(keptA?["lyricComposition"] as? String, "cutout")
         XCTAssertEqual(keptA?["backgroundMode"] as? String, "musicVideo")
         // B started as a copy of A's look before it was edited.
         s.settings.lyricComposition = .torque
@@ -235,7 +235,7 @@ final class MonitorLooksTests: XCTestCase {
         s.desktop.textBacking = 0.1
 
         s.styles.edit(display: Self.a)
-        XCTAssertEqual(s.settings.lyricComposition, .echo)
+        XCTAssertEqual(s.settings.lyricComposition, .cutout)
         XCTAssertEqual(s.settings.backgroundMode, .musicVideo)
         XCTAssertEqual(s.settings.musicVideoFallback, .pattern, "not overwritten by the type it left")
         XCTAssertEqual(s.settings.vividness, 0.6)
@@ -257,23 +257,23 @@ final class MonitorLooksTests: XCTestCase {
         let s = stores([Self.a, Self.b])
         s.styles.edit(display: Self.b)
         s.options.surface = .floating
-        s.settings.lyricComposition = .portal
+        s.settings.lyricComposition = .carousel
         XCTAssertEqual(s.styles.editingSlot, LookSlot(display: Self.b, surface: .floating))
         s.options.surface = .desktop
-        XCTAssertEqual(s.slots.saved(LookSlot(display: Self.b, surface: .floating))?["lyricComposition"] as? String, "portal")
+        XCTAssertEqual(s.slots.saved(LookSlot(display: Self.b, surface: .floating))?["lyricComposition"] as? String, "carousel")
         XCTAssertNil(s.slots.saved(LookSlot(display: Self.a, surface: .floating)), "A's floating style was never used")
-        XCTAssertNotEqual(s.styles.style(for: .floating, display: Self.a).settings.lyricComposition, .portal)
+        XCTAssertNotEqual(s.styles.style(for: .floating, display: Self.a).settings.lyricComposition, .carousel)
     }
 
     func testCopyToAllMonitors() {
         let s = stores([Self.a, Self.b, Self.c])
-        s.settings.lyricComposition = .mosaic
+        s.settings.lyricComposition = .road
         s.settings.backgroundMode = .colourOnly
         s.options.surface = .floating
         s.settings.lyricComposition = .hinge
         s.styles.copyToAllMonitors()
         for display in [Self.b, Self.c] {
-            XCTAssertEqual(s.styles.style(for: .desktop, display: display).settings.lyricComposition, .mosaic, display)
+            XCTAssertEqual(s.styles.style(for: .desktop, display: display).settings.lyricComposition, .road, display)
             XCTAssertEqual(s.styles.style(for: .floating, display: display).settings.lyricComposition, .hinge, display)
             XCTAssertEqual(s.styles.wallpaperStyle(for: display).settings.backgroundMode, .colourOnly, display)
         }
@@ -282,14 +282,14 @@ final class MonitorLooksTests: XCTestCase {
     func testSameOnEveryMonitorDrawsTheEditedLookEverywhere() {
         let s = stores([Self.a, Self.b])
         s.styles.edit(display: Self.b)
-        s.settings.lyricComposition = .portal
+        s.settings.lyricComposition = .carousel
         s.styles.edit(display: Self.a)
-        s.settings.lyricComposition = .echo
+        s.settings.lyricComposition = .cutout
         s.styles.setSameEverywhere(true)
         XCTAssertTrue(s.styles.style(for: .desktop, display: Self.b) === s.styles.edited, "one set of stores, no copies")
         XCTAssertTrue(s.styles.wallpaperStyle(for: Self.b) === s.styles.edited)
         s.styles.setSameEverywhere(false)
-        XCTAssertEqual(s.styles.style(for: .desktop, display: Self.b).settings.lyricComposition, .echo,
+        XCTAssertEqual(s.styles.style(for: .desktop, display: Self.b).settings.lyricComposition, .cutout,
                        "turned off, each monitor keeps the look it showed")
     }
 
@@ -298,12 +298,12 @@ final class MonitorLooksTests: XCTestCase {
         s.settings.lyricComposition = .torque
         s.styles.edit(display: Self.b)
         s.styles.setSameEverywhere(true)
-        s.settings.lyricComposition = .mosaic
+        s.settings.lyricComposition = .road
         s.settings.backgroundMode = .colourOnly
         s.displays.connected = [Self.a]
         s.styles.displaysChanged()
         XCTAssertEqual(s.styles.editingDisplay, Self.a)
-        XCTAssertEqual(s.settings.lyricComposition, .mosaic, "not the look A kept before every monitor shared one")
+        XCTAssertEqual(s.settings.lyricComposition, .road, "not the look A kept before every monitor shared one")
         XCTAssertEqual(s.settings.backgroundMode, .colourOnly)
     }
 
@@ -320,16 +320,16 @@ final class MonitorLooksTests: XCTestCase {
     func testALookAppliesToThePickedMonitorOnly() throws {
         let s = stores([Self.a, Self.b])
         s.settings.backgroundMode = .pattern
-        s.settings.lyricComposition = .echo
+        s.settings.lyricComposition = .cutout
         let looks = LookStore(defaults: s.defaults, settings: s.settings, highlights: s.highlights)
         s.styles.edit(display: Self.b)
         looks.reloadCurrent()
-        let look = try XCTUnwrap(Look.builtIns.first { $0.values.wallpaper != .pattern && $0.values.layout != .echo })
+        let look = try XCTUnwrap(Look.builtIns.first { $0.values.wallpaper != .pattern && $0.values.layout != .cutout })
         looks.apply(look)
         XCTAssertEqual(s.settings.backgroundMode, look.values.wallpaper)
         XCTAssertEqual(looks.current, look.id)
         XCTAssertEqual(s.styles.wallpaperStyle(for: Self.a).settings.backgroundMode, .pattern, "monitor A is left alone")
-        XCTAssertEqual(s.styles.style(for: .desktop, display: Self.a).settings.lyricComposition, .echo)
+        XCTAssertEqual(s.styles.style(for: .desktop, display: Self.a).settings.lyricComposition, .cutout)
         // Each monitor remembers its own Look.
         s.styles.edit(display: Self.a)
         looks.reloadCurrent()

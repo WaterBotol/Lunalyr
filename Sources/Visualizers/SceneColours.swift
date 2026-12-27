@@ -35,6 +35,23 @@ enum SceneColours {
         }
     }
 
+    /// A black and white cover's five for a city at night: very light blues, as
+    /// its air is. (White and grey throughout, it looked like a ward: the
+    /// owner, 26 Dec 2026.) The more colour a cover has, the less of it, and
+    /// none for one that has some of its own. (After `fanned`, which would
+    /// make violet and green of them.)
+    /// `atLeast`: for a cover whose colours have been given to it.
+    static func iced(_ stops: [SIMD4<Float>], atLeast: Float = 0) -> [SIMD4<Float>] {
+        guard !stops.isEmpty else { return stops }
+        let much = max(atLeast, simd_smoothstep(0.040, 0.012, stops.reduce(Float(0)) { $0 + hypot($1.y, $1.z) } / Float(stops.count)))
+        guard much > 0 else { return stops }
+        let ways: [Float] = [4.30, 4.50, 4.16, 4.62, 4.38], strong: [Float] = [0.055, 0.075, 0.050, 0.062, 0.090]
+        return stops.indices.map { i in
+            let stop = stops[i], way = ways[i % 5], blue = SIMD4<Float>(stop.x, strong[i % 5] * cos(way), strong[i % 5] * sin(way), stop.w)
+            return simd_mix(stop, blue, SIMD4(repeating: much))
+        }
+    }
+
     /// The five as they are `time` seconds in, `drive` being how much sound
     /// has gone by: each moves on to where the next one was and rests there a
     /// little, once round in a minute and a half or so, sooner when it is loud;

@@ -149,7 +149,7 @@ final class SystemNowPlayingTests: XCTestCase {
     }
 
     @MainActor
-    func testAnAirPlaySongTakesOverFromAPausedMusicAndGivesItBack() {
+    func testAnAirPlaySongTakesOverFromAPausedMusicAndGivesItBack() async {
         let h = harness()
         h.start()
         h.scheduler.fireDelayed()
@@ -158,13 +158,16 @@ final class SystemNowPlayingTests: XCTestCase {
         XCTAssertEqual(h.monitor.activePlayer, .appleMusic)
         XCTAssertNil(h.monitor.systemSource)
 
-        h.monitor.receiveSystem(Self.airPlay(elapsed: 10, stampedAgo: 5), artwork: FakeImages.png)
+        var reading = Self.airPlay(elapsed: 10, stampedAgo: 5)
+        reading.artworkKey = "cover"
+        h.monitor.receiveSystem(reading, artwork: FakeImages.png)
         h.scheduler.drain()
         XCTAssertEqual(h.monitor.current?.title, "Encore")
         XCTAssertNil(h.monitor.activePlayer)
         XCTAssertEqual(h.monitor.systemSource, "AirPlay")
         XCTAssertTrue(h.monitor.isPlaying)
         XCTAssertEqual(h.monitor.playbackPosition(), 15, accuracy: 0.2, "Elapsed 10 s, stamped 5 s ago")
+        await h.settle { h.monitor.currentTrackArtwork != nil }
         XCTAssertNotNil(h.monitor.currentTrackArtwork, "The cover AirPlay sent")
         h.clock.now += 3
         XCTAssertEqual(h.monitor.playbackPosition(), 18, accuracy: 0.2)

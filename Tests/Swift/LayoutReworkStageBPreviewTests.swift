@@ -3,8 +3,7 @@ import SwiftUI
 import XCTest
 @testable import VersoCustom
 
-/// Contact sheets of Mosaic, Torque and Fable for reviewing their layouts by
-/// eye: one row per line and stage size, seven moments a row. Only runs with
+/// Contact sheets of Torque for reviewing its layout by eye: one row per line and stage size, seven moments a row. Only runs with
 /// TEST_RUNNER_LUNALYR_LAYOUT_PREVIEW_DIR set; writes PNGs there.
 @MainActor
 final class LayoutReworkStageBPreviewTests: XCTestCase {
@@ -56,8 +55,8 @@ final class LayoutReworkStageBPreviewTests: XCTestCase {
                                 notifications: NotificationCenter())
         let sizes: [(CGSize, CGFloat, String)] = [(CGSize(width: 640, height: 360), 46, "small"),
                                                    (CGSize(width: 1400, height: 520), 64, "desk")]
-        let hues: [LyricComposition: Double] = [.mosaic: 0.62, .torque: 0.78, .fable: 0.47]
-        for composition in [LyricComposition.mosaic, .torque, .fable] {
+        let hues: [LyricComposition: Double] = [.torque: 0.78]
+        for composition in [LyricComposition.torque] {
             for (stage, base, label) in sizes {
                 let scale: CGFloat = label == "small" ? 0.5 : 0.25
                 let sheet = VStack(spacing: 2) {

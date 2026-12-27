@@ -2,38 +2,37 @@ import Foundation
 import simd
 
 // StarTrailsSimulation is the CPU half of Star Trails (StarTrails.metal). It owns
-// everything with memory and packs the 204-float4 StarTrailsState (3,264 bytes) that
-// starTrailsFragment reads at fragment buffer 6:
-//   * the two craft: a formation orbit (180° apart, clockwise, 3.55 s, 0.095 × 0.075 H)
-//     with seeded wander. They glide: the path, speed and heading are smooth functions of
-//     the motion clock, and music shapes them only through `cruise`, a critically damped
-//     (three-pole) average of the level over several seconds that sets the cruising speed
-//     and the weave's width. Hits never move a craft; they light it instead (below). The
-//     heading is the path's analytic tangent, so it never swings on a hit either;
-//   * light from hits, each rising from zero when the simulation learns of the onset, never
-//     mid-flare: a kick lays a bright packet into the trail being laid and blooms the craft's
-//     engines, a snare puts a brief sparkle and rim light on each craft. Kicks
-//     and bass attacks also pulse the coloured glow along both trails;
-//   * the trail history: space-frame craft positions per substep, drifting to the lower
-//     left at 0.97 H/s, resampled to 56 uniform axis samples per trail. Each sample keeps
-//     the width and glow it was laid with, so kick packets, sung phrases (pink, warmer
-//     while the voice sings) and bass notes (lime) ride away;
-//   * the scenery's drift: the camera follows the craft, so the clouds, both star layers and
-//     the asteroids drift steadily along −f, against the craft's mean heading f (their path
-//     is f × drift × t plus a bounded orbit and wander, so f is their mean direction of
-//     travel, and the shader builds its sky frame from the same axis). Parallax: clouds
-//     0.05, dust stars 0.08, bright stars 0.12, asteroids 0.14–0.34 H/s, each constant in
-//     motion time, so the drift never jerks; each scroll wraps at 256 H;
-//   * onset rings per drum type (kick 6, snare 6, hat 8 slots). Onsets closer than the
-//     minimum gap merge; slots × gap = flare life, so a lit slot is never reused (no pops);
-//   * two seeded epicentres per kick (outside the lyric stage, low in the sky), riding with
-//     the bright stars;
-//   * envelopes, the 0.5 s calm ramp, the three scenery scrolls, morph angles (2π),
-//     twinkle clock (64 s), vocal phase (4π) and ten asteroids;
-//   * the sky's colours (StarTrailsSky: the violet original or the album cover's), which
-//     crossfade in OKLab over about 2.5 s when the cover changes.
-// One simulation serves every display (StarTrailsSimulations): it is aspect-free, and
-// `pack(aspect:)` places it on each surface. Nothing allocates per frame.
+// everything with memory and packs the StarTrailsState that starTrailsFragment reads at
+// fragment buffer 6.
+//
+// One sound, one thing (the owner, 25 Dec 2026: "Movements dont feel unique to a particular
+// sound, i cant pinpoint what sound is causing a movement"). A kick used to light the
+// trails, the stars beside them, every star's length, the engines and the asteroids, and
+// the other sounds lit stars too. Now each has a kind of change that is its own, over the
+// whole sky ("having music correspond to only a single area is going to look bad"):
+//   * a kick is a push forward: the stars, and nothing else, rush by and settle;
+//   * a snare is lightning in the clouds, in another part of the sky each time;
+//   * the hi-hats are a fine glitter, every other of its stars in turn;
+//   * chords, keys and guitars light 96 bright stars that never move, two to a note, low
+//     notes at the left and high ones at the right;
+//   * held chords slowly warm the clouds a little;
+//   * the voice, or whatever has the tune, and the bass are the two craft. They circle each
+//     other all the time, whatever is played ("the continuous movement of the ships we have
+//     right now is amazing, maybe it should only alter the movement rather than dictate it"):
+//     the tune lifts the pink one and lets it sink as it goes up and down and the bass line
+//     does the same to the lime one, each weaves wider the more there is of it, and its trail
+//     is as wide and bright as its sound was when it was laid. A kick sends a packet of
+//     light down both trails, and a kick or a bass note lights them all along.
+// Each starts with its sound and nothing else answers to it. Everything glides: the bends
+// follow critically damped springs, and the push is a speed, so no place ever jumps.
+//
+// Also here: the trail history (space-frame craft positions per substep, drifting to the
+// lower left, resampled to 56 uniform axis samples per trail, each keeping the width and
+// glow it was laid with), the scenery's scrolls (they wrap at 256 H), the 0.5 s calm ramp,
+// morph angles, the twinkle clock, ten asteroids, and the sky's colours (StarTrailsSky),
+// which crossfade in OKLab over about 2.5 s when the cover changes. One simulation serves
+// every display (StarTrailsSimulations): it is aspect-free, and `pack(aspect:)` places it on
+// each surface. Nothing allocates per frame.
 
 /// The sound types one frame shows, with each onset's start on the simulation's wall clock
 /// (nil = unknown: now). Envelopes are 0…1; counters only grow (a decrease is a reset).
@@ -43,9 +42,14 @@ struct StarTrailsSound: Equatable {
     var kickOnsets: UInt32 = 0, snareOnsets: UInt32 = 0, hatOnsets: UInt32 = 0
     var kickTime: Double?, snareTime: Double?, hatTime: Double?
     var level = 0.0
+    /// How high the tune and the bass line are, 0…1, and the other notes (`SoundTypeFeatures`).
+    var tunePitch = 0.5, bassPitch = 0.5
+    var notes = SoundNotes()
+    /// How much there is above 6 kHz, 0…1, for hats the detector does not name.
+    var air = 0.0
     /// The sung word that began most recently: a serial (0 = none), when it began on the
     /// simulation's wall clock (nil = now), how far along its line it sits (0…1) and how
-    /// strongly it is sung (0…1). Vocal stars light word by word from it.
+    /// strongly it is sung (0…1). It beads the pink trail, and says a voice is there.
     var wordSerial: UInt32 = 0
     var wordTime: Double?
     var wordFraction = 0.5, wordStrength = 0.7
@@ -64,6 +68,7 @@ struct StarTrailsSound: Equatable {
         var s = StarTrailsSound()
         let f = frame.sound
         s.level = Double(min(1, max(0, frame.level)))
+        if frame.components.count > 7 { s.air = Double(min(1, max(0, 0.5 * (frame.components[6] + frame.components[7])))) }
         if f.presentationTime.isFinite {
             s.kick = shaped(f.kick, sensitivity: sensitivity); s.snare = shaped(f.snare, sensitivity: sensitivity)
             s.hat = shaped(f.hat, sensitivity: sensitivity); s.bass = shaped(f.bass, sensitivity: sensitivity)
@@ -72,6 +77,7 @@ struct StarTrailsSound: Equatable {
             func onWall(_ t: Double) -> Double? {
                 t.isFinite ? wallNow - max(0, f.presentationTime - t) : nil
             }
+            s.tunePitch = Double(f.tunePitch); s.bassPitch = Double(f.bassPitch); s.notes = f.notes
             s.kickTime = onWall(f.kickTime); s.snareTime = onWall(f.snareTime); s.hatTime = onWall(f.hatTime)
         } else {
             let components = frame.components
@@ -108,13 +114,17 @@ struct StarTrailsRandom {
 /// top of StarTrails.metal (StarTrailsTests parses them).
 enum StarTrailsLayout {
     static let hdr0 = 0, hdr1 = 1, hdr2 = 2, env0 = 3, env1 = 4, stage = 5, clock = 6
-    static let craft = 7, onset = 11, live = 51, asteroid = 52, trail = 72
-    static let trailSamples = 56, asteroids = 10
-    static let sky = trail + 2 * trailSamples              // 184: StarTrailsSky.count colours
-    static let skyTints = sky + StarTrailsSky.count        // 195: nine album tints
+    static let craft = 7, onset = 11, live = 51, trail = 52
+    static let trailSamples = 56
+    static let sky = trail + 2 * trailSamples              // 164: StarTrailsSky.count colours
+    static let skyTints = sky + StarTrailsSky.count        // 175: nine album tints
     /// The newest sung word: (serial mod 4096, age s, strength, position along its line).
-    static let word = skyTints + StarTrailsSky.tintCount   // 204
-    static let float4Count = word + 1
+    static let asteroids = 10
+    static let word = skyTints + StarTrailsSky.tintCount   // 184
+    /// How strongly each of the 48 notes sounds, four to a slot.
+    static let notes = word + 1                            // 185
+    static let asteroid = notes + SoundNotes.count / 4     // 197: ten, two slots each
+    static let float4Count = asteroid + 2 * asteroids      // 217
     static let byteCount = float4Count * 16
     /// The fragment buffer index the state is bound at.
     static let bufferIndex = 6
@@ -129,8 +139,13 @@ final class StarTrailsSimulation {
     static let axis = 29.5 * Double.pi / 180
     static let orbitPeriod = 3.55, orbitAlong = 0.095, orbitCross = 0.075
     static let drift = 0.97
-    /// The scenery's drift against the flight, H per motion second (far layers slower).
-    static let cloudDrift = 0.05, dustDrift = 0.08, starDrift = 0.12
+    /// The scenery's drift against the flight, H per motion second (far layers slower), and
+    /// how much faster a full kick makes it for a moment.
+    static let cloudDrift = 0.02, dustDrift = 0.03, starDrift = 0.045
+    static let push = 0.80
+    /// How far the tune and the bass line bend each craft's path (H), from their lowest note to
+    /// their highest.
+    static let tuneBend = 0.17, bassBend = 0.12
     static let trailS0 = -0.16, trailS1 = 1.75
     static let substep = 1.0 / 120.0
     static let world = 256.0
@@ -165,6 +180,28 @@ final class StarTrailsSimulation {
             a += (target - a) * k; b += (a - b) * k; c += (b - c) * k
         }
     }
+    /// A critically damped spring, exact for a target that holds through the step.
+    struct Glide {
+        var x: Double, v = 0.0
+        mutating func step(_ target: Double, _ quick: Double, _ dt: Double) {
+            let d = x - target, e = exp(-quick * dt), k = (v + quick * d) * dt
+            x = target + (d + k) * e; v = (v - quick * k) * e
+        }
+    }
+    /// Where a pitch is between the lowest and the highest sung lately. A tune keeps to
+    /// about an octave of the four that are heard, so its own range is what is flown.
+    struct Reach {
+        var low: Double, high: Double
+        let least: Double
+        init(_ middle: Double, least: Double) { low = middle - least / 2; high = middle + least / 2; self.least = least }
+        mutating func place(_ p: Double, _ dt: Double) -> Double {
+            let quick = 1 - exp(-dt / 0.12), slow = 1 - exp(-dt / 30)
+            low += p < low ? (p - low) * quick : (p - low) * slow
+            high += p > high ? (p - high) * quick : (p - high) * slow
+            if high - low < least { let middle = (low + high) / 2; low = middle - least / 2; high = middle + least / 2 }
+            return min(1, max(0, (p - low) / (high - low)))
+        }
+    }
     struct Wander {
         var f = SIMD4<Double>(), p = SIMD4<Double>(), a = SIMD4<Double>()
         init(seed: UInt64) {
@@ -184,13 +221,14 @@ final class StarTrailsSimulation {
             return v
         }
     }
-    /// `t`: the onset's time on the wall clock (stars ripple from it). `lit`: when its light
-    /// on the craft and trails starts, the substep the simulation learned of it, so that
-    /// light always rises from zero. `sky`: the bright stars' scroll then (a kick's epicentres
-    /// ride with them).
+    /// `t`: the onset's time on the wall clock. `lit`: when what it does
+    /// starts, the substep the simulation learned of it, so that it always rises from zero.
     struct Onset {
-        var serial: Int; var t: Double; var lit: Double; var strength: Double; var pan: Double; var extra: SIMD4<Double>
-        var sky: Double
+        var serial: Int; var t: Double; var lit: Double; var strength: Double; var pan: Double
+    }
+    struct Asteroid {
+        var x = 0.0, y = 0.0, vx = 0.0, vy = 0.0, radius = 0.0, rot = 0.0, spin = 0.0
+        var seed = 0.0, blur = 0.0, life = 0.0, age = 0.0
     }
     struct Sample { var t = 0.0, x = 0.0, y = 0.0, glow = 0.0, width = 0.0, hot = 0.0 }
     /// A fixed ring of trail samples, oldest to newest.
@@ -217,14 +255,9 @@ final class StarTrailsSimulation {
             }
         }
     }
-    struct Asteroid {
-        var x = 0.0, y = 0.0, vx = 0.0, vy = 0.0, radius = 0.0, rot = 0.0, spin = 0.0, rimGain = 0.0
-        var seed = 0.0, blur = 0.0, life = 0.0, age = 0.0, lit = 0.0
-    }
 
     // Options and safety state.
     var punch = 1.0                  // VisualizerResponse.punch, 0…2
-    var starLight = 1.0              // gain of every sound-type star
     var calmTarget = 0.0             // 1 when VisualizerResponse.calm (Reduce Motion or Dim Flashing Lights)
     var stage = SIMD4<Double>(0.5, 0.5, 0.32, 0.24)   // lyric stage ellipse (uv centre, uv radii)
     var freezeSky: Double?           // tests only: the same sky for every case
@@ -234,22 +267,34 @@ final class StarTrailsSimulation {
     /// Scenery scrolls along the flight axis, [0, 256) H: bright stars (`sky`), dust stars, clouds.
     private(set) var sky = 0.0, dustSky = 0.0, cloudSky = 0.0
     private var thetaA = 1.3, thetaB = 4.1, twinkle = 0.0, vocalPhase = 0.0
-    private var phase = 2 * Double.pi * -0.3 / StarTrailsSimulation.orbitPeriod
-    /// The only musical input to motion: the level, critically damped over several seconds.
+    /// The level, critically damped over several seconds: how fast the clouds change and the craft circle.
     private(set) var cruise = Smooth3(tau: 0.8, value: 0.3)
+    /// How far each craft's path is bent: pink (the tune), lime (the bass).
+    private var flown = [Glide(x: 0), Glide(x: 0)]
+    private var phase = 2 * Double.pi * -0.3 / StarTrailsSimulation.orbitPeriod
+    /// How much wider each weaves for its own sound.
+    private var weave = [Smooth3(tau: 0.25, value: 0), Smooth3(tau: 0.25, value: 0)]
+    private var tuneReach = Reach(0.42, least: 0.2), bassReach = Reach(0.35, least: 0.28)
+    private var heights = SIMD2(0.5, 0.5)
+    /// How much of a voice and of a bass there is as the trails are laid.
+    private var voice = Follower(attack: 0.035, release: 0.16), bassLine = Follower(attack: 0.02, release: 0.14)
+    /// A kick's push, 0…1.
+    private(set) var surge = 0.0
+    /// The light of a kick or a bass note, all along the trails.
+    private var trailPulse = 0.0
+    /// The snare's light in the cloud, and the hats' in every other star of their row.
+    private var lightning = 0.0, ticks = SIMD2(0.0, 0.0)
+    /// How long each note has been held, 0…1, and what its stars show.
+    private var noteHeld = [Double](repeating: 0, count: SoundNotes.count), noteShown = [Double](repeating: 0, count: SoundNotes.count)
+    private var airSlow = 0.0, airUsual = 0.05, airHigh = 0.2, lastTick = -Double.infinity, airTick: Double?
     private var display = [Follower(attack: 0.03, release: 0.12), Follower(attack: 0.03, release: 0.12),
                            Follower(attack: 0.03, release: 0.12), Follower(attack: 0.12, release: 0.5),
                            Follower(attack: 0.10, release: 0.6), Follower(attack: 0.8, release: 1.6)]
     private var level = Follower(attack: 0.3, release: 0.8, v: 0.1)
     private var breath = Follower(attack: 0.6, release: 1.4)
-    /// Kick bloom on the engines (light only), following the kick packets.
-    private var engine = Follower(attack: 0.04, release: 0.30)
-    /// The snare's sparkle on the craft (light only), 0…1.
-    private var sparkle = 0.0
     private var bassAttackArmed = true
     private var bassAttackTime = -Double.infinity
     private var bassAttackStrength = 0.0
-    private var trailPulse = 0.0
     /// Each craft's heading: the analytic tangent of its path in the space frame.
     private var headings = SIMD2<Double>(0, 0)
     /// The sky's colours, crossfading to the latest target.
@@ -306,6 +351,7 @@ final class StarTrailsSimulation {
     func advance(wallDelta: Double, motionDelta: Double, sound: StarTrailsSound) {
         self.sound = sound
         collectOnsets()
+        listenForHats(wallDelta)
         let wallDt = min(max(wallDelta.isFinite ? wallDelta : 0, 0), 0.25)
         let motionDt = min(max(motionDelta.isFinite ? motionDelta : 0, 0), 0.25)
         guard wallDt > 0 || motionDt > 0 else { return }
@@ -319,6 +365,22 @@ final class StarTrailsSimulation {
         let shift = f * (Self.drift * motion)
         for c in 0..<2 { history[c].shift(t: -motion, by: -shift) }
         motion = 0
+    }
+
+    /// A hat the detector does not name (under a dense mix it finds under half of them) is
+    /// still a sudden rise in what is above 6 kHz.
+    private func listenForHats(_ dt: Double) {
+        guard dt.isFinite, dt > 0 else { return }
+        airHigh = max(0.12, max(sound.air, airHigh * exp(-dt / 6)))
+        let now = sound.air / airHigh, burst = now - airSlow
+        airSlow += burst * (1 - exp(-dt / 0.09)); airUsual += (max(0, burst) - airUsual) * (1 - exp(-dt / 0.7))
+        if burst > 0.10 + 1.5 * airUsual, wall - lastTick > 0.10 { lastTick = wall; airTick = wall }
+        // A drum's click and its wires are up there too, and the drum is named a moment later:
+        // wait for that, and leave the row to the hats.
+        guard let t = airTick, wall - t >= 0.05 else { return }
+        airTick = nil
+        let named = onsets.contains { $0.contains { abs($0.t - t) < 0.09 } } || pending.contains { $0.contains { abs($0 - t) < 0.09 } }
+        if !named { pending[2].append(t) }
     }
 
     private func envelope(_ kind: Int) -> Double {
@@ -356,37 +418,12 @@ final class StarTrailsSimulation {
         let ring = Self.rings[kind]
         if let newest = onsets[kind].last, t - newest.t < ring.gap { return }   // merge into the previous onset
         serial[kind] = (serial[kind] + 1) % (1 << 24)
-        var rng = StarTrailsRandom.seeded(serial[kind], 11 + kind)
-        var extra = SIMD4<Double>(repeating: 0)
-        if kind == 0 { extra = epicentres(&rng) } else if kind == 2 { extra = [dustSky, 0, 0, 0] }   // hats glitter in the dust
         let strength = min(1, max(0.3, 0.3 + 0.9 * envelope(kind)))
-        onsets[kind].append(Onset(serial: serial[kind], t: t, lit: max(t, lit), strength: strength, pan: 0, extra: extra, sky: sky))
+        onsets[kind].append(Onset(serial: serial[kind], t: t, lit: max(t, lit), strength: strength, pan: 0))
         if onsets[kind].count > ring.slots {
             youngestEviction[kind] = min(youngestEviction[kind], wall - onsets[kind][0].t)
             onsets[kind].removeFirst()
         }
-    }
-
-    /// Two kick epicentres (uv on the screen at the onset) outside the lyric stage, low in the
-    /// sky, 0.45 H apart. `pack` places them in the bright stars' sky frame.
-    func epicentres(_ rng: inout StarTrailsRandom) -> SIMD4<Double> {
-        var first: SIMD2<Double>?, second: SIMD2<Double>?
-        var tries = 0
-        while second == nil && tries < 64 {
-            tries += 1
-            let u = rng.uniform(0.04, 0.96)
-            let y = 0.06 + 0.80 * pow(rng.next(), 1.6)
-            let e = SIMD2((u - stage.x) / stage.z, (y - stage.y) / stage.w)
-            if simd_length_squared(e) < 1.15 * 1.15 { continue }
-            if let first {
-                if simd_length(SIMD2((u - first.x) * 16 / 9, y - first.y)) < 0.45 { continue }
-                second = [u, y]
-            } else {
-                first = [u, y]
-            }
-        }
-        let a = first ?? [0.12, 0.2], b = second ?? (first == nil ? [0.88, 0.2] : [a.x < 0.5 ? 0.88 : 0.12, 0.2])
-        return [a.x, a.y, b.x, b.y]
     }
 
     private func spawn(prewarm: Bool = false) -> Asteroid {
@@ -399,7 +436,6 @@ final class StarTrailsSimulation {
         a.radius = 0.007 + 0.016 * depth + asteroidRandom.uniform(0, 0.003)
         a.rot = asteroidRandom.uniform(0, 6.283)
         a.spin = (asteroidRandom.next() < 0.5 ? -1.0 : 1.0) * asteroidRandom.uniform(0.25, 0.9)
-        a.rimGain = asteroidRandom.uniform(0.6, 1.0)
         a.seed = Double(Int(asteroidRandom.next() * 61))
         a.life = asteroidRandom.uniform(6, 11)
         a.vx = speed * cos(angle); a.vy = speed * sin(angle)
@@ -447,45 +483,69 @@ final class StarTrailsSimulation {
         breath.step(sound.pad, dtW)
         vocalPhase = (vocalPhase + dtW * 1.6 * sound.vocal).truncatingRemainder(dividingBy: 4 * .pi)
         twinkle = (twinkle + dtW).truncatingRemainder(dividingBy: 64)
-        let omega = 2 * .pi / Self.orbitPeriod * (0.84 + 0.24 * e)            // orbit rate, per motion second
-        phase = (phase + omega * dtM).truncatingRemainder(dividingBy: 2 * .pi)
-        // The scenery drifts against the flight at constant speeds (the camera follows the craft).
-        sky = (sky + Self.starDrift * dtM).truncatingRemainder(dividingBy: Self.world)
-        dustSky = (dustSky + Self.dustDrift * dtM).truncatingRemainder(dividingBy: Self.world)
-        cloudSky = (cloudSky + Self.cloudDrift * dtM).truncatingRemainder(dividingBy: Self.world)
+        // Each starts from the sound's own time (it is found some 50 ms late), rising in a
+        // frame or two from when it is known.
+        func answer(_ kind: Int, rise: Double, fall: Double) -> Double {
+            var most = 0.0
+            for o in onsets[kind] { most = max(most, o.strength * Self.answer(max(w - o.t, 0), known: w - o.lit, rise: rise, fall: fall)) }
+            return most
+        }
+        // (Band-only frames have a kick envelope without an onset counter.)
+        // A kick lays a bright packet into both trails as well, and it and a bass note light them
+        // all along ("what happened to the light trails lighting up based on sound").
+        let struck = answer(0, rise: 0.05, fall: 0.11) * transient
+        surge = (sound.kickOnsets == 0 && sound.kickTime == nil ? display[0].v : answer(0, rise: 0.05, fall: 0.17)) * transient
+        lightning = min(1, answer(1, rise: 0.02, fall: 0.16) * transient * (1 - 0.6 * calm))
+        ticks = SIMD2(0, 0)
+        for o in onsets[2] { ticks[o.serial & 1] = max(ticks[o.serial & 1], o.strength * Self.answer(max(w - o.t, 0), known: w - o.lit, rise: 0.012, fall: 0.075)) }
+        ticks *= min(1, 0.4 + 0.6 * transient)
+        // The scenery drifts against the flight (the camera follows the craft); a kick pushes it on.
+        sky = (sky + (Self.starDrift + Self.push * surge) * dtM).truncatingRemainder(dividingBy: Self.world)
+        dustSky = (dustSky + (Self.dustDrift + 0.6 * Self.push * surge) * dtM).truncatingRemainder(dividingBy: Self.world)
+        cloudSky = (cloudSky + (Self.cloudDrift + 0.1 * Self.push * surge) * dtM).truncatingRemainder(dividingBy: Self.world)
         thetaA = (thetaA + (0.030 + 0.03 * e + 0.02 * breath.v) * dtM).truncatingRemainder(dividingBy: 2 * .pi)
         thetaB = (thetaB + (0.0185 + 0.02 * e) * dtM).truncatingRemainder(dividingBy: 2 * .pi)
         if let frozen = freezeSky { sky = frozen; dustSky = frozen; cloudSky = frozen; thetaA = 1.3; thetaB = 4.1 }
-        // Hits are light, never motion: kick packets in the trails being laid and the engines'
-        // bloom, the snare's sparkle. Each rises from zero at its `lit` time.
-        var pulse = 0.0, flash = 0.0
-        for o in onsets[0] { pulse = max(pulse, o.strength * Self.bump(w - o.lit, tau: Self.packetPeak)) }
-        for o in onsets[1] { flash = max(flash, o.strength * Self.bump(w - o.lit, tau: Self.sparklePeak)) }
-        // Band-only frames have a kick envelope without an onset counter.
-        let kickGlow = sound.kickOnsets == 0 && sound.kickTime == nil ? display[0].v : pulse
-        let bassGlow = bassAttackStrength * Self.bump(w - bassAttackTime, tau: 0.085)
-        trailPulse = max(kickGlow, 0.85 * bassGlow) * transient
-        pulse *= transient
-        sparkle = min(1, flash * transient)
-        engine.step(pulse, dtW)
+        // A note's stars flare as it is played and go down again while it is held, and only the
+        // strongest of a chord light ("the held chords is too much": one lit thirty and kept them lit).
+        var loudest = 0.25
+        for k in 0..<SoundNotes.count { loudest = max(loudest, Double(sound.notes[k])) }
+        for k in 0..<SoundNotes.count {
+            let v = Double(sound.notes[k]), stands = v * Self.smoothstep(0.62 * loudest, 0.95 * loudest, v)
+            noteHeld[k] += (stands - noteHeld[k]) * (1 - exp(-dtW / (stands > noteHeld[k] ? 0.45 : 0.25)))
+            let wanted = max(0, stands - 0.80 * noteHeld[k])
+            noteShown[k] += (wanted - noteShown[k]) * (1 - exp(-dtW / (wanted > noteShown[k] ? 0.02 : 0.16)))
+        }
+        // The two craft circle each other, and the tune and the bass line bend their paths.
+        let sung = w - wordT < 0.45 ? wordStrength * (1 - Self.smoothstep(0.2, 0.45, w - wordT)) : 0
+        voice.step(max(sound.vocal, 0.8 * sung), dtW); bassLine.step(sound.bass, dtW)
+        if voice.v > 0.12 { heights.x = tuneReach.place(sound.tunePitch, dtW) }
+        if bassLine.v > 0.10 { heights.y = bassReach.place(sound.bassPitch, dtW) }
+        let bassBead = bassAttackStrength * Self.answer(w - bassAttackTime, known: w - bassAttackTime, rise: 0.03, fall: 0.10)
+        let wordBead = wordStrength * Self.answer(w - wordT, known: w - wordT, rise: 0.03, fall: 0.10)
+        trailPulse = max(sound.kickOnsets == 0 && sound.kickTime == nil ? surge : struck, 0.75 * bassBead * transient)
+        let omega = 2 * .pi / Self.orbitPeriod * (0.84 + 0.24 * e)            // orbit rate, per motion second
+        phase = (phase + omega * dtM).truncatingRemainder(dividingBy: 2 * .pi)
         let size = 0.88 + 0.18 * e
-        let sizeRate = dtM > 1e-9 ? 0.18 * cruise.rate * min(dtW / dtM, 50) : 0   // d size / d motion time
         for c in 0..<2 {
-            let ph = phase + (c == 1 ? 0 : .pi)                                  // craft 0 = pink (voice), 1 = lime (bass)
-            let sinPh = sin(ph), cosPh = cos(ph)
+            let much = c == 0 ? voice.v : bassLine.v, soft = 1 - 0.6 * calm
+            weave[c].step(much, dtW)
+            let wide = size * (1 + 0.30 * soft * weave[c].value), bend = (c == 0 ? Self.tuneBend : Self.bassBend) * soft
+            flown[c].step(bend * (heights[c] - 0.5) * Self.smoothstep(0.05, 0.35, much), 9, dtW)
+            let ph = phase + (c == 1 ? 0 : .pi), sinPh = sin(ph), cosPh = cos(ph)    // craft 0 = pink (the tune), 1 = lime (the bass)
             let along = Self.orbitAlong * size * sinPh + 0.004 * wander[c].0(t)
-            let cross = Self.orbitCross * size * cosPh + 0.004 * wander[c].1(t)
+            let cross = Self.orbitCross * wide * cosPh + 0.004 * wander[c].1(t) + flown[c].x
             let p = f * along + n * cross + f * (Self.drift * t)               // space frame, relative to the centre
             if dtM > 1e-9 {                                                      // the path's tangent (kept while paused)
-                let dAlong = Self.orbitAlong * (sizeRate * sinPh + size * cosPh * omega) + 0.004 * wander[c].0.rate(t)
-                let dCross = Self.orbitCross * (sizeRate * cosPh - size * sinPh * omega) + 0.004 * wander[c].1.rate(t)
+                let dAlong = Self.orbitAlong * size * cosPh * omega + 0.004 * wander[c].0.rate(t)
+                let widening = Self.orbitCross * size * 0.30 * soft * weave[c].rate * min(dtW / dtM, 4)
+                let dCross = widening * cosPh - Self.orbitCross * wide * sinPh * omega + 0.004 * wander[c].1.rate(t) + flown[c].v * min(dtW / dtM, 4)
                 let v = f * (dAlong + Self.drift) + n * dCross
                 headings[c] = atan2(v.y, v.x)
             }
-            let lead = c == 0 ? display[4].v : display[3].v
-            let soft = 1 - 0.5 * calm
-            let sample = Sample(t: t, x: p.x, y: p.y, glow: 1 + 1.2 * pulse + 0.30 * soft * lead + 0.08 * (level.v - 0.4),
-                                width: 1 + 0.35 * soft * lead, hot: pulse)
+            let bead = (c == 0 ? wordBead : bassBead) * (1 - 0.7 * calm)
+            let sample = Sample(t: t, x: p.x, y: p.y, glow: 0.72 + 0.95 * much + 0.6 * bead + 1.1 * struck,
+                                width: 0.72 + 0.75 * much + 0.30 * bead, hot: max(0.7 * bead, struck))
             if history[c].count >= 2, t - history[c][back: 1].t < Self.historySpacing {
                 history[c].replaceNewest(sample)
             } else {
@@ -495,12 +555,10 @@ final class StarTrailsSimulation {
         }
         for i in asteroids.indices {
             var a = asteroids[i]
-            a.x += a.vx * dtM; a.y += a.vy * dtM
-            let kick = display[0].v * (1 - calm) * a.rimGain
-            a.rot += a.spin * (0.85 + 0.5 * e) * dtM                           // a little livelier when loud, never per hit
-            a.rot = a.rot.truncatingRemainder(dividingBy: 2 * .pi)
+            a.x += a.vx * dtM - f.x * 0.5 * Self.push * surge * dtM            // (scenery, so a kick moves them on as well)
+            a.y += a.vy * dtM - f.y * 0.5 * Self.push * surge * dtM
+            a.rot = (a.rot + a.spin * (0.85 + 0.5 * e) * dtM).truncatingRemainder(dividingBy: 2 * .pi)
             a.age += dtM
-            a.lit += (kick - a.lit) * (1 - exp(-dtW / (kick > a.lit ? 0.09 : 0.35)))   // a kick catches the rim (light)
             if a.age > a.life || abs(a.x) > 1.9 || abs(a.y) > 0.62 { a = spawn() }
             asteroids[i] = a
         }
@@ -511,15 +569,12 @@ final class StarTrailsSimulation {
     static func smoothstep(_ a: Double, _ b: Double, _ x: Double) -> Double {
         let t = min(max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t)
     }
-    /// The light of a hit: zero value and slope at age 0 (it never pops), peak 1 at age = tau,
-    /// then a smooth fall (16 % at 3 tau). The 10-90 % rise takes 0.58 tau.
-    static func bump(_ age: Double, tau: Double) -> Double {
-        guard age.isFinite, age > 0 else { return 0 }
-        let x = age / tau; return x * x * exp(2 * (1 - x))
+    /// What a hit does over time: 0 as it is learned of, whole `rise` seconds after the sound
+    /// itself or as soon as it can be, then gone with `fall`.
+    static func answer(_ age: Double, known: Double, rise: Double, fall: Double) -> Double {
+        guard age.isFinite, known > 0 else { return 0 }
+        return smoothstep(0, rise, age) * smoothstep(0, 0.024, known) * exp(-max(0, age - rise) / fall)
     }
-    /// A kick's packet peaks 100 ms after it starts (58 ms rise) and has faded by 0.4 s; the
-    /// snare's sparkle peaks at 70 ms and is gone by 0.3 s.
-    static let packetPeak = 0.10, sparklePeak = 0.07
 
     // MARK: Packing
 
@@ -565,24 +620,22 @@ final class StarTrailsSimulation {
         let centre = SIMD2(flight.uv.x * aspect, flight.uv.y)
         st[L.hdr0] = SIMD4<Float>(SIMD4(centre.x, centre.y, Self.axis, aspect))
         st[L.hdr1] = SIMD4<Float>(SIMD4(Self.trailS0, (Self.trailS1 - Self.trailS0) / Double(L.trailSamples - 1), sky, dustSky))
-        let punchGain = 0.55 + 0.45 * min(max(punch, 0), 2)
-        st[L.hdr2] = SIMD4<Float>(SIMD4(thetaA, thetaB, calm, starLight * (punchGain + (0.7 - punchGain) * calm)))
-        st[L.env0] = SIMD4<Float>(SIMD4(trailPulse, display[1].v, display[2].v, display[3].v))
-        st[L.env1] = SIMD4<Float>(SIMD4(display[4].v, display[5].v, level.v, breath.v))
+        st[L.hdr2] = SIMD4<Float>(SIMD4(thetaA, thetaB, calm, trailPulse))
+        st[L.env0] = SIMD4<Float>(SIMD4(surge, lightning, ticks.x, ticks.y))
+        st[L.env1] = SIMD4<Float>(SIMD4(voice.v, display[5].v, level.v, breath.v))
         st[L.stage] = SIMD4<Float>(stage)
         st[L.clock] = SIMD4<Float>(SIMD4(twinkle, vocalPhase, cloudSky, 1 / Self.drift))
         let offset = f * (Self.drift * motion)
         for c in 0..<2 {
             let h = history[c][back: 0]
             let p = centre + SIMD2(h.x, h.y) - offset
-            let ph = phase + (c == 1 ? 0 : .pi)
             let headS = trailSamples(c, into: st + L.trail + c * L.trailSamples)
-            let lead = c == 0 ? display[4].v : display[3].v
+            let lead = c == 0 ? voice.v : bassLine.v, ph = phase + (c == 1 ? 0 : .pi)
             st[L.craft + 2 * c] = SIMD4<Float>(SIMD4(p.x, p.y, headings[c], 0.55 * sin(ph)))
-            // Engine glow (the trail's own sound swells it), head s, snare sparkle, kick bloom.
-            st[L.craft + 2 * c + 1] = SIMD4<Float>(SIMD4(0.55 + 0.27 * lead, headS, sparkle, engine.v))
+            // Engine glow (the trail's own sound swells it), head s.
+            st[L.craft + 2 * c + 1] = SIMD4<Float>(SIMD4(0.55 + 0.45 * lead, headS, 0, 0))
         }
-        var live = SIMD4<Float>(0, 0, 0, Float(L.asteroids))
+        var live = SIMD4<Float>(0, 0, 0, 0)
         for k in 0..<3 {
             let ring = Self.rings[k]
             var lit = 0
@@ -593,18 +646,6 @@ final class StarTrailsSimulation {
                     let age = wall - o.t
                     if age >= 0 && age <= ring.life { lit += 1 }
                     st[base] = SIMD4<Float>(SIMD4(Double(o.serial), age, o.strength, o.pan))
-                    if k == 0 {
-                        // The epicentres in the bright stars' sky frame (x across the flight, y along
-                        // it plus their scroll at the onset), for this surface's aspect.
-                        func onSky(_ u: Double, _ y: Double) -> SIMD2<Double> {
-                            let p = SIMD2(u * aspect, y)
-                            return [simd_dot(p, m), (simd_dot(p, f) + o.sky).truncatingRemainder(dividingBy: Self.world)]
-                        }
-                        let a = onSky(o.extra.x, o.extra.y), b = onSky(o.extra.z, o.extra.w)
-                        st[base + 1] = SIMD4<Float>(SIMD4(a.x, a.y, b.x, b.y))
-                    } else {
-                        st[base + 1] = SIMD4<Float>(o.extra)
-                    }
                 } else {
                     st[base] = SIMD4<Float>(0, -1, 0, 0)
                 }
@@ -613,13 +654,16 @@ final class StarTrailsSimulation {
         }
         st[L.live] = live
         st[L.word] = SIMD4<Float>(Float(wordSeen % 4096), Float(min(wall - wordT, 30)), Float(wordStrength), Float(wordFraction))
-        skyColours.write(into: st + L.sky)
+        for k in 0..<SoundNotes.count { st[L.notes + k / 4][k % 4] = Float(noteShown[k] * (1 - 0.4 * calm)) }
+        // Where the newest snares struck: each lights another part of the sky.
+        for (i, onset) in onsets[1].suffix(1).enumerated() { st[L.live + i].w = Float(onset.serial % 4096) }
         for (i, a) in asteroids.enumerated() {
             let fade = Self.smoothstep(0, 0.8, a.age) * (1 - Self.smoothstep(a.life - 0.8, a.life, a.age))
             let rot = a.rot - 2 * .pi * (a.rot / (2 * .pi)).rounded(.down)
             st[L.asteroid + 2 * i] = SIMD4<Float>(SIMD4(centre.x + a.x, centre.y + a.y, a.radius, rot))
-            st[L.asteroid + 2 * i + 1] = SIMD4<Float>(SIMD4(a.seed, a.blur, fade, a.lit))
+            st[L.asteroid + 2 * i + 1] = SIMD4<Float>(SIMD4(a.seed, a.blur, fade, 0))
         }
+        skyColours.write(into: st + L.sky)
     }
 
     /// The state as an array (tests and the static render path).

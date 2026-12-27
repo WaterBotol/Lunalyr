@@ -39,7 +39,7 @@ final class TitleCardClearanceRenderTests: XCTestCase {
 
     /// Late in the first line, most of its words sung.
     static let midLine = 22.9
-    static let layouts: [LyricComposition] = [.echo, .spoken, .scattered, .cutout, .fable, .hinge]
+    static let layouts: [LyricComposition] = [.spoken, .scattered, .cutout, .hinge]
     static let placements: [TranslationPlacement] = [.below, .bottom, .top]
     /// Through the held line's hand-over: before the next line, as it
     /// arrives, both sung, and once the held note has ended.
@@ -119,7 +119,7 @@ final class TitleCardClearanceRenderTests: XCTestCase {
             var labels: [String] = []
             for reduceMotion in [false, true] {
                 session.reduceMotion = reduceMotion
-                for layout in [LyricComposition.echo, .scattered] {
+                for layout in [LyricComposition.scattered] {
                     VersoCustom.Settings.shared.lyricComposition = layout
                     let renderer = try renderer(at: Self.heldTimes[0])
                     var previous = Self.heldTimes[0]
@@ -148,7 +148,7 @@ final class TitleCardClearanceRenderTests: XCTestCase {
         VersoCustom.Settings.shared.lyricScale = 1.5
         let largeTimes = [Self.midLine] + Self.heldTimes
         var largeRows: [[CGImage]] = []
-        let largeLayouts: [LyricComposition] = [.echo, .scattered]
+        let largeLayouts: [LyricComposition] = [.scattered]
         for layout in largeLayouts {
             VersoCustom.Settings.shared.lyricComposition = layout
             let renderer = try renderer(at: largeTimes[0])

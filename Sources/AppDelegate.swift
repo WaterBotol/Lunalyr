@@ -1,19 +1,26 @@
 import AppKit
+import Combine
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var lyricsWanted: AnyCancellable?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Unit tests exercise parsing/render preparation without launching
         // desktop windows, onboarding, network font loading, capture or
         // Apple events to the user's music players.
         guard !AppRuntime.isUnitTesting else { return }
         AppFont.preload()
+        // Before the menu-bar line makes its own item: the moon keeps its place.
+        MenuBarItem.shared.start()
         DesktopWallpaperController.shared.start()
         ControlPanelController.shared.start()
         ChatChromeController.shared.start()
         ChatFullScreen.shared.start()
-        // Hides the menu bar over a bare desktop (off by default).
+        // Hides the menu bar over a bare desktop (on for new installs).
         MenuBarCoverController.shared.start()
         FloatingLyricsController.shared.start()
+        // A light round the screens over the windows (off until it is asked for).
+        EdgeLightController.shared.start()
         // System audio is on by default, and macOS asks before Lunalyr may
         // hear it: on a first run that prompt waits until the welcome ends.
         if Self.capturesAudioAtLaunch(hasOnboarded: Settings.shared.hasOnboarded) {
@@ -40,6 +47,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         KaraokeDramaReel.shared.start()
         QueueLookAhead.shared.start()
         AppUpdates.shared.startIfConfigured()
+        // Begun as just wallpapers, and now lyrics are wanted: the pages about them, before macOS asks anything.
+        lyricsWanted = WallpaperOnly.shared.$isOn.removeDuplicates().dropFirst().filter { !$0 }.receive(on: DispatchQueue.main).sink { _ in
+            guard WallpaperOnly.shared.skippedLyrics, Settings.shared.hasOnboarded else { return }
+            WallpaperOnly.shared.skippedLyrics = false
+            OnboardingWindowController.shared.present(firstRun: false, steps: OnboardingFlow.lyricsAfterAll)
+        }
         let onboarding = OnboardingRevision.decide(hasOnboarded: Settings.shared.hasOnboarded,
                                                    seen: OnboardingRevision.seen(in: .standard))
         // Before the welcome: a fresh install never sees What's new, and an

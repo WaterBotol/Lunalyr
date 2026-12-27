@@ -17,6 +17,13 @@ final class OnboardingRevisionTests: XCTestCase {
                        "a newer revision from a later build, then a downgrade: nothing")
     }
 
+    /// The shorter welcome (after 2.5.0) asks nothing new, so nobody who has
+    /// been through 2.5.0's sees it again.
+    func testAnInstallOf250IsNotShownTheWelcomeAgain() {
+        XCTAssertEqual(OnboardingRevision.current, 3, "what 2.5.0 recorded")
+        XCTAssertEqual(OnboardingRevision.decide(hasOnboarded: true, seen: 3), .nothing)
+    }
+
     func testMarkingSeenRemembersTheRevisionAndNeverLowersIt() throws {
         let suite = "LunalyrOnboardingRevisionTests-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

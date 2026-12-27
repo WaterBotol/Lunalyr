@@ -6,7 +6,7 @@ import SwiftUI
 /// of the sound when System audio is on, and move by themselves when it is
 /// not. In Settings they are listed with the others (`WallpaperScene`).
 enum ShaderStyle: String, CaseIterable, Identifiable {
-    case pulse, ferro, jellyfish, flock, blocks, ridges, ripple, paper, lightTrails, nebula, waves, wormhole
+    case balloonNight, thunderstorm, phoneBox, projector, campfire, ferrisWheel, piano, lanterns, speakers, soapBubble, musicBox, valves, pinScreen, tape, pulse, ferro, jellyfish, flock, wetWindow, northernLights, mistyLake, moonlitSea, promenade, wetCrossing, flutedGlass, metalWall, satin, blocks, ridges, ripple, paper, lightTrails, nebula, waves, wormhole
 
     var id: String { rawValue }
 
@@ -17,17 +17,40 @@ enum ShaderStyle: String, CaseIterable, Identifiable {
     var cost: Cost {
         switch self {
         case .nebula: return .heavy
-        case .paper, .blocks, .wormhole, .ripple, .flock, .lightTrails: return .medium
-        case .pulse, .ferro, .ridges, .waves, .jellyfish: return .light
+        case .projector, .musicBox, .phoneBox, .campfire, .thunderstorm, .ferrisWheel, .piano, .tape, .lanterns, .valves, .balloonNight, .speakers, .soapBubble, .pinScreen, .paper, .blocks, .wormhole, .ripple, .flock, .lightTrails, .wetWindow, .northernLights, .mistyLake, .moonlitSea, .promenade, .wetCrossing, .flutedGlass, .satin: return .medium
+        case .pulse, .ferro, .ridges, .waves, .jellyfish, .metalWall: return .light
         }
     }
 
     var title: String {
         switch self {
+        case .projector: return "Projector"
+        case .musicBox: return "Music Box"
+        case .phoneBox: return "Phone Box"
+        case .campfire: return "Campfire"
+        case .thunderstorm: return "Thunderstorm"
+        case .ferrisWheel: return "Ferris Wheel"
+        case .piano: return "Piano"
+        case .tape: return "Tape"
+        case .lanterns: return "Lanterns"
+        case .valves: return "Valves"
+        case .balloonNight: return "Balloon Night"
+        case .speakers: return "Speakers"
+        case .soapBubble: return "Soap Bubble"
+        case .pinScreen: return "Pin Screen"
         case .pulse: return "Pulse"
         case .ferro: return "Ferro"
         case .jellyfish: return "Jellyfish"
         case .flock: return "Flock"
+        case .wetWindow: return "Wet Window"
+        case .northernLights: return "Northern Lights"
+        case .mistyLake: return "Misty Lake"
+        case .moonlitSea: return "Moonlit Sea"
+        case .promenade: return "Promenade"
+        case .wetCrossing: return "Wet Crossing"
+        case .flutedGlass: return "Fluted Glass"
+        case .metalWall: return "Metal Wall"
+        case .satin: return "Satin"
         case .blocks: return "Blocks"
         case .ridges: return "Ridges"
         case .ripple: return "Ripple"
@@ -41,17 +64,40 @@ enum ShaderStyle: String, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
+        case .projector: return "An old film projector in an empty cinema. Its beam is made of the notes, low ones at its foot and high ones at its top, a kick flares the lamp, and the voice comes back from the screen."
+        case .musicBox: return "The works of a music box from very close. Each steel tooth is a note, low ones at the left, and the pins on the cylinder behind are the notes just played, turning away over the top."
+        case .phoneBox: return "An empty phone box on a country road in rain and fog. The voice is its lamp, the bass how far it reaches, a kick makes the tube stutter, and water runs down the glass."
+        case .campfire: return "A fire by a lake at night, seven tongues of flame for the notes from low to high. The voice glows in the embers, chords in the lantern of the tent, and a kick throws up sparks. Stars turn above, fireflies wander."
+        case .thunderstorm: return "A lone tree under a huge storm cloud. Every kick is lightning inside it that lights the field, notes glow in it from low to high, the bass is the wind and the voice the evening light."
+        case .ferrisWheel: return "A fair in the rain. Each spoke of the wheel fills with a note, the bulbs on the wires play them from left to right, the voice is the lamps of the cabins and the carousel, and a kick lights the legs. Rides glow in the mist behind it."
+        case .piano: return "An open grand piano that plays along by itself. Each key goes down and each string shines as its note sounds, low at the left, high at the right, and a kick runs down the copper."
+        case .tape: return "A studio tape machine in a dark room, its reels turning. The bass lights the left one, the voice the right one and the wall, the needles are the level, and the beat goes off along the tape."
+        case .lanterns: return "Paper lanterns on a river at night. The near one burns with the bass and the kick, and every beat floats away upstream from one lantern to the next; three at the left sing."
+        case .valves: return "An old valve amplifier in a dark room. Each valve is one range of notes, low to high, glowing as loud as it is; the needles are the level, and a kick lights the wall behind."
+        case .balloonNight: return "Hot-air balloons that drift over a misty valley on the wind. The music fires their burners: the kick lights the large one, the snare the next, the hats and the notes the small ones."
+        case .speakers: return "A stack of loudspeakers in a smoky room. The bass pushes the big cones, the voice the row above, highs glint on top, and a kick throws dust into the light."
+        case .soapBubble: return "One large bubble adrift in a dark room. The bass swells it, the voice is the window’s light in it, notes glow in its film, low to high, and a kick runs over it as a quiver."
+        case .pinScreen: return "Tens of thousands of steel pins, pressed out from behind. Notes are hills, low ones at the left, the bass one deep swell, a kick a ball, and the voice a ridge as high as its note."
         case .pulse: return "A ball of dots that swells with each part of the sound, and every hit runs over it as a ring."
-        case .ferro: return "Magnetic liquid. Every spike is one part of the sound; kicks squash it, snares shake drops off, and the voice draws out a crest."
-        case .jellyfish: return "They swim by themselves. Each is an instrument as well: when it plays, that one swims harder and lights up, down to the ends of its arms."
-        case .flock: return "Starlings at dusk. Kicks burst the flock open, snares split it, and it climbs and falls with the voice."
-        case .blocks: return "A floor of blocks in patches of colour that melt into each other. Each patch rises to its own part of the sound."
+        case .ferro: return "Magnetic liquid, bright as metal, in the cover’s colours. Each spike is a note, low ones at the left. The bass swells it and lights the left lamp, the voice the right one, and a snare shakes drops off."
+        case .jellyfish: return "Every kick is a stroke they all swim by. The big one carries the whole spectrum up its bell and down its threads, two rise and fall with the voice, and a snare lights the far ones."
+        case .flock: return "Starlings over a lake at dusk. A kick sends a wave through them, a snare parts them, and they climb and fall with the voice. The water shivers with the spectrum."
+        case .wetWindow: return "A town at night through a window in the rain. Every light out there is one part of the sound, a snare shakes a drop loose, and hi-hats glint in those that stay."
+        case .northernLights: return "Two tents under the northern lights. The spectrum is the curtain, bass folds it, kicks run along its foot, snares send up rays, and the voice lights the tents."
+        case .mistyLake: return "A village over a still lake at dusk. The bass and the kick open the light behind the ridge, hi-hats glint on the water, and the fuller the music, the more wind there is on it."
+        case .moonlitSea: return "The open sea under a hidden moon. The bass rolls in as swell, a kick is a bright wave, a snare a gust of wind, hi-hats are sparks, and the voice widens the moonlight."
+        case .promenade: return "An avenue after rain. The lanterns at the left are the bass, those at the right the voice, the bulbs the notes, low to high, and a kick runs away from you down the strings. The fuller the music, the more the light on the wet stone stirs."
+        case .wetCrossing: return "A tram crossing in the rain. Red light is the bass, green the voice, headlamps the kick and the street lamps the notes, all drawn long in the wet road; a snare brings a gust of rain."
+        case .flutedGlass: return "Coloured light behind ribbed glass. It climbs as high as each part of the sound is loud, and a kick bends the glass."
+        case .metalWall: return "A wall of steel plates that lean out where the music plays and mirror the light, low notes at the left and high ones at the right. A kick runs along it, and hats turn single plates."
+        case .satin: return "Heavy cloth in the album’s colours. Its big folds rise into the light as their notes play, low ones on one side and high ones on the other, and the voice is in its shine."
+        case .blocks: return "A small planet of blocks in the album’s colours, under one low sun. Low notes rise at the left and high ones at the right, each as far as it stands out from the last second."
         case .ridges: return "The last few seconds of the song as mountains, with the tune written in the sky."
-        case .ripple: return "A dark pool of dots. Kicks, snares and hats each drop into it, and the voice leaves a wake."
+        case .ripple: return "A dark pool of dots. A kick is a stone dropped in it, a snare a splash, hi-hats rain, and the voice a rise in the water."
         case .paper: return "Layers of cut paper. The sound opens hollows in them, and every hit is a ring that runs outwards."
-        case .lightTrails: return "Looking down into a neon city at night. The tower’s windows are the spectrum, traffic surges with the kick, and one bright rider is the voice."
+        case .lightTrails: return "Looking down into a city at night, its rooms lit by whoever lives there. The skyline is the spectrum, and the music drives the light along the road."
         case .nebula: return "Clouds of gas and dust, lit from inside by each part of the sound. Snares are lightning."
-        case .waves: return "Range behind range of swell: highs far away, bass up close, spray from the snare, and a sun that climbs with the voice."
+        case .waves: return "Range behind range of swell. Low notes lift it at the left and high ones at the right, a snare throws up spray, and the sun climbs with the voice."
         case .wormhole: return "Down a tunnel of light. The sound runs along its walls, and the tune winds away down it."
         }
     }
@@ -68,6 +114,7 @@ enum ShaderStyle: String, CaseIterable, Identifiable {
         case "rings", "vortex": return .wormhole
         case "orbit", "orbs", "galaxy", "bubbles": return .pulse
         case "strata", "tidal": return .waves
+        case "stage": return .speakers
         default: return nil
         }
     }
@@ -91,10 +138,33 @@ enum ShaderStyle: String, CaseIterable, Identifiable {
 
     var character: Character {
         switch self {
+        case .projector: return .init(energy: 0.60, density: 0.40, organic: 0.50)
+        case .musicBox: return .init(energy: 0.50, density: 0.75, organic: 0.55)
+        case .phoneBox: return .init(energy: 0.45, density: 0.35, organic: 0.60)
+        case .campfire: return .init(energy: 0.70, density: 0.50, organic: 1.00)
+        case .thunderstorm: return .init(energy: 0.85, density: 0.45, organic: 1.00)
+        case .ferrisWheel: return .init(energy: 0.60, density: 0.60, organic: 0.25)
+        case .piano: return .init(energy: 0.55, density: 0.75, organic: 0.50)
+        case .tape: return .init(energy: 0.50, density: 0.35, organic: 0.35)
+        case .lanterns: return .init(energy: 0.45, density: 0.40, organic: 0.90)
+        case .valves: return .init(energy: 0.50, density: 0.30, organic: 0.45)
+        case .balloonNight: return .init(energy: 0.60, density: 0.45, organic: 0.80)
+        case .speakers: return .init(energy: 0.75, density: 0.35, organic: 0.30)
+        case .soapBubble: return .init(energy: 0.45, density: 0.35, organic: 0.95)
+        case .pinScreen: return .init(energy: 0.65, density: 0.75, organic: 0.45)
         case .pulse: return .init(energy: 0.55, density: 0.40, organic: 0.65)
         case .ferro: return .init(energy: 0.75, density: 0.45, organic: 0.45)
         case .jellyfish: return .init(energy: 0.25, density: 0.25, organic: 0.95)
         case .flock: return .init(energy: 0.45, density: 0.30, organic: 0.90)
+        case .wetWindow: return .init(energy: 0.32, density: 0.45, organic: 0.85)
+        case .northernLights: return .init(energy: 0.55, density: 0.50, organic: 0.95)
+        case .mistyLake: return .init(energy: 0.45, density: 0.50, organic: 0.95)
+        case .moonlitSea: return .init(energy: 0.55, density: 0.65, organic: 0.95)
+        case .promenade: return .init(energy: 0.60, density: 0.75, organic: 0.60)
+        case .wetCrossing: return .init(energy: 0.55, density: 0.60, organic: 0.70)
+        case .flutedGlass: return .init(energy: 0.45, density: 0.35, organic: 0.55)
+        case .metalWall: return .init(energy: 0.68, density: 0.65, organic: 0.25)
+        case .satin: return .init(energy: 0.28, density: 0.30, organic: 0.98)
         case .blocks: return .init(energy: 0.80, density: 0.75, organic: 0.10)
         case .ridges: return .init(energy: 0.60, density: 0.45, organic: 0.50)
         case .ripple: return .init(energy: 0.30, density: 0.35, organic: 0.70)
@@ -160,7 +230,7 @@ enum ShaderStyle: String, CaseIterable, Identifiable {
     }
 
     /// Calm enough to sit under a full line of lyrics.
-    static let calm: [ShaderStyle] = [.nebula, .ripple, .paper, .waves, .pulse, .jellyfish, .flock]
+    static let calm: [ShaderStyle] = [.nebula, .ripple, .paper, .waves, .pulse, .jellyfish, .flock, .wetWindow, .northernLights, .mistyLake, .moonlitSea, .promenade, .wetCrossing, .flutedGlass, .satin]
 }
 
 /// Draws a GPU effect with Lunalyr's own Metal view.
@@ -190,15 +260,15 @@ struct ShaderBackgroundView: NSViewRepresentable {
     var sensitivity: Double?
     /// Spend fewer pixels while power is being saved.
     var economical = false
-    /// Spend more: plugged in, with full performance on (`Settings.boosts`).
-    var boosted = false
     /// The display this surface is on, whose GPU draws it; nil for the
     /// Settings preview, which takes the GPU the visualisers prefer.
     var displayID: CGDirectDisplayID?
     /// Called with how bright the effect is behind the lyrics (`StageMeter`).
-    var onStageMeasured: ((Double) -> Void)? = nil
+    var onStageMeasured: ((StageMeter.Reading) -> Void)? = nil
     /// Where each frame's top rows are copied, for the strip over the menu bar.
     var mirror: WallpaperStripMirror? = nil
+    /// The surface keeps its own time (`SceneDrive`); `time` and `flow` are only its first.
+    var drive: SceneDrive? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -212,20 +282,25 @@ struct ShaderBackgroundView: NSViewRepresentable {
     func updateNSView(_ view: ShaderSurfaceView, context: Context) {
         let renderer = context.coordinator
         renderer.displayID = displayID
-        renderer.frame = .init(style: style, time: time, flow: flow, palette: palette,
-            vividness: vividness, budget: ShaderRenderBudget.pixels(for: style, preview: preview, economical: economical, boosted: boosted))
+        // Keeping its own time, it is already further on than this update knows.
+        let own = drive != nil ? renderer.frame : nil
+        renderer.frame = .init(style: style, time: own?.time ?? time, flow: own?.flow ?? flow, palette: palette,
+            vividness: vividness, budget: ShaderRenderBudget.pixels(for: style, preview: preview, economical: economical))
         renderer.hears = sensitivity.map { ($0, .current(reduceMotion: reduceMotion)) }
         renderer.paused = paused
         renderer.meter.onReading = onStageMeasured
         renderer.mirror = mirror
         mirror?.redraw = { [weak view] in view?.draw() }
-        if paused { renderer.showStillIfNeeded(in: view) } else { view.draw() }
+        renderer.drive = paused ? nil : drive
+        renderer.keepTime(view)
+        if paused { renderer.showStillIfNeeded(in: view) } else if !renderer.keepsTime { view.draw() }
     }
 
     static func dismantleNSView(_ view: ShaderSurfaceView, coordinator: ShaderBackgroundRenderer) {
         view.isPaused = true
         view.onLayout = nil
         view.delegate = nil
+        coordinator.stopKeepingTime()
         coordinator.surfaceRemoved()
     }
 }
@@ -250,6 +325,7 @@ final class ShaderSurfaceView: MTKView {
         view.delegate = renderer
         view.onLayout = { [weak renderer, weak view] in
             guard let view else { return }
+            renderer?.keepTime(view)
             renderer?.showStillIfNeeded(in: view)
         }
         return view
@@ -273,13 +349,10 @@ enum ShaderRenderBudget {
     static let heavy = 1_200_000.0
     static let preview = 220_000.0
 
-    /// Plugged in, with full performance on: a 1440p display's own pixels.
-    static let boost = 2.05
-
-    static func pixels(for style: ShaderStyle, preview: Bool, economical: Bool, boosted: Bool = false) -> Double {
+    static func pixels(for style: ShaderStyle, preview: Bool, economical: Bool) -> Double {
         if preview { return Self.preview }
         let budget = style.cost == .heavy ? heavy : standard
-        return economical ? budget * 0.6 : boosted ? budget * boost : budget
+        return economical ? budget * 0.6 : budget
     }
 
     /// The drawable for a view of `points` at `backingScale`: native pixels
@@ -373,6 +446,31 @@ final class ShaderBackgroundRenderer: NSObject, MTKViewDelegate {
     }
 
     var frame: Frame?
+    /// How the surface keeps its own time; nil, drawn as it is told to.
+    var drive: SceneDrive?
+    private var ticker: SceneTicker?
+    var keepsTime: Bool { ticker?.isRunning ?? false }
+
+    /// Starts, stops or paces the surface's own clock, for `drive`.
+    func keepTime(_ view: ShaderSurfaceView) {
+        guard drive != nil || ticker != nil else { return }
+        if ticker == nil {
+            ticker = SceneTicker { [weak self, weak view] now in
+                guard let self, let view, let drive = self.drive, self.frame != nil else { return }
+                if self.rest.look(hears: self.hears != nil, level: VisualizerAudio.shared.latest().level, at: now) {
+                    self.ticker?.run(self.rest.paced(drive), for: view)
+                }
+                let phases = drive.phases(at: now)
+                self.frame?.time = phases.colour
+                self.frame?.flow = phases.flow
+                view.draw()
+            }
+        }
+        ticker?.run(rest.paced(drive), for: view)
+    }
+    func stopKeepingTime() { ticker?.stop(); ticker = nil }
+    private var rest = SceneRest()
+
     /// The display this surface is on; nil for the Settings preview.
     var displayID: CGDirectDisplayID?
     /// The wallpaper's frame clock is paused: covered, Pause wallpaper, or
@@ -441,8 +539,8 @@ final class ShaderBackgroundRenderer: NSObject, MTKViewDelegate {
 
     nonisolated func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
     nonisolated func draw(in view: MTKView) {
-        // The view is permanently paused; only updateNSView calls draw(),
-        // synchronously on the main actor.
+        // The view is permanently paused; only updateNSView and the
+        // surface's own clock call draw(), on the main actor.
         MainActor.assumeIsolated { render(in: view) }
     }
 
@@ -557,7 +655,11 @@ final class ShaderBackgroundRenderer: NSObject, MTKViewDelegate {
         uniforms.flow = 0.25 * clock.y + 0.7 * Float(sound.run)
         var stops = frame.palette.stops.map(oklab)
         while stops.count < 5 { stops.append(stops.last ?? .zero) }
-        stops = SceneColours.moved(SceneColours.fanned(stops), time: frame.time, drive: Double(music.drive))
+        // (A city at night takes the light blue alone from a cover without colour.)
+        let ice = frame.style == .lightTrails
+        if !ice || frame.palette.plain < 1 { stops = SceneColours.fanned(stops) }
+        if ice { stops = SceneColours.iced(stops, atLeast: frame.palette.plain) }
+        stops = SceneColours.moved(stops, time: frame.time, drive: Double(music.drive))
         var music = music
         encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
         encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
@@ -570,7 +672,8 @@ final class ShaderBackgroundRenderer: NSObject, MTKViewDelegate {
         encoder.setVertexBuffer(heard, offset: 0, index: 3)
         encoder.setFragmentBuffer(heard, offset: 0, index: 3)
         if let moved = bodies.buffer { encoder.setVertexBuffer(moved, offset: 0, index: 4) }
-        for (index, picture) in program.pictures.enumerated() { encoder.setFragmentTexture(picture, index: index) }
+        // (Thunderstorm's tree is a table of its boughs in a picture, read as they are set out.)
+        for (index, picture) in program.pictures.enumerated() { encoder.setFragmentTexture(picture, index: index); encoder.setVertexTexture(picture, index: index) }
         for (part, state) in program.states {
             encoder.setRenderPipelineState(state)
             if let depth = part.depth ? program.solid : program.flat { encoder.setDepthStencilState(depth) }
@@ -667,6 +770,8 @@ final class ShaderPipelineCache: ObservableObject {
     /// When the last compile finished, on the cache's clock (system uptime).
     private(set) var lastSettledAt: TimeInterval?
     private var pipelines: [Key: SceneProgram] = [:]
+    /// When each was last asked for, to draw with.
+    private var used: [Key: TimeInterval] = [:]
     private var compiling: Set<Key> = []
 
     /// A compile is in flight: some surface may be holding its crossfade.
@@ -737,6 +842,7 @@ final class ShaderPipelineCache: ObservableObject {
         }
         let kept: (Key) -> Bool = { live.contains($0.gpu) }
         pipelines = pipelines.filter { kept($0.key) }
+        used = used.filter { kept($0.key) }
         failedAt = failedAt.filter { kept($0.key) }
         // A compile still running for a GPU let go is dropped when it ends.
         compiling = compiling.filter(kept)
@@ -744,6 +850,30 @@ final class ShaderPipelineCache: ObservableObject {
         if stillSettled != settled { settled = stillSettled }
         displayGPUs = displayGPUs.filter { live.contains($0.value.gpu.id) }
         releaseContexts(live)
+    }
+
+    /// How long a scene is not drawn before its pictures may be let go: well past any crossfade out of it.
+    static let unseenAfter: TimeInterval = 10
+
+    /// Lets go of the scenes made from pictures that nobody sees any more,
+    /// but for the one seen last, which is the likeliest to come back. Each
+    /// holds 10 to 60 MB on the graphics side, and all that had been shown
+    /// were kept until a display was unplugged: with a new wallpaper for each
+    /// song the app grew and grew. (Those drawn by a formula alone weigh next
+    /// to nothing and stay.)
+    private func releaseUnseenPictures() {
+        let now = clock(), shown = Set(surfaces.values.compactMap { surface -> Key? in
+            guard let renderer = surface.renderer, let gpu = renderer.gpu, let style = renderer.frame?.style else { return nil }
+            return Key(gpu: gpu.id, style: style)
+        })
+        let unseen = pipelines.keys.filter { key in
+            !shown.contains(key) && pipelines[key]?.pictures.isEmpty == false && now - (used[key] ?? 0) > Self.unseenAfter
+        }.sorted { (used[$0] ?? 0) > (used[$1] ?? 0) }
+        for key in unseen.dropFirst() {
+            pipelines[key] = nil
+            used[key] = nil
+            settled.remove(key)
+        }
     }
 
     /// Looks for GPUs nothing uses any more a little after something may
@@ -795,7 +925,7 @@ final class ShaderPipelineCache: ObservableObject {
     /// its own pipeline, the fallback's while it has failed, or nil.
     func compiledPipeline(for style: ShaderStyle, on gpu: ShaderGPU) -> SceneProgram? {
         let key = Key(gpu: gpu.id, style: style)
-        if let own = pipelines[key] { return own }
+        if let own = pipelines[key] { used[key] = clock(); return own }
         guard failedAt[key] != nil, style != Self.fallback else { return nil }
         return pipelines[Key(gpu: gpu.id, style: Self.fallback)]
     }
@@ -805,7 +935,7 @@ final class ShaderPipelineCache: ObservableObject {
     func pipeline(for style: ShaderStyle, on gpu: ShaderGPU) -> SceneProgram? {
         let key = Key(gpu: gpu.id, style: style)
         if pipelines[key] == nil { request(style, on: gpu) }
-        if let own = pipelines[key] { return own }
+        if let own = pipelines[key] { used[key] = clock(); return own }
         guard failedAt[key] != nil, style != Self.fallback else { return nil }
         let fallback = Key(gpu: gpu.id, style: Self.fallback)
         if pipelines[fallback] == nil { request(Self.fallback, on: gpu) }
@@ -830,7 +960,9 @@ final class ShaderPipelineCache: ObservableObject {
         lastSettledAt = clock()
         if let state {
             pipelines[key] = state
+            used[key] = clock()
             failedAt[key] = nil
+            releaseUnseenPictures()
         } else {
             failedAt[key] = clock()
         }

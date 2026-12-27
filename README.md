@@ -19,22 +19,22 @@
 <p align="center">
   <a href="https://github.com/WaterBotol/Lunalyr/releases/latest"><strong>Download</strong></a> ·
   <a href="#install">Install</a> ·
-  <a href="#thirteen-layouts">Layouts</a> ·
+  <a href="#nine-layouts">Layouts</a> ·
   <a href="#karaoke">Karaoke</a> ·
   <a href="docs/HELP.md">Help</a> ·
   <a href="CHANGELOG.md">What's new</a>
 </p>
 
-[![Lunalyr on a MacBook: lyrics as a chat thread over the song's music video, the Fable layout over a moving gradient, Karaoke's Stage look with its countdown, and the Hinge layout](docs/media/hero.webp)](docs/media/hero.mp4)
+[![Lunalyr on a MacBook: lyrics as a chat thread over the song's music video, Karaoke's Stage look with its countdown, and the Hinge layout](docs/media/hero.webp)](docs/media/hero.mp4)
 
 <p align="center">
   Play a song in Music, Spotify, a web player or over AirPlay. Lunalyr lights each word on your desktop as it's sung.<br>
   Free and open source, from the menu bar. <sub>Click any animation for the full video.</sub>
 </p>
 
-## Thirteen layouts
+## Nine layouts
 
-[![A tour of ten of Lunalyr's layouts, each on its own background: Scattered, Spoken, Echo, Hinge, Torque, Cutout, Portal, Mosaic, Fable and Text messages](docs/media/layouts-tour.webp)](docs/media/layouts-tour.mp4)
+[![A tour of six of Lunalyr's layouts, each on its own background: Scattered, Spoken, Hinge, Torque, Cutout and Text messages](docs/media/layouts-tour.webp)](docs/media/layouts-tour.mp4)
 
 <table>
   <tr>
@@ -42,19 +42,11 @@
     <td width="50%" align="center"><a href="docs/media/layout-spoken.mp4"><img src="docs/media/layout-spoken.webp" alt="Spoken layout: each sung word takes focus"></a><br><b>Spoken</b></td>
   </tr>
   <tr>
-    <td align="center"><a href="docs/media/layout-echo.mp4"><img src="docs/media/layout-echo.webp" alt="Echo layout: the line repeated at many sizes"></a><br><b>Echo</b></td>
     <td align="center"><a href="docs/media/layout-hinge.mp4"><img src="docs/media/layout-hinge.webp" alt="Hinge layout: heavy words swing in and stack"></a><br><b>Hinge</b></td>
-  </tr>
-  <tr>
     <td align="center"><a href="docs/media/layout-torque.mp4"><img src="docs/media/layout-torque.webp" alt="Torque layout: words wrung into place"></a><br><b>Torque</b></td>
+  </tr>
+  <tr>
     <td align="center"><a href="docs/media/layout-cutout.mp4"><img src="docs/media/layout-cutout.webp" alt="Cutout layout: uneven type built word by word"></a><br><b>Cutout</b></td>
-  </tr>
-  <tr>
-    <td align="center"><a href="docs/media/layout-portal.mp4"><img src="docs/media/layout-portal.webp" alt="Portal layout: the sung word in a pill"></a><br><b>Portal</b></td>
-    <td align="center"><a href="docs/media/layout-mosaic.mp4"><img src="docs/media/layout-mosaic.webp" alt="Mosaic layout: a collage of huge words and colour bars"></a><br><b>Mosaic</b></td>
-  </tr>
-  <tr>
-    <td align="center"><a href="docs/media/layout-fable.mp4"><img src="docs/media/layout-fable.webp" alt="Fable layout: a new shape and accent every line"></a><br><b>Fable</b></td>
     <td align="center"><a href="docs/media/layout-text-messages.mp4"><img src="docs/media/layout-text-messages.webp" alt="Text messages layout: the lyrics as a chat thread"></a><br><b>Text messages</b></td>
   </tr>
 </table>

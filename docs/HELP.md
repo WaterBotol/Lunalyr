@@ -19,7 +19,7 @@ Everything the [README](../README.md) leaves out: what each feature does, where 
 
 ## Layouts and how the words move
 
-Pick one in **Settings › Look › Lyrics**, or let **Custom Mix** choose one to suit each song. Every layout works with every background, and each monitor can have its own.
+Pick one in **Settings › Look › Lyrics**, or let **Custom Mix** choose one to suit each song. **Settings › Look › Ready-made** has mixes, whose layouts take turns within a song; **Matched to the song** picks one by genre. Every layout works with every background, and each monitor can have its own.
 
 With **Text messages** on a display, the whole wallpaper becomes a chat app. The song sits in the header with a seek bar and controls, and **Up next** runs down the side as conversations you can search. Each line arrives as a bubble, typed word by word. The singer changes sides at each verse or chorus: grey on the left, violet on the right. A duet's second singer and credits reply from the other side, and backing vocals reply at full size from across the line they belong to. Typing dots fill the gaps, and word symbols become emoji reactions, without repeating the same one bubble after bubble. The chat screen fills the whole display, over the menu bar, the Dock and your app windows there. The full-screen button at the right of the header, or Esc after clicking the chat, leaves full screen, and that display stays out of it until you press the button again.
 
@@ -108,14 +108,14 @@ xattr -dr com.apple.quarantine /Applications/Lunalyr.app
 
 ### Getting started
 
-Lunalyr lives in the menu bar: look for its crescent icon near the clock. The first time, a short welcome walks you through your music player, the permissions, a look, Karaoke and the rest. After an update that changes the welcome, it shows once more; you can open it again any time from **Settings › Advanced › General and shortcuts › Show Welcome Again…**.
+Lunalyr lives in the menu bar: look for its crescent icon near the clock. The first time, a short welcome shows what macOS will ask and why, lets you pick a look, offers Discord, and shows where to find Lunalyr again. After an update that changes the welcome, it shows once more; you can open it again any time from **Settings › Advanced › General and shortcuts › Show Welcome Again…**.
 
 ## Permissions
 
-macOS asks for each of these only when it's needed, and the welcome says which is coming first.
+The welcome has them all on one page, each with a button. Only your music app is needed; macOS asks about the others only when you press **Allow…** there or turn on what uses them.
 
 - **Automation** (required): to read the playing song and its position from Music, Spotify or your other player, and to make its playback buttons work. macOS asks once per player. Change it in **System Settings → Privacy & Security → Automation**.
-- **System Audio Recording**: for visualisers, the beat in instrumental breaks and Karaoke's pitch score, so Lunalyr can hear what the Mac plays. It is analysed on your Mac and never recorded. Asked in the welcome's sound step or when you turn on **System audio**.
+- **System Audio Recording**: for visualisers, the beat in instrumental breaks and Karaoke's pitch score, so Lunalyr can hear what the Mac plays. It is analysed on your Mac and never recorded. Asked from the welcome's permissions page or when you turn on **System audio**.
 - **Microphone**: only for Karaoke scoring and Hear mics, and only the microphones you pick.
 - **Screen Recording**: only for the older *Screen recording compatibility* capture method, before macOS 14.2.
 
@@ -130,6 +130,7 @@ To uninstall, quit Lunalyr and move it to the Bin (Trash). To remove its data as
 - `~/Library/Application Support/Verso Custom/Lyrics` (saved and cached lyrics)
 - `~/Library/Application Support/Verso/Fonts` (downloaded fonts)
 - `~/Library/Application Support/Lunalyr/Wallpapers` (imported images and videos)
+- `~/Library/Caches/local.verso.custom` (covers of songs you have played, and other things Lunalyr can fetch again)
 
 ```bash
 defaults delete local.verso.custom
@@ -206,9 +207,7 @@ Make sure Lunalyr is in your Applications folder and was opened from there. An a
 <details>
 <summary><b>Lunalyr uses a lot of CPU, GPU or battery</b></summary>
 
-In **Settings › Advanced › Performance**, choose 30 fps, keep **Follow macOS Low Power Mode** on and set what happens **On battery**, and consider **Pause fully covered wallpapers**. Visualisers, music videos and animated effects cost more than Line patterns, Colour only or Your wallpaper. Close Settings when you are not using it, because its live preview renders too.
-
-For the opposite, turn on **Full performance when plugged in**: up to 120 frames a second and finer effects on mains power, and your usual choices on battery.
+In **Settings › Advanced › Performance**, choose 30 fps, keep **Follow macOS Low Power Mode** on and set what happens **On battery**, and consider **Pause fully covered wallpapers**. Lyrics use far more than the background does; of the backgrounds, Your wallpaper and Colour only use the least, and music videos the most. Close Settings when you are not using it, because its live preview renders too.
 
 </details>
 

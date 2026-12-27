@@ -42,12 +42,4 @@ final class StageSmoothnessFixTests: XCTestCase {
         XCTAssertEqual(StageLyricView.torqueEdgeShade(0), 0.5)
         XCTAssertEqual(StageLyricView.torqueEdgeShade(1), 0.28, accuracy: 1e-12)
     }
-
-    /// A Fable word that lands with its own move fades in over 60 ms.
-    func testFableLandingFade() {
-        let run = StageRun(id: 0, text: "keep", start: 1, end: 1.5, parts: [.init(text: "keep", start: 1)])
-        XCTAssertEqual(StageLyricView.fableLandingFade(run, at: 1 - StageMotion.lead), 0)
-        XCTAssertGreaterThan(StageLyricView.fableLandingFade(run, at: 1 - StageMotion.lead + 0.03), 0.3)
-        XCTAssertEqual(StageLyricView.fableLandingFade(run, at: 1 - StageMotion.lead + 0.06), 1)
-    }
 }

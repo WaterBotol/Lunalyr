@@ -3,7 +3,7 @@ import SwiftUI
 import XCTest
 @testable import VersoCustom
 
-/// A review video of Torque and Fable on a fast line (twelve words in about
+/// A review video of Torque on a fast line (twelve words in about
 /// two seconds, then a fast next line), written only when
 /// LUNALYR_FAST_VIDEO_DIR is set (pass it as TEST_RUNNER_LUNALYR_FAST_VIDEO_DIR);
 /// skipped otherwise. Frames go to `<dir>/<size>/<layout>/fast/frames`, drawn
@@ -26,7 +26,7 @@ final class StageFastLineVideoTests: XCTestCase {
         }
         let clip = Self.clip
         for size in StageLayoutVideoTests.sizes {
-            for composition in [LyricComposition.torque, .fable] {
+            for composition in [LyricComposition.torque] {
                 let frames = "\(dir)/\(size.name)/\(composition.rawValue)/fast/frames"
                 try? FileManager.default.removeItem(atPath: frames)
                 try FileManager.default.createDirectory(atPath: frames, withIntermediateDirectories: true)

@@ -82,14 +82,18 @@ struct MenuBarWallpaperControls: View {
             if settings.backgroundMode == .musicVideo {
                 MenuBarMusicVideoRows(musicVideo: musicVideo)
             }
-            MenuPanelSubmenuRow("Layout", value: ShowingLayout.title(chosen: settings.lyricComposition,
+            MenuPanelSubmenuRow("Layout", value: ShowingLayout.title(chosen: settings.lyricComposition, mix: settings.lyricMix,
                                                                      showing: showing.layout(for: LyricStyles.shared.editingSlot))) {
-                [MenuPanelMenuItem(id: "custom-mix", title: "Custom Mix", checked: settings.lyricComposition == nil) {
-                    settings.lyricComposition = nil
-                }] + LyricCompositionGroup.allCases.flatMap(\.layouts).map { layout in
+                [MenuPanelMenuItem(id: "custom-mix", title: "Custom Mix", checked: settings.takesTurns) {
+                    settings.layoutChoice = nil
+                }] + ([(LyricMix.automatic, LyricMix.title(LyricMix.automatic) ?? "")] + LyricMix.all.map { ($0.id, $0.name) }).map { mix in
+                    MenuPanelMenuItem(id: "mix-" + mix.0, title: mix.1, checked: settings.playingMix == mix.0) {
+                        settings.layoutChoice = nil; settings.lyricMix = mix.0
+                    }
+                } + LyricCompositionGroup.allCases.flatMap(\.layouts).map { layout in
                     MenuPanelMenuItem(id: layout.rawValue, title: layout.title,
                                       checked: settings.lyricComposition == layout) {
-                        settings.lyricComposition = layout
+                        settings.layoutChoice = layout
                     }
                 }
             }

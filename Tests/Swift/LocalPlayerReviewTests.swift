@@ -112,21 +112,10 @@ final class LocalPlayersOptInTests: XCTestCase {
         XCTAssertEqual(PlayerAccessList.shown(installed: [.appleMusic, .vlc, .safari], followed: [.appleMusic, .spotify]),
                        [.appleMusic], "no row offering to ask for control of an unfollowed VLC")
 
-        // The paragraph beside the title names the apps; Other players under
-        // the list, what else can be followed once turned on.
-        let musicOnly = OnboardingCopy.permissionNote(installed: [.appleMusic])
-            + OnboardingCopy.permissionDetail(installed: [.appleMusic])
-        for absent in ["Spotify", "VLC", "Swinsian", "VOX"] {
-            XCTAssertFalse(musicOnly.contains(absent), absent)
-        }
-        XCTAssertTrue(musicOnly.contains("Music"))
-        XCTAssertTrue(musicOnly.contains("YouTube Music, SoundCloud and Amazon Music"))
-
-        XCTAssertTrue(OnboardingCopy.permissionNote(installed: [.appleMusic, .spotify, .vox]).contains("Music and Spotify"))
-        let withVox = OnboardingCopy.permissionDetail(installed: [.appleMusic, .spotify, .vox])
-        XCTAssertTrue(withVox.contains("Once you turn them on in Settings › Advanced › General and shortcuts, it also follows VOX"))
-        XCTAssertFalse(withVox.contains("VLC"))
-        XCTAssertFalse(OnboardingCopy.permissionNote(installed: []).isEmpty)
+        // The welcome's page: the music apps on this Mac are needed; others only once followed.
+        XCTAssertEqual(PermissionsStep.needed(installed: [.appleMusic, .vlc, .safari]), [.appleMusic])
+        XCTAssertEqual(PermissionsStep.others(installed: [.appleMusic, .vlc, .safari], followed: [.appleMusic]), [])
+        XCTAssertEqual(PermissionsStep.others(installed: [.appleMusic, .vlc, .safari], followed: [.appleMusic, .vlc, .safari]), [.vlc, .safari])
         XCTAssertEqual(OnboardingCopy.list(["A", "B", "C"]), "A, B and C")
         XCTAssertEqual(MusicPlayersSection.localTitle([.vlc, .vox]), "Follow VLC and VOX")
     }

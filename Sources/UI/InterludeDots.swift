@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// The instrumental break as three typing dots, as in Text messages'
-/// typing bubble but large and without the bubble, in the lyric colours.
+/// typing bubble but without the bubble, in the lyric colours: small, and all
+/// there is on screen besides the wallpaper.
 ///
 /// - They light and hop in turn. With audio capture on, the music's level
 ///   and onsets swell them (60 ms attack, 250 ms release).
@@ -13,10 +14,12 @@ import SwiftUI
 enum InterludeDots {
     // MARK: Size and turn
 
-    /// A dot's diameter: this share of the layout's type size, 22...84 pt.
-    static let sizeFactor = 0.55
-    static let minDot = 22.0
-    static let maxDot = 84.0
+    /// A dot's diameter: this share of the layout's type size, 8...28 pt. (It
+    /// was nearly three times that. The owner, 28 Dec 2026: "supposed to be
+    /// unobtrusive".)
+    static let sizeFactor = 0.2
+    static let minDot = 8.0
+    static let maxDot = 28.0
     /// Between dots, and how high one hops, in dots.
     static let gap = 0.55
     static let hop = 0.5

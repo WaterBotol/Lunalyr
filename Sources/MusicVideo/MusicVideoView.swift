@@ -34,6 +34,8 @@ struct MusicVideoBackground: View {
     /// Told once a picture is up: the player's first frame, or the video's
     /// still where no player runs (Reduce Motion, the Settings preview).
     var onFirstFrame: (() -> Void)?
+    /// The song's opening over this video (`MusicVideoOpening`), told how it plays.
+    var opening: MusicVideoOpeningLink?
     /// The glow around a video shown whole with an ambient glow.
     @State private var ambience = MusicVideoAmbience()
 
@@ -94,7 +96,7 @@ struct MusicVideoBackground: View {
                 switch source {
                 case .local(let url):
                     LocalMusicVideoView(url: url, paused: paused || still, framing: libraryFraming, ambience: glow,
-                                        revealsAtOnce: revealsAtOnce, onFirstFrame: onFirstFrame)
+                                        revealsAtOnce: revealsAtOnce, onFirstFrame: onFirstFrame, opening: opening)
                         // Softened like the animated covers; the overscan
                         // keeps the blur from showing the frame's edge.
                         .blur(radius: blur)
@@ -102,7 +104,7 @@ struct MusicVideoBackground: View {
                 case .youTube(let id) where youTubeFraming.isWhole:
                     WholeYouTubeVideo(videoID: id, paused: paused, blur: blur, playing: !(preview || still),
                                       large: !preview, framing: youTubeFraming, ambience: glow,
-                                      revealsAtOnce: revealsAtOnce, onFirstFrame: onFirstFrame)
+                                      revealsAtOnce: revealsAtOnce, onFirstFrame: onFirstFrame, opening: opening)
                 case .youTube(let id):
                     if preview || still {
                         // The preview does not start a second YouTube
@@ -113,7 +115,7 @@ struct MusicVideoBackground: View {
                             .blur(radius: blur).scaleEffect(blur > 0 ? 1.04 : 1)
                     } else {
                         YouTubeMusicVideoView(videoID: id, paused: paused, blur: blur,
-                                              revealsAtOnce: revealsAtOnce, onFirstFrame: onFirstFrame)
+                                              revealsAtOnce: revealsAtOnce, onFirstFrame: onFirstFrame, opening: opening)
                     }
                 }
             }
@@ -139,6 +141,7 @@ struct WholeYouTubeVideo: View {
     /// See `MusicVideoBackground`. The still counts as the first picture.
     var revealsAtOnce = false
     var onFirstFrame: (() -> Void)?
+    var opening: MusicVideoOpeningLink?
     @State private var still: NSImage?
     @State private var aspect: CGFloat = MusicVideoFraming.youTubeAspect
     /// YouTube's controls are being covered; `coverTurn` tells one cover
@@ -165,7 +168,7 @@ struct WholeYouTubeVideo: View {
                     // at `box` inside it, so YouTube's own bars fall outside.
                     YouTubeMusicVideoView(videoID: videoID, paused: paused, blur: blur, framing: framing,
                                           box: layout.box, ambience: ambience,
-                                          revealsAtOnce: revealsAtOnce, onFirstFrame: onFirstFrame,
+                                          revealsAtOnce: revealsAtOnce, onFirstFrame: onFirstFrame, opening: opening,
                                           onCoverOverlays: cover)
                         .frame(width: layout.visible.width, height: layout.visible.height)
                     OverlayCover(still: still, layout: layout, blur: blur)
@@ -541,6 +544,10 @@ final class MusicVideoSyncLoop {
         return (asked + answered) / 2
     }
 
+    /// Puts what is off now right at this check, rather than easing it away
+    /// or letting it be: nothing of the video shows (`MusicVideoOpening`).
+    func correctNow() { corrector?.targetMoved() }
+
     /// When the loop last sought the video (uptime), for the cut alignment.
     var lastSeek: TimeInterval { corrector?.lastSeek ?? -.infinity }
 }
@@ -556,6 +563,7 @@ struct LocalMusicVideoView: NSViewRepresentable {
     /// See `MusicVideoBackground`.
     var revealsAtOnce = false
     var onFirstFrame: (() -> Void)?
+    var opening: MusicVideoOpeningLink?
 
     func makeNSView(context: Context) -> LocalMusicVideoNSView {
         let view = LocalMusicVideoNSView()
@@ -564,6 +572,7 @@ struct LocalMusicVideoView: NSViewRepresentable {
         view.setFraming(framing)
         view.setAmbience(ambience)
         view.load(url)
+        view.setOpening(opening)
         view.loop.setSurfacePaused(paused)
         view.loop.start()
         return view
@@ -575,6 +584,7 @@ struct LocalMusicVideoView: NSViewRepresentable {
         view.setFraming(framing)
         view.setAmbience(ambience)
         view.load(url)
+        view.setOpening(opening)
         view.loop.setSurfacePaused(paused)
     }
 
@@ -687,6 +697,15 @@ final class LocalMusicVideoNSView: NSView, MusicVideoPlaybackSurface {
         CATransaction.commit()
     }
 
+    /// The song's opening over this video, which grows with it.
+    private weak var opening: MusicVideoOpeningLink?
+
+    func setOpening(_ value: MusicVideoOpeningLink?) {
+        opening = value
+        guard let value else { return }
+        if loop.isCurrent() { value.video = self } else { value.outgoing = { [weak self] in self?.ambientFrame() } }
+    }
+
     func load(_ url: URL) {
         guard self.url != url else { return }
         self.url = url
@@ -710,10 +729,12 @@ final class LocalMusicVideoNSView: NSView, MusicVideoPlaybackSurface {
         player.replaceCurrentItem(with: item)
         loop.isCurrent = { MusicVideoController.shared.isShowing(.local(url)) }
         loop.onDuration = { MusicVideoController.shared.noteVideoDuration($0, of: .local(url)) }
-        loop.onSample = { sample, _, at in
+        loop.onSample = { [weak self] sample, drift, at in
             MusicVideoController.shared.noteVideoSample(time: sample.videoTime,
                                                         playing: sample.videoPlaying && !sample.buffering,
                                                         of: .local(url), at: at)
+            guard let self, self.opening?.note(sample, drift: drift, of: .local(url), at: at) == true else { return }
+            self.loop.correctNow()
         }
     }
 
@@ -800,6 +821,7 @@ struct YouTubeMusicVideoView: NSViewRepresentable {
     /// See `MusicVideoBackground`.
     var revealsAtOnce = false
     var onFirstFrame: (() -> Void)?
+    var opening: MusicVideoOpeningLink?
     /// Shown whole: each time the player starts showing (`MusicVideoOverlayMask`).
     var onCoverOverlays: (() -> Void)?
 
@@ -815,6 +837,7 @@ struct YouTubeMusicVideoView: NSViewRepresentable {
         coordinator.setFraming(framing)
         coordinator.setBox(box)
         coordinator.setAmbience(ambience)
+        coordinator.setOpening(opening)
         coordinator.attach(videoID: videoID)
         coordinator.loop.setSurfacePaused(paused)
         coordinator.loop.start()
@@ -830,6 +853,7 @@ struct YouTubeMusicVideoView: NSViewRepresentable {
         coordinator.setFraming(framing)
         coordinator.setBox(box)
         coordinator.setAmbience(ambience)
+        coordinator.setOpening(opening)
         if coordinator.videoID != videoID { coordinator.attach(videoID: videoID) }
         coordinator.loop.setSurfacePaused(paused)
         coordinator.setBlur(blur)
@@ -1407,12 +1431,24 @@ final class YouTubeMusicVideoCoordinator: NSObject, WKNavigationDelegate, WKScri
         if view == nil { openWebView() }
         loop.isCurrent = { MusicVideoController.shared.isShowing(.youTube(videoID)) }
         loop.onDuration = { MusicVideoController.shared.noteVideoDuration($0, of: .youTube(videoID)) }
-        loop.onSample = { sample, _, at in
+        loop.onSample = { [weak self] sample, drift, at in
             MusicVideoController.shared.noteVideoSample(time: sample.videoTime,
                                                         playing: sample.videoPlaying && !sample.buffering,
                                                         of: .youTube(videoID), at: at)
+            guard let self, self.opening?.note(sample, drift: drift, of: .youTube(videoID), at: at) == true else { return }
+            self.loop.correctNow()
         }
         perform(session.attach(videoID))
+    }
+
+    /// The song's opening over this player. Filling the screen, the player
+    /// grows with it; shown whole it has its still and covers about it.
+    private weak var opening: MusicVideoOpeningLink?
+
+    func setOpening(_ value: MusicVideoOpeningLink?) {
+        opening = value
+        guard let value else { return }
+        if loop.isCurrent() { value.video = framing.isWhole ? nil : host } else { value.outgoing = { [weak self] in self?.freeze.image } }
     }
 
     /// A web view in the host, hidden until the player says it plays: the
