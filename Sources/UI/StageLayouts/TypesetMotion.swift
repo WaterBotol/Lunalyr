@@ -204,7 +204,9 @@ extension TypesetLayout {
         func callAsFunction(_ p: PosterPoint) -> PosterPoint { let q = spot.place(p), r = CGPoint(x: q.x, y: q.y).applying(move); return PosterPoint(r.x, r.y) }
         /// Around all of it, on the stage.
         var box: CGRect {
-            let b = spot.type.box, points = (0...6).flatMap { k in [b.minY, b.maxY].map { self(PosterPoint(b.minX + b.width * Double(k) / 6, $0)) } }
+            let b = spot.type.box
+            var points: [PosterPoint] = []
+            for k in 0...6 { let x: Double = b.minX + b.width * Double(k) / 6; points += [self(PosterPoint(x, b.minY)), self(PosterPoint(x, b.maxY))] }
             let low = points.reduce(points[0], simd_min), high = points.reduce(points[0], simd_max)
             return CGRect(x: low.x, y: low.y, width: high.x - low.x, height: high.y - low.y)
         }

@@ -185,7 +185,10 @@ final class WallpaperSceneTests: XCTestCase {
         var sound = SceneSound(), seen = 0, last = [Float]()
         for i in 0..<900 {
             let time = Double(i) / 60, beat = time.truncatingRemainder(dividingBy: 0.5); var now = AudioSnapshot(); now.level = 0.8
-            for band in now.bands.indices { now.bands[band] = 0.6 + 0.02 * Float(sin(time * 31 + Double(band) * 2.1)) + (band < 12 && beat < 0.08 ? 0.35 : 0) }
+            for band in now.bands.indices {
+                let shake: Double = sin(time * 31 + Double(band) * 2.1), kick: Float = band < 12 && beat < 0.08 ? 0.35 : 0
+                now.bands[band] = 0.6 + 0.02 * Float(shake) + kick
+            }
             // The detector hears the kicks of the first five seconds and of the last four.
             let told = (0...Int(time * 2)).reversed().map { Double($0) / 2 }.filter { $0 < 5 || $0 >= 11 }
             for k in 0..<min(8, told.count) { now.sound.kickRing[k] = SoundOnset(time: told[k], strength: 1) }

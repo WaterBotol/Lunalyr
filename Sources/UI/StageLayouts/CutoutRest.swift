@@ -137,7 +137,10 @@ struct CutoutAnswers: View {
         // The room to the right of what the lead sings meanwhile.
         let lead = words.filter { $0.source.start < group.end + 0.8 && $0.source.end > group.start - 0.6 }.map { word -> Double in
             let label = word.tile ? 2 * Double(RollingUnit.tilePadding(word.pointSize).width) : 0
-            let own = word.face.map { (LooseType.set(word.source.text, $0).advance + (accents[word.source.presentationID]?.symbol == nil ? 0 : 1.0)) * Double(word.pointSize) + label } ?? 0, read = word.reading.flatMap { reading in word.readingFace.map { (LooseType.set(reading.text, $0).advance + 0.52) * Double(CTFontGetSize($0)) } } ?? 0
+            let mark: Double = accents[word.source.presentationID]?.symbol == nil ? 0 : 1
+            var own = 0.0, read = 0.0
+            if let face = word.face { own = (LooseType.set(word.source.text, face).advance + mark) * Double(word.pointSize) + label }
+            if let reading = word.reading, let face = word.readingFace { read = (LooseType.set(reading.text, face).advance + 0.52) * Double(CTFontGetSize(face)) }
             return (own + read) * 0.54 + Double(baseSize) * 0.55
         }.max() ?? 0
         let from = max(Double(stage.width) * 0.52, Double(stage.width) * 0.34 + lead), room = Double(stage.width) * 0.985 - from, beside = room > Double(stage.width) * 0.20
@@ -146,7 +149,11 @@ struct CutoutAnswers: View {
         let widths = types.map { $0.advance + 0.05 * Double($0.letters.count) }, space = 0.34
         var size = 0.0, rows: [Range<Int>] = []
         for count in 1...max(1, min(4, widths.count)) {
-            let share = PosterRows.share(widths.map { $0 + space }, count), longest = share.map { row in widths[row].reduce(0, +) + space * Double(row.count - 1) }.max() ?? 1
+            let share = PosterRows.share(widths.map { $0 + space }, count), long: [Double] = share.map { (row: Range<Int>) -> Double in
+                let all: Double = widths[row].reduce(0, +)
+                return all + space * Double(row.count - 1)
+            }
+            let longest: Double = long.max() ?? 1
             let fits = min(Double(baseSize) * 1.75, wide / max(0.5, longest), Double(stage.height) * 0.62 / (0.98 * Double(count)))
             if fits > size * 1.12 { size = fits; rows = share }
         }

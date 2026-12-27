@@ -406,8 +406,13 @@ enum SqueezeLayout: PosterLayout {
                 let ink = stride(from: 1, to: crossings.count, by: 2).reduce(0) { $0 + crossings[$1] - crossings[$1 - 1] }
                 return (worst < 0.25 ? worst + ink / max(0.1, type.box.width) + abs(height - 0.5) * 0.02 : .infinity, crossings.count)
             }
-            let steps = stride(from: 0.14, through: 0.87, by: 0.03)
-            let halves = [steps.filter { $0 < 0.5 }, steps.filter { $0 >= 0.5 }].compactMap { half in half.map { (height: $0, at: leans($0)) }.min { $0.at.much < $1.at.much } }.filter { $0.at.much < .infinity }
+            let steps: [Double] = Array(stride(from: 0.14, through: 0.87, by: 0.03))
+            let lower: [Double] = steps.filter { $0 < 0.5 }, upper: [Double] = steps.filter { $0 >= 0.5 }
+            var halves: [(height: Double, at: (much: Double, edges: Int))] = []
+            for half in [lower, upper] {
+                let tried: [(height: Double, at: (much: Double, edges: Int))] = half.map { ($0, leans($0)) }
+                if let best = tried.min(by: { $0.at.much < $1.at.much }), best.at.much < .infinity { halves.append(best) }
+            }
             // Not through a picture some free typefaces have inside a letter, where the other half has plain strokes.
             let fewest = halves.map(\.at.edges).min() ?? 0
             return halves.filter { $0.at.edges < 6 || fewest >= 6 }.map { ($0.height - 0.035)...($0.height + 0.035) }

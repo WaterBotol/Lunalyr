@@ -211,7 +211,12 @@ enum FinePrintLayout: PosterLayout {
         }
         var path: [PosterPoint] = []
         for (r, base) in Set(out.map(\.at.y)).sorted().enumerated() {
-            let row = out.filter { $0.at.y == base }.flatMap { word in word.type.letters.map { word.at + PosterPoint($0.x + $0.advance / 2, word.type.box.midY) * word.size } }.sorted { $0.x < $1.x }
+            var row: [PosterPoint] = []
+            for word in out where word.at.y == base {
+                let middle: Double = word.type.box.midY
+                for letter in word.type.letters { row.append(word.at + PosterPoint(letter.x + letter.advance / 2, middle) * word.size) }
+            }
+            row.sort { $0.x < $1.x }
             path += (r % 2 == 1) == line.rightToLeft ? row : row.reversed()
         }
         return Plan.Stop(words: out, box: (out + readings).dropFirst().reduce(out.first?.box ?? .zero) { $0.union($1.box) }, turn: Turn(start: 0, span: 0.4, way: .zero), readings: readings, edge: rows.count == 1 ? edge : .infinity, rows: rows.count,
@@ -503,10 +508,15 @@ enum FinePrintLayout: PosterLayout {
         func point(_ i: Int) -> PosterPoint { let round = max(1, 2 * path.count - 2), at = i % round; return path[at < path.count ? at : round - at] }
         // (From the first letter it sets out, and does not come from the last one.)
         let a = k == 0 ? point(0) : point(k - 1), b = point(k), c = point(k + 1), d = point(k + 2)
-        let straight = b * 2 + (c - a) * u, bend = (a * 2 - b * 5 + c * 4 - d) * (u * u), turn = (b * 3 - a - c * 3 + d) * (u * u * u)
-        let at = (straight + bend + turn) * 0.5
+        // (Piece by piece: older compilers give up on the whole of it.)
+        let two: PosterPoint = b * 2, step: PosterPoint = c - a, straight: PosterPoint = two + step * u
+        let a2: PosterPoint = a * 2, b5: PosterPoint = b * 5, c4: PosterPoint = c * 4, bent: PosterPoint = a2 - b5 + c4 - d
+        let b3: PosterPoint = b * 3, c3: PosterPoint = c * 3, turned: PosterPoint = b3 - a - c3 + d
+        let bend: PosterPoint = bent * (u * u), turn: PosterPoint = turned * (u * u * u), sum: PosterPoint = straight + bend + turn
+        let at: PosterPoint = sum * 0.5
         // A letter is a little taller than the screen, now more, now less.
-        let near = 1.35 * screen.height / max(1, stop.tall) * exp(0.40 * sin(since * 0.21 - 0.5) - 0.12 * cos(since * 0.34))
+        let slow: Double = 0.40 * sin(since * 0.21 - 0.5), quick: Double = 0.12 * cos(since * 0.34)
+        let near: Double = 1.35 * Double(screen.height) / max(1, stop.tall) * exp(slow - quick)
         return Eye(at: at, over: at + (middle - at) * depth, scale: exp(depth * log(max(1.2, near))))
     }
 

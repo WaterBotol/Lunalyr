@@ -191,7 +191,7 @@ final class ShearLayoutTests: XCTestCase {
     /// A moment of a break, with music that moves in all its parts.
     private func rest(_ time: Double, takes: Double, gives: Double, before: PosterLine?, after: PosterLine?) -> PosterRest {
         var rest = PosterRest(time: time, takes: takes, gives: gives, before: before, after: after, room: room, reduceMotion: false)
-        rest.bands = (0..<16).map { 0.5 + 0.45 * sin(time * (1.3 + 0.21 * Double($0)) + Double($0)) }; rest.level = 0.5 + 0.4 * sin(time * 2.2); rest.beat = max(0, sin(time * 11))
+        rest.bands = (0..<16).map { (band: Int) -> Double in let k = Double(band), pace: Double = 1.3 + 0.21 * k; return 0.5 + 0.45 * sin(time * pace + k) }; rest.level = 0.5 + 0.4 * sin(time * 2.2); rest.beat = max(0, sin(time * 11))
         return rest
     }
 

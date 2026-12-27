@@ -144,9 +144,12 @@ struct SpokenAnswers: View {
     private func reel(_ group: BackingVocals.Group, next: Double) -> some View {
         let sung = BackingVocalLayer.words([group]), full = baseSize * 1.55 * 0.76
         // The room beside whatever the lead sings meanwhile.
-        let lead = words.filter { $0.source.start < group.end + 0.7 && $0.source.end > group.start - 0.6 }.compactMap { word in
-            word.face.map { (LooseType.set(word.source.text, $0).advance + (accents[word.source.presentationID]?.symbol == nil ? 0 : 0.8)) * Double(word.pointSize) * 1.04 }
-        }.max() ?? 0
+        var lead = 0.0
+        for word in words where word.source.start < group.end + 0.7 && word.source.end > group.start - 0.6 {
+            guard let face = word.face else { continue }
+            let mark: Double = accents[word.source.presentationID]?.symbol == nil ? 0 : 0.8, advance: Double = LooseType.set(word.source.text, face).advance
+            lead = max(lead, (advance + mark) * Double(word.pointSize) * 1.04)
+        }
         let edge = reads ? CGFloat(lead) + baseSize * 0.27 : CGFloat(lead) / 2, room = stage.width * 0.49 - edge - baseSize * 0.5
         // (Lighter than the lead's words that have gone up, which are as small.)
         let own = LooseType.weighted(style.settings.lyricMeasureFace(size: 200, hero: false, mood: mood, text: "a"), .regular)

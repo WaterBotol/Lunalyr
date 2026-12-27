@@ -796,7 +796,8 @@ enum RegisterLayout: PosterLayout {
                         // On to the next: one letter goes off as the other comes, the way the line runs.
                         var way = was.map { $0.sheet == now.sheet ? $0.focus - now.focus : PosterPoint(1, 0) } ?? PosterPoint(-1, 0)
                         way = simd_length(way) > 1 ? simd_normalize(way) : PosterPoint(1, 0)
-                        way *= 1.1 * (abs(way.x) * picture.width + abs(way.y) * 1.3 * picture.height)
+                        let across: Double = abs(way.x) * Double(picture.width), down: Double = abs(way.y) * 1.3 * Double(picture.height)
+                        way *= 1.1 * (across + down)
                         for (look, much) in [(was, u), (now, u - 1)] {
                             guard let look else { continue }
                             var one = leaf(look)

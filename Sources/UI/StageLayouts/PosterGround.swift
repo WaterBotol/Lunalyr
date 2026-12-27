@@ -20,8 +20,13 @@ enum LyricGround {
 }
 
 private struct LyricGroundKey: EnvironmentKey { static let defaultValue = LyricGround.own }
-private struct PosterPaintsKey: EnvironmentKey { static let defaultValue = PosterPaints.make([0xF4452F, 0x5A1E78, 0x14327A, 0x0C5C4A].map { hex in
-        Perceptual.oklab(sRGB: SIMD3(Double((hex >> 16) & 255), Double((hex >> 8) & 255), Double(hex & 255)) / 255) }) }
+private struct PosterPaintsKey: EnvironmentKey {
+    static let defaultValue = PosterPaints.make([paint(0xF4452F), paint(0x5A1E78), paint(0x14327A), paint(0x0C5C4A)])
+    private static func paint(_ hex: Int) -> OKLab {
+        let red = Double((hex >> 16) & 255), green = Double((hex >> 8) & 255), blue = Double(hex & 255)
+        return Perceptual.oklab(sRGB: SIMD3<Double>(red, green, blue) / 255)
+    }
+}
 private struct LyricMixPaintsKey: EnvironmentKey { static let defaultValue = false }
 private struct LyricMixTypeKey: EnvironmentKey { static let defaultValue: MixType? = nil }
 extension EnvironmentValues {
@@ -146,8 +151,12 @@ struct PosterPaints: Equatable {
             for l in [0.40, 0.45, 0.50, 0.54] {
                 let colour = OKLab(l: l, chroma: min(0.185, LyricHighlight.maxChroma(l: l, hue: h) * 0.92), hue: h)
                 guard !LyricHighlight.isMuddy(colour) else { continue }
-                let near = others.map { abs($0.l - l) + abs($0.a - colour.a) + abs($0.b - colour.b) }.min() ?? 1
-                let cost = abs(turn) / 48 + abs(l - 0.47) * 2 - colour.chroma * 3 + max(0, 0.14 - near) * 30
+                let near: Double = others.map { (other) -> Double in
+                    let light: Double = abs(other.l - l), a: Double = abs(other.a - colour.a), b: Double = abs(other.b - colour.b)
+                    return light + a + b
+                }.min() ?? 1
+                let off: Double = abs(turn) / 48, light: Double = abs(l - 0.47) * 2, close: Double = max(0, 0.14 - near) * 30
+                let cost: Double = off + light - colour.chroma * 3 + close
                 if cost < least { least = cost; best = colour }
             }
         }

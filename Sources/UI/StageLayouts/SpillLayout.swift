@@ -496,7 +496,9 @@ enum SpillLayout: PosterLayout {
             let u = since > 1 ? 1 : StageCurve.settle(since, 2 * .pi * 1.9, damping: 0.80), way = piece.home - pose.at, far = max(1, simd_length(way)), bow = min(1, max(0, u))
             // Bowed a little to its own side of the line; upright before it is there.
             let side = piece.home.x < plan.rect.midX ? 1.0 : -1
-            pose.at += way * u + PosterPoint(way.y, -way.x) * (side * abs(way.y) / far * 0.34 * bow * (1 - bow))
+            let sideways: Double = side * abs(way.y) / far * 0.34 * bow * (1 - bow), across = PosterPoint(way.y, -way.x)
+            let moved: PosterPoint = way * u
+            pose.at += moved + across * sideways
             pose.turn = pose.turn.remainder(dividingBy: 2 * .pi) * (1 - Easing.smoothstep(since / 0.42))
             pose.size += (word.homeSize - pose.size) * u
             pose.quiet *= 1 - Easing.smoothstep(since / 0.29)

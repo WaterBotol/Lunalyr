@@ -548,7 +548,11 @@ enum ShearLayout: PosterLayout {
             let own = acts.map { $0.stop.box.width }, wide = [last?.box.width ?? own.first ?? 0] + own + [next?.box.width ?? own.last ?? 0]
             steps = zip(wide, wide.dropFirst()).map { ShearLayout.step($0, $1, plan.room) }
             self.acts = acts; self.leaves = leaves; self.next = next; self.before = last?.edges; was = last?.slit; room = plan.room
-            voices = [(plan.voice, goes.map { $0 + 0.45 } ?? .infinity), (before?.voice, comes.map { $0 + 0.45 } ?? .infinity), (after?.voice, .infinity)].compactMap { voice, until in voice.flatMap { $0.through ? ($0, until) : nil } }
+            let mine: Double = goes.map { $0 + 0.45 } ?? .infinity, theirs: Double = comes.map { $0 + 0.45 } ?? .infinity
+            voices = []
+            if let voice = plan.voice, voice.through { voices.append((voice, mine)) }
+            if let voice = before?.voice, voice.through { voices.append((voice, theirs)) }
+            if let voice = after?.voice, voice.through { voices.append((voice, .infinity)) }
         }
 
         func edges(at time: Double) -> [Double] {
