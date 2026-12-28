@@ -1,6 +1,6 @@
 # Mac → Windows port guide, 28 Dec 2026 (everything since 2.5.0)
 
-Base: `v2.5.0`, which Windows already has. This branch is one commit on top of it: `git diff v2.5.0` shows all that is new.
+Base: `v2.5.0`, which Windows already has. This branch sits on top of it: `git diff v2.5.0` shows all that is new. (The first commit is Test Build 291; those after it change nothing you can see. One is worth a look on your side: a click on the player while its cards still move must count, `PlayerSwipeCover`.)
 What each thing does for the user stands in `CHANGELOG.md` under **Unreleased**. This page says where it is and what to look out for.
 
 **Aim: Mac and Windows come out together, as the same version.** Nothing of this is public as an app yet.

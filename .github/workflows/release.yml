@@ -9,7 +9,7 @@ concurrency:
 jobs:
   release:
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 160
     permissions:
       contents: write
     steps:
@@ -42,7 +42,7 @@ jobs:
       # validation logs are still uploaded, and a runner without a Metal
       # device fails the GPU and WebKit tests instead of skipping them.
       - name: Test and build
-        timeout-minutes: 30
+        timeout-minutes: 150
         env:
           PUBLIC_UPDATE_KEY: ${{ secrets.SPARKLE_PUBLIC_KEY }}
           LUNALYR_SOURCE_PACKAGES_DIR: ${{ github.workspace }}/Build/TestDerivedData/SourcePackages
