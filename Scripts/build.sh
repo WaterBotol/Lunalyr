@@ -55,7 +55,12 @@ xcodegen generate --spec project.yml
 echo "Building Lunalyr..."
 # Optional: reuse resolved Swift packages (CI restores them from a cache).
 SOURCE_PACKAGES="${LUNALYR_SOURCE_PACKAGES_DIR:-$TASK_BUILD_DIR/DerivedData/SourcePackages}"
-if ! xcodebuild -project VersoCustom.xcodeproj -scheme VersoCustom \
+# The app is compiled twice, for Apple and for Intel Macs, and each takes about
+# 10 GB of memory. Where there is not room for both at once (GitHub's Macs have
+# 7 GB), one after the other: side by side they ran out of 45 minutes there.
+JOBS=()
+if (( $(sysctl -n hw.memsize) < 20 * 1024 * 1024 * 1024 )); then JOBS=(-jobs 1); fi
+if ! xcodebuild -project VersoCustom.xcodeproj -scheme VersoCustom ${JOBS[@]+"${JOBS[@]}"} \
   -configuration Release -derivedDataPath "$TASK_BUILD_DIR/DerivedData" \
   -clonedSourcePackagesDirPath "$SOURCE_PACKAGES" build \
   >"$PROJECT_DIR/Build/build.log" 2>&1; then
