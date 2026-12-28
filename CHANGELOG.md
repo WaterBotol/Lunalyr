@@ -12,6 +12,10 @@ Removed, Fixed or Security. Several branches may add entries at the same time.
 When merging, keep every entry and combine duplicate headings.
 -->
 
+## [2.6.0] - 2026-12-28
+
+Twenty-three new wallpapers, sixteen new layouts of moving type, mixes whose layouts take turns within a song, introductions, Lunalyr as just a wallpaper, and far less work for your Mac. The Windows app comes out with it, as the same version.
+
 ### Added
 
 - **New wallpapers.** They are made around one thing you can name, in the light of its own lamps, and you can follow the song in them with the sound off.
@@ -1209,7 +1213,8 @@ Development build 4; not published. Date not recorded.
 
 Earlier history belongs to upstream Verso; see [docs/upstream](docs/upstream/README.md).
 
-[Unreleased]: https://github.com/WaterBotol/Lunalyr/compare/v2.5.0...HEAD
+[Unreleased]: https://github.com/WaterBotol/Lunalyr/compare/v2.6.0...HEAD
+[2.6.0]: https://github.com/WaterBotol/Lunalyr/compare/v2.5.0...v2.6.0
 [2.5.0]: https://github.com/WaterBotol/Lunalyr/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/WaterBotol/Lunalyr/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/WaterBotol/Lunalyr/compare/v2.2.0...v2.3.0

@@ -26,22 +26,22 @@ struct WhatsNewNotes: Equatable {
 
     /// The release these notes are written for. Taken from CHANGELOG.md's
     /// Unreleased section; shown only once the app's own version reaches it.
-    static let current = WhatsNewNotes(version: "2.5.0", items: [
-        Item(title: "A simpler Settings",
-             detail: "Look, This song and App. Everything else is under Advanced, with one search over every setting.",
-             symbol: "slider.horizontal.3"),
-        Item(title: "Visualisers made of the sound",
-             detail: "Twelve new ones, from a neon city to swimming jellyfish, each part moved by its own instrument.",
-             symbol: "waveform"),
-        Item(title: "Layouts, brought to life",
-             detail: "Carousel is new, Hinge is redrawn, and Book opens on a title page.",
+    static let current = WhatsNewNotes(version: "2.6.0", items: [
+        Item(title: "Twenty-three new wallpapers",
+             detail: "A thunderstorm, a campfire by a lake, a piano that plays along, and more.",
+             symbol: "photo.on.rectangle"),
+        Item(title: "Sixteen new lyric layouts",
+             detail: "Under Moving type: words that fold, stretch, fall or are printed as they’re sung.",
              symbol: "textformat"),
-        Item(title: "Sixty-six action words",
-             detail: "Rain ripples, a rocket takes off, a secret is written in invisible ink.",
-             symbol: "sparkles"),
-        Item(title: "A desktop player to flick through",
-             detail: "It’s the album cover now: swipe up with two fingers for the next song.",
-             symbol: "rectangle.stack"),
+        Item(title: "Mixes",
+             detail: "Layouts that take turns within a song, calm for a verse and large for a chorus.",
+             symbol: "square.stack.3d.up"),
+        Item(title: "Lunalyr as just a wallpaper",
+             detail: "No lyrics and no music app to connect. Settings › App › Wallpaper only.",
+             symbol: "desktopcomputer"),
+        Item(title: "Smoother and lighter",
+             detail: "Far less work for your Mac, above all next to a fast monitor.",
+             symbol: "leaf"),
     ])
 
     var headline: String { "New in Lunalyr \(version)" }

@@ -94,7 +94,7 @@ Lunalyr isn't notarised by Apple, so macOS warns you once:
 
 If macOS says the app is *damaged*, unzip the download again with Finder (some other unzip apps break it).
 
-**On Windows?** Get `Lunalyr-Windows.exe` from the same release. If SmartScreen warns, click **More info**, then **Run anyway**. The Windows app is at 2.3; newer Mac features reach it later.
+**On Windows?** Get `Lunalyr-Windows.exe` from the same release. If SmartScreen warns, click **More info**, then **Run anyway**. Both apps come out together, as the same version.
 
 Stuck, or want the details? Read the **[help page](docs/HELP.md)**: permissions, lyric sources, settings, troubleshooting and uninstalling.
 

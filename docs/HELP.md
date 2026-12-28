@@ -26,7 +26,7 @@ With **Text messages** on a display, the whole wallpaper becomes a chat app. The
 - **Sung sweep** is the default colour: words wait in grey, then fill with two soft colours from the cover and lift slightly as they are sung. Automatic colours never turn dark, and colours you pick are drawn exactly as picked. Change it in **Settings › Look › Text**.
 - **Action words** (**Settings › Look › Lyrics › Action words**): words act out what they mean. *Burn* glows like hot iron, *frozen* grows frost, *broken* snaps, *free* blows away, *rain* ripples, *sleep* nods off, *tear* rips, *lock* clicks shut, *secret* is written in invisible ink, and phrases such as *fall apart* or *let go* play as one. Each action is paced to how long the word is sung, and **Action word strength** sets how much they move.
 - **Word symbols** add a small symbol to words such as *heart*, *rain* or *fire*.
-- **Instrumental breaks** fill with three typing dots that move with the music, and a new song opens with its title, artist and cover before the first line.
+- **Instrumental breaks** are three small dots, which each layout brings on and moves in its own way. A new song opens with its title, artist and cover before the first line.
 - **Typefaces**: Manrope, SF Pro, Avenir Next, Charter, Rockwell and SF Rounded, any font installed on your Mac, or Google Fonts. **Font variety** mixes faces within a line.
 
 ## Karaoke
@@ -138,7 +138,7 @@ defaults delete local.verso.custom
 
 ## Windows
 
-Lunalyr also runs on **Windows**. Download `Lunalyr-Windows.exe` from the same [release](https://github.com/WaterBotol/Lunalyr/releases/latest) as the Mac app. The Windows app is at version 2.3; newer Mac features reach it later.
+Lunalyr also runs on **Windows**. Download `Lunalyr-Windows.exe` from the same [release](https://github.com/WaterBotol/Lunalyr/releases/latest) as the Mac app. Both come out together, as the same version.
 
 - The Windows app isn't code-signed, so **Microsoft Defender SmartScreen** warns the first time. Click **More info**, then **Run anyway**.
 - It follows the Mac app a version or so behind, so some of what is described here may not be there yet.
