@@ -18,14 +18,22 @@
 
 <a href="media/book.mp4"><img src="media/book.webp" width="100%" alt="The Book layout: a song opens on its title page, the page prints itself, and a highlighter follows the first line as it is sung"></a>
 
-<h3 align="center"><a href="https://github.com/WaterBotol/Lunalyr/releases/latest">Download for Mac or Windows</a></h3>
+## Install
+
+You only need **one** file from the [download page](https://github.com/WaterBotol/Lunalyr/releases/latest), under **Assets**. Ignore the rest.
+
+| | **Mac** (macOS 14 or later) | **Windows 11** |
+|:--|:--|:--|
+| **1. Get** | [`Lunalyr-…zip`](https://github.com/WaterBotol/Lunalyr/releases/latest) | [`Lunalyr-Windows.exe`](https://github.com/WaterBotol/Lunalyr/releases/latest/download/Lunalyr-Windows.exe) |
+| **2. Then** | Unzip it and drag **Lunalyr** into **Applications** | Double-click it |
+| **3. Find it** | The crescent moon in the menu bar | The crescent moon by the clock |
 
 > [!IMPORTANT]
-> **Your computer will warn you the first time you open Lunalyr.** Apple and Microsoft charge developers to make that warning go away, and this is a free app, so we don't pay. You only do this once:
+> **You'll get a warning the first time you open it.** Apple and Microsoft charge developers to make it go away, and this is a free app, so we don't pay. You only do this once:
 >
-> - **macOS 15 or later:** move Lunalyr to **Applications** and open it. Click **Done** on the warning, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
-> - **macOS 14:** move it to **Applications**, Control-click it, choose **Open**, then **Open** again.
-> - **Windows:** on the SmartScreen warning, click **More info**, then **Run anyway**.
+> - **macOS 15 or later:** click **Done**, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
+> - **macOS 14:** Control-click Lunalyr in Applications, choose **Open**, then **Open** again.
+> - **Windows:** click **More info**, then **Run anyway**.
 >
 > Mac says it's *damaged*? Unzip the download again with Finder. Still stuck? See the [help page](https://github.com/WaterBotol/Lunalyr/blob/main/docs/HELP.md).
 
