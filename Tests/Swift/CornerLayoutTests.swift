@@ -144,6 +144,29 @@ final class CornerLayoutTests: XCTestCase {
         }
     }
 
+    /// The Windows session, 28 Dec 2026: the second word of a line was in the picture from one frame to the next.
+    /// It comes in from nothing, after a line, after the three dots and by itself.
+    func testNoWordIsThereAtOnce() {
+        let old = PosterStageTests.line("paper boats on a river", from: 7.5, beat: 0.4), dots = PosterStageTests.line(LyricRests.mark, from: 1, beat: 9)
+        for beat in [0.17, 0.36, 0.9] { for (before, gap) in [(nil, 0), (dots, 0.6), (dots, 0.2), (old, 0.6), (old, 0.15)] as [(PosterLine?, Double)] {
+            let line = PosterStageTests.line(seven, from: 10.5, beat: beat, seed: 1), plan = Corner.plan(line, in: room), was = before.map { Corner.plan($0, in: room) }
+            let comes = before.map { _ in line.start - min(gap, Corner.timing.lead) }
+            var last = [Double](repeating: 0, count: plan.words.count)
+            for frame in 0..<Int((line.end + 1 - 9.6) * 120) {
+                let t = 9.6 + Double(frame) / 120
+                if let comes, t < comes { continue }
+                let now = seen(plan, stage(line, at: t, before: before, comes: comes), before: was)
+                for (i, word) in now.enumerated() {
+                    // (How much there is of it to see: what slides in over the edge of the picture may be quick.)
+                    let deep = Double(room.screen.maxY - word.box.minY), there = word.pose.opacity * min(1, max(0, deep / 120))
+                    XCTAssertLessThan(there - last[i], 0.46, "word \(i) at \(t - line.start), a beat of \(beat)"); last[i] = there
+                    // Whole by the time it is sung (the very first, with nothing before it, a moment after).
+                    if t >= plan.words[i].word.start + (before == nil && i == 0 ? 0.05 : 0) { XCTAssertGreaterThan(word.pose.opacity, 0.999, "word \(i), a beat of \(beat)") }
+                }
+            }
+        } }
+    }
+
     /// Nothing is seen in the menu bar's strip, and a word at rest under it is seen whole.
     func testTheWallFadesUnderTheMenuBar() {
         for room in [room, PosterRoom(stage: CGSize(width: 480, height: 300), unit: 40)] {

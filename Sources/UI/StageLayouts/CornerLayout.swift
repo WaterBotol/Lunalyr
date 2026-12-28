@@ -539,7 +539,7 @@ enum CornerLayout: PosterLayout {
             now.ups[0] = turn
             if turn < 1 { now.eye = .between(before.eye(at: stage, until: comes), now.eye, turn) }
             now.far = min(1, max(0, (time - 0.16) / 0.20))
-            now.there = max(now.far, stage.ease(from: comes, over: 0.05))
+            now.there = now.far >= 1 ? 1 : stage.ease(from: comes, over: 0.07)
         } else if stage.reduceMotion {
             now.ups[0] = t >= line.start ? 1 : 0; now.there = now.ups[0]
         } else {
@@ -613,7 +613,8 @@ enum CornerLayout: PosterLayout {
             let first = word.slab == 0, away = 1 - now.ins[word.slab]
             lies.v -= away * reachOut * (first ? now.far : 1)
             pose.place = .between(lies, stands, up, up)
-            if first { pose.opacity = now.there } else if now.ins[word.slab] <= 0 { pose.opacity = 0 }
+            // (It sets out from a little way into the picture: there from nothing, as it comes.)
+            pose.opacity = first ? now.there : Easing.smoothstep(now.ins[word.slab] / 0.45)
         } else { pose.place = stands; if word.slab == 0 { pose.opacity = now.there } }
         pose.place.v += now.feet[word.slab]
         if word.slab + 1 < plan.slabs.count { pose.above = now.ups[word.slab + 1] }

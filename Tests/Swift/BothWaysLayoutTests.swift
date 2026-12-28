@@ -230,8 +230,9 @@ final class BothWaysLayoutTests: XCTestCase {
                         XCTAssertLessThan(into.there, word.word.start + 0.1); XCTAssertGreaterThan(into.start, word.word.start - 0.4); XCTAssertGreaterThan(voice.goes, word.word.start + 0.15)
                         XCTAssertFalse(word.letters.isEmpty)
                     }
-                    // (Its type is on its end: along its line is down on the right, and up on the left.)
-                    XCTAssertEqual(voice.map(0, PosterPoint(1, 0)).y - voice.map(0, PosterPoint(0, 0)).y, (voice.right ? 1 : -1) * voice.spoken[0].size, accuracy: 0.001)
+                    // (Its type is on its end, and along its line is down on either side: nothing is read from the foot up.)
+                    XCTAssertEqual(voice.map(0, PosterPoint(1, 0)).y - voice.map(0, PosterPoint(0, 0)).y, voice.spoken[0].size, accuracy: 0.001)
+                    for (a, b) in zip(voice.spoken, voice.spoken.dropFirst()) where abs(a.at.x - b.at.x) < 1 { XCTAssertLessThan(a.box.midY, b.box.midY, "\(text): \(a.word.text), \(b.word.text)") }
                 }
             }
         }

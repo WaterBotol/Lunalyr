@@ -18,7 +18,7 @@ import simd
 /// What goes with the words is cut from the same block. The words turn about
 /// an upright axis; their readings, along the foot of the block and as wide as
 /// it is, roll over a level one. A voice behind the lead is on the block's
-/// side, as a title is on a spine: it reads from the other way. In a break
+/// side, as a title is on a spine, and never reads from the foot up. In a break
 /// every letter is cut as itself both ways, and turns and turns.
 enum BothWaysLayout: PosterLayout {
     static let timing = LyricComposition.bothWays.posterTiming!
@@ -64,9 +64,11 @@ enum BothWaysLayout: PosterLayout {
         struct Spoken { var word: PosterLine.Word, type: PosterType, at: PosterPoint, size: Double, letters: [Letter], box: CGRect }
         /// The lead's word it comes after; its words as a line, for their colours.
         var after: Int, line: PosterLine, spoken: [Spoken], right: Bool, goes: Double
+        /// Its type is turned clockwise, so that it reads down; what is written from right to left does so turned the other way.
+        var clockwise: Bool { !line.rightToLeft }
         /// A point of a word's type on the stage.
-        static func place(_ p: PosterPoint, _ right: Bool) -> PosterPoint { right ? PosterPoint(-p.y, p.x) : PosterPoint(p.y, -p.x) }
-        func map(_ k: Int, _ p: PosterPoint) -> PosterPoint { spoken[k].at + Self.place(p, right) * spoken[k].size }
+        static func place(_ p: PosterPoint, _ clockwise: Bool) -> PosterPoint { clockwise ? PosterPoint(-p.y, p.x) : PosterPoint(p.y, -p.x) }
+        func map(_ k: Int, _ p: PosterPoint) -> PosterPoint { spoken[k].at + Self.place(p, clockwise) * spoken[k].size }
     }
     /// A letter of one card and the one it turns into; either may be missing.
     struct Slot {
@@ -144,20 +146,22 @@ enum BothWaysLayout: PosterLayout {
         }
         var own = line, spoken: [Voice.Spoken] = []
         own.words = answer.words; own.answers = []
-        let size = best.size
+        let size = best.size, turned = !line.rightToLeft
+        // Where the feet of the line nearest to them stand: at the block, or, to its left, as far off as all the lines are deep.
+        let deep: Double = (cap + lead * Double(best.rows.count - 1)) * size, feet: Double = right ? strip.minX : turned ? strip.maxX - deep : strip.maxX
         for (r, row) in best.rows.enumerated() {
             let long = row.reduce(-gap) { $0 + boxes[$1].width + gap } * size
-            // The feet of the letters are to the block; the first line is the outer one.
+            // It reads down, and its lines from right to left (the other way round in a script that is written so).
             let foot = Double(best.rows.count - 1 - r) * lead * size
             var x = -long / 2
             for i in line.rightToLeft ? row.reversed() : Array(row) {
-                let base = PosterPoint(x - boxes[i].minX * size, -foot), middle = PosterPoint(right ? strip.minX : strip.maxX, strip.midY), at = middle + Voice.place(base, right)
+                let base = PosterPoint(x - boxes[i].minX * size, -foot), middle = PosterPoint(feet, strip.midY), at = middle + Voice.place(base, turned)
                 let letters = types[i].letters.enumerated().compactMap { n, letter -> Letter? in
-                    var turned = letter
-                    turned.x = 0; turned.outline = letter.outline.map { $0.map { Voice.place($0, right) } }
-                    return made(turned, of: answer.words[i].id, n, row: 0, type: types[i], at: at + Voice.place(PosterPoint(letter.x, 0), right) * size, em: size)
+                    var own = letter
+                    own.x = 0; own.outline = letter.outline.map { $0.map { Voice.place($0, turned) } }
+                    return made(own, of: answer.words[i].id, n, row: 0, type: types[i], at: at + Voice.place(PosterPoint(letter.x, 0), turned) * size, em: size)
                 }
-                let a = at + Voice.place(PosterPoint(boxes[i].minX, boxes[i].minY), right) * size, b = at + Voice.place(PosterPoint(boxes[i].maxX, boxes[i].maxY), right) * size
+                let a = at + Voice.place(PosterPoint(boxes[i].minX, boxes[i].minY), turned) * size, b = at + Voice.place(PosterPoint(boxes[i].maxX, boxes[i].maxY), turned) * size
                 spoken.append(.init(word: answer.words[i], type: types[i], at: at, size: size, letters: letters, box: CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x), height: abs(a.y - b.y))))
                 x += (boxes[i].width + gap) * size
             }
