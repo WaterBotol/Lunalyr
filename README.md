@@ -37,9 +37,33 @@ You only need **one** file from the [download page](https://github.com/WaterBoto
 >
 > Mac says it's *damaged*? Unzip the download again with Finder. Still stuck? See the [help page](https://github.com/WaterBotol/Lunalyr/blob/main/docs/HELP.md).
 
-## Every song gets its own opening
+## Lyrics
 
 <a href="media/pin-screen.mp4"><img src="media/pin-screen.webp" width="100%" alt="A song title glows over the Pin Screen wallpaper, then its first lines light up word by word"></a>
+
+<p align="center"><sub>Every song can open on its own title. Click any clip for the full-quality video.</sub></p>
+
+- **Timed word by word.** Each word fills with the album's colours exactly as it's sung.
+- **Dozens of layouts**, from a printed book to one that sets every line a new way. Pick one, or let Lunalyr choose for each song.
+- **Words that act.** *Fall* drops, *shatter* breaks: 66 kinds of word do what they say.
+- **Finds lyrics by itself** from more than a dozen sources and keeps the best timed. A song slightly off? Nudge it, and it remembers.
+
+<table>
+  <tr>
+    <td width="50%" align="center"><a href="media/torque.mp4"><img src="media/torque.webp" width="100%" alt="The Torque layout twisting big words into place over the Wormhole wallpaper"></a><br><b>Torque</b><br><sub>Heavy words, wrung into place</sub></td>
+    <td width="50%" align="center"><a href="media/road.mp4"><img src="media/road.webp" width="100%" alt="The Road layout driving words into a city at night"></a><br><b>Road</b><br><sub>Words drive into the screen</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><a href="media/messages.mp4"><img src="media/messages.webp" width="100%" alt="The Text messages layout showing lyrics as a chat over a flock of birds"></a><br><b>Text messages</b><br><sub>Your song as a group chat</sub></td>
+    <td width="50%" align="center"><a href="media/readings.mp4"><img src="media/readings.webp" width="100%" alt="Japanese lyrics with their reading and an English translation underneath"></a><br><b>Readings and translations</b><br><sub>Japanese, Chinese and Korean, sung along with ease</sub></td>
+  </tr>
+</table>
+
+## Live wallpapers
+
+- **More than 30 scenes**, from a campfire by a lake to a city at night. They move on their own, with or without lyrics.
+- **They hear your music.** The notes, bass and voice shape what you see, in the colours of the album cover.
+- **Or use your own:** the song's music video, your current wallpaper, or any picture or video. Each screen can have a different one.
 
 <table>
   <tr>
@@ -48,24 +72,28 @@ You only need **one** file from the [download page](https://github.com/WaterBoto
   </tr>
 </table>
 
-<p align="center"><sub>Click any clip for the full-quality video.</sub></p>
+## Karaoke
+
+- **Your TV becomes the stage**, with five looks and a countdown before you come in.
+- **Scores out of 100** for every microphone, from your timing, melody and key, with a pitch strip to follow.
+- **Mic effects** (echo, reverb, hall, stadium), a cheer pad, and a ranking for the night.
 
 ## Your Discord status sings too
 
-**The line you're hearing becomes your Discord status**, and changes as the song goes on, so your friends can follow along. Turn it on in Settings.
+- **The line you're hearing becomes your status**, and changes as the song goes on. Or show just the song or the artist.
+- **Listen along** lets your friends follow your song in their own player.
 
-## What it does
+## Around your desktop
 
-- **Wallpapers on their own:** they move with no song playing, and react when there is one.
-- **Lyrics as your desktop:** dozens of layouts, over a Lunalyr wallpaper or your own.
-- Works with **Music, Spotify, web players and AirPlay** on the Mac.
-- Lights up **each word as it's sung**, in the album's colours.
-- **Karaoke** on your TV, with scores for every microphone.
-- **Japanese, Chinese and Korean readings**, and translations.
-- **Floating lyrics** over your apps, and lyric cards to share.
-- Lives in the menu bar. **Free, no account, no ads, no tracking.** [Privacy](https://github.com/WaterBotol/Lunalyr/blob/main/PRIVACY.md)
+<a href="media/player.mp4"><img src="media/player.webp" width="100%" alt="The desktop player appearing as an album cover with controls"></a>
 
-Needs macOS 14 or later, or Windows 11. [Help](https://github.com/WaterBotol/Lunalyr/blob/main/docs/HELP.md) · [What's new](https://github.com/WaterBotol/Lunalyr/blob/main/CHANGELOG.md)
+- **Desktop player:** the album cover with controls, what's up next, and search.
+- **Floating lyrics** over your other apps.
+- **Lyric cards:** turn a line into a picture or short clip to share.
+- **Works with** Music, Spotify, YouTube Music, SoundCloud and AirPlay on the Mac.
+- **Free. No account, no ads, no tracking.** [Privacy](https://github.com/WaterBotol/Lunalyr/blob/main/PRIVACY.md)
+
+<sub>Written for the Mac app; a few things differ on Windows.</sub> [Help](https://github.com/WaterBotol/Lunalyr/blob/main/docs/HELP.md) · [What's new](https://github.com/WaterBotol/Lunalyr/blob/main/CHANGELOG.md)
 
 **Looking for the code?** It's all on the [`main` branch](https://github.com/WaterBotol/Lunalyr/tree/main).
 
